@@ -123,4 +123,39 @@ class CustomerPortalControllerTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.status").value(429));
     }
+
+    @Test
+    @DisplayName("GET /api/portal/quotations/{token} ignores spoofed X-Forwarded-For header")
+    void testSpoofedXForwardedForDoesNotBypassRateLimiter() throws Exception {
+        when(quotationService.getQuotationByShareToken("token-abc-123")).thenReturn(sampleQuotationDTO);
+
+        mockMvc.perform(get("/api/portal/quotations/token-abc-123")
+                        .header("X-Forwarded-For", "198.51.100.42")
+                        .with(request -> {
+                            request.setRemoteAddr("10.20.30.40");
+                            return request;
+                        }))
+                .andExpect(status().isOk());
+
+        verify(portalRateLimiter).checkAllowed("10.20.30.40");
+    }
+
+    @Test
+    @DisplayName("POST /api/portal/quotations/{token}/accept maps ConflictException and IllegalStateException to 409")
+    void testAcceptQuotationRejectedOrExpiredReturns409() throws Exception {
+        when(quotationService.acceptQuotationByShareToken("rejected-token"))
+                .thenThrow(new com.sanitaryware.crm.exception.ConflictException("Cannot accept a rejected quotation"));
+        when(quotationService.acceptQuotationByShareToken("state-token"))
+                .thenThrow(new IllegalStateException("Internal state mismatch"));
+
+        mockMvc.perform(post("/api/portal/quotations/rejected-token/accept"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Cannot accept a rejected quotation"));
+
+        mockMvc.perform(post("/api/portal/quotations/state-token/accept"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Operation is not allowed in the current state"));
+    }
 }

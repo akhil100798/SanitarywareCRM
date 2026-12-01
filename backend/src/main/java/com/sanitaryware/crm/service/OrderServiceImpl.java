@@ -67,6 +67,7 @@ public class OrderServiceImpl implements OrderService {
         if (orderDTO.getStatus() != null && !orderDTO.getStatus().isBlank()) {
             order.setStatus(parseOrderStatus(orderDTO.getStatus()));
         }
+        OrderStateValidator.validateCreation(order.getStatus());
 
         order.setCreatedBy(accessControlService.currentUser());
 
@@ -180,6 +181,7 @@ public class OrderServiceImpl implements OrderService {
 
         if (orderDTO.getStatus() != null && !orderDTO.getStatus().equals(existingOrder.getStatus().name())) {
             Order.OrderStatus newStatus = parseOrderStatus(orderDTO.getStatus());
+            OrderStateValidator.validateRoleTransition(accessControlService.currentUser(), newStatus);
             OrderStateValidator.validateTransition(existingOrder.getStatus(), newStatus, existingOrder.derivedPaymentStatus(), existingOrder.getPaidAmount());
             existingOrder.setStatus(newStatus);
         }
@@ -233,6 +235,7 @@ public class OrderServiceImpl implements OrderService {
             throw new com.sanitaryware.crm.exception.ConflictException("Cannot delete an order with reserved stock. Cancel it first to restore stock.");
         }
 
+        revertLinkedQuotationOnDelete(order);
         orderRepository.deleteById(id);
 
         auditService.logEvent("DELETE", "ORDER", id,
@@ -246,6 +249,7 @@ public class OrderServiceImpl implements OrderService {
         financialConsistency.requireConsistent(order);
         
         Order.OrderStatus newStatus = parseOrderStatus(statusString);
+        OrderStateValidator.validateRoleTransition(accessControlService.currentUser(), newStatus);
         OrderStateValidator.validateTransition(order.getStatus(), newStatus, order.derivedPaymentStatus(), order.getPaidAmount());
 
         Map<Long, Integer> previous = reservation(order);
@@ -317,6 +321,24 @@ public class OrderServiceImpl implements OrderService {
 
     private Map<Long, Integer> reservation(Order order) {
         return reservesStock(order.getStatus()) ? inventoryService.quantities(order.getItems()) : Map.of();
+    }
+
+    private void revertLinkedQuotationOnDelete(Order order) {
+        Quotation linkedQuotation = order.getQuotation();
+        if (linkedQuotation == null) {
+            return;
+        }
+        Quotation quotation = linkedQuotation.getId() != null
+                ? quotationRepository.findByIdForUpdate(linkedQuotation.getId()).orElse(linkedQuotation)
+                : linkedQuotation;
+        if (quotation.getStatus() == Quotation.QuotationStatus.CONVERTED) {
+            Quotation.QuotationStatus revertedStatus =
+                    (quotation.getValidUntil() != null && quotation.getValidUntil().isBefore(LocalDate.now()))
+                            ? Quotation.QuotationStatus.EXPIRED
+                            : Quotation.QuotationStatus.ACCEPTED;
+            quotation.setStatus(revertedStatus);
+            quotationRepository.save(quotation);
+        }
     }
 
     private Order lockedOrder(Long id) {

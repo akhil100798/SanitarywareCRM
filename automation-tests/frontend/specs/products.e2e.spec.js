@@ -229,19 +229,21 @@ test.describe('Frontend Product E2E Suite', () => {
     await page.fill('input[name="sku"]', `SKU-A-${suffix}`);
     await page.fill('input[name="name"]', `Item A ${suffix}`);
     await page.locator('select[name="categoryId"] option:not([value=""])').first().waitFor({ state: 'attached', timeout: 10000 });
+    await page.locator('select[name="brandId"] option:not([value=""])').first().waitFor({ state: 'attached', timeout: 10000 });
     await page.selectOption('select[name="categoryId"]', { index: 1 });
     await page.selectOption('select[name="brandId"]', { index: 1 });
     await page.fill('input[name="mrp"]', '1000');
     await page.fill('input[name="sellingPrice"]', '900');
     await page.fill('input[name="barcode"]', barcode);
     await page.click('button:has-text("Save Product")');
-    await page.waitForURL(url => url.pathname.includes('/products'));
+    await page.waitForURL(url => url.pathname.includes('/products') && !url.pathname.includes('/new'), { timeout: 10000 });
 
     // Create second product with identical barcode
     await page.goto('/products/new');
     await page.fill('input[name="sku"]', `SKU-B-${suffix}`);
     await page.fill('input[name="name"]', `Item B ${suffix}`);
     await page.locator('select[name="categoryId"] option:not([value=""])').first().waitFor({ state: 'attached', timeout: 10000 });
+    await page.locator('select[name="brandId"] option:not([value=""])').first().waitFor({ state: 'attached', timeout: 10000 });
     await page.selectOption('select[name="categoryId"]', { index: 1 });
     await page.selectOption('select[name="brandId"]', { index: 1 });
     await page.fill('input[name="mrp"]', '1000');

@@ -94,4 +94,14 @@ class FileUploadServiceImplTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.storeCatalogFile(file, "brand-catalogs/42"));
     }
+
+    @Test
+    void rejectsNullOrBlankOriginalFilename() {
+        FileUploadServiceImpl service = new FileUploadServiceImpl(directory.toString());
+        MockMultipartFile nullName = new MockMultipartFile("file", null, "image/png", new byte[]{1, 2, 3});
+        MockMultipartFile blankName = new MockMultipartFile("file", "   ", "image/png", new byte[]{1, 2, 3});
+
+        assertThrows(IllegalArgumentException.class, () -> service.storeFile(nullName, "general"));
+        assertThrows(IllegalArgumentException.class, () -> service.storeFile(blankName, "general"));
+    }
 }

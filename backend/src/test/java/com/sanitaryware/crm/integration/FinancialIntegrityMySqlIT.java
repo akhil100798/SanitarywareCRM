@@ -195,13 +195,13 @@ class FinancialIntegrityMySqlIT {
     @Test
     void putPatchCancellationAndRepeatedStatusesUseTheSameReservation() {
         Fixture f = fixture(1000, 100);
-        ok("PUT", "/api/orders/" + f.order, Map.of("status", "CONFIRMED"), 200);
+        ok("PUT", "/api/orders/" + f.order, Map.of("status", "CONFIRMED", "items", List.of(item(f.product, 1, 100))), 200);
         assertStock(f.product, 999);
         ok("PATCH", "/api/orders/" + f.order + "/status?status=CONFIRMED", null, 200);
         assertStock(f.product, 999);
         ok("PUT", "/api/orders/" + f.order, Map.of("items", List.of(item(f.product, 2, 100), item(f.product, 3, 100))), 200);
         assertStock(f.product, 995);
-        ok("PUT", "/api/orders/" + f.order, Map.of("status", "CANCELLED"), 200);
+        ok("PUT", "/api/orders/" + f.order, Map.of("status", "CANCELLED", "items", List.of(item(f.product, 1, 100))), 200);
         assertStock(f.product, 1000);
         ok("PATCH", "/api/orders/" + f.order + "/status?status=CANCELLED", null, 200);
         assertStock(f.product, 1000);
@@ -228,6 +228,28 @@ class FinancialIntegrityMySqlIT {
                 () -> request("PATCH", "/api/orders/" + second + "/status?status=CONFIRMED", null, null, admin));
         assertThat(statuses(responses)).containsExactlyInAnyOrder(200, 400);
         assertStock(f.product, 0);
+    }
+
+    @Test
+    void concurrentQuotationConversionCreatesExactlyOneOrder() throws Exception {
+        Fixture f = fixture(10, 100);
+        long quotation = ok("POST", "/api/quotations", Map.of(
+                "customerId", f.customer,
+                "quotationDate", LocalDate.now().toString(),
+                "validUntil", LocalDate.now().plusDays(30).toString(),
+                "items", List.of(item(f.product, 2, 100))), 200).get("id").asLong();
+
+        List<ResponseEntity<JsonNode>> responses = race("quotations", quotation,
+                () -> request("POST", "/api/orders/from-quotation/" + quotation, null, null, admin),
+                () -> request("POST", "/api/orders/from-quotation/" + quotation, null, null, admin));
+
+        assertThat(statuses(responses)).containsExactlyInAnyOrder(200, 400);
+        assertThat(jdbc.queryForObject("select count(*) from orders where quotation_id=?", Integer.class, quotation)).isEqualTo(1);
+        assertThat(ok("GET", "/api/quotations/" + quotation, null, 200).get("status").asText()).isEqualTo("CONVERTED");
+        JsonNode converted = responses.stream().filter(response -> response.getStatusCode().value() == 200)
+                .findFirst().orElseThrow().getBody();
+        assertThat(converted.get("paidAmount").decimalValue().add(converted.get("balanceAmount").decimalValue()))
+                .isEqualByComparingTo(converted.get("total").decimalValue());
     }
 
     @Test
@@ -279,7 +301,9 @@ class FinancialIntegrityMySqlIT {
     @Test
     void putPurchaseReceiptUsesReceiptWorkflowAndCannotReceiveTwice() {
         SupplierFixture f = supplierFixture();
-        ok("PUT", "/api/purchase-orders/" + f.po, Map.of("status", "RECEIVED"), 200);
+        JsonNode purchaseOrder = ok("GET", "/api/purchase-orders/" + f.po, null, 200);
+        ok("PUT", "/api/purchase-orders/" + f.po,
+                Map.of("status", "RECEIVED", "items", purchaseOrder.get("items")), 200);
         assertStock(f.product, 11);
         ok("POST", "/api/purchase-orders/" + f.po + "/receive", null, 409);
         assertStock(f.product, 11);
@@ -288,7 +312,7 @@ class FinancialIntegrityMySqlIT {
 
     private List<ResponseEntity<JsonNode>> race(String table, long id,
             Supplier<ResponseEntity<JsonNode>> first, Supplier<ResponseEntity<JsonNode>> second) throws Exception {
-        assertThat(Set.of("orders", "products", "users", "distributors")).contains(table);
+        assertThat(Set.of("orders", "products", "users", "distributors", "quotations")).contains(table);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);

@@ -43,7 +43,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT o.status AS status, COUNT(o) AS count FROM Order o GROUP BY o.status")
     List<StatusCount> countByStatus();
 
-    @Query("SELECT COALESCE(SUM(o.balanceAmount), 0) FROM Order o")
+    @Query("SELECT COALESCE(SUM(o.balanceAmount), 0) FROM Order o WHERE o.status <> 'CANCELLED'")
     BigDecimal getTotalBalance();
 
     @Query("SELECT i.product.name AS productName, SUM(i.quantity) AS quantitySold, " +

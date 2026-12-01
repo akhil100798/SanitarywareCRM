@@ -92,4 +92,28 @@ class AuditServiceImplTest {
         assertEquals(1, result.getTotalElements());
         assertEquals("qamanager", result.getContent().get(0).getActorUsername());
     }
+
+    @Test
+    void logEvent_TruncatesDetailsOver1000CharsAndSwallowsPersistenceFailure() throws Exception {
+        String longDetails = "X".repeat(1500);
+        auditService.logEvent("qaadmin", "UPDATE", "ORDER", 10L, longDetails);
+
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(captor.capture());
+        assertEquals(1000, captor.getValue().getDetails().length());
+
+        when(auditLogRepository.save(any(AuditLog.class))).thenThrow(new RuntimeException("DB unavailable"));
+        assertDoesNotThrow(() -> auditService.logEvent("qaadmin", "UPDATE", "ORDER", 10L, "short"));
+
+        var tx4 = AuditServiceImpl.class
+                .getMethod("logEvent", String.class, String.class, Long.class, String.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        var tx5 = AuditServiceImpl.class
+                .getMethod("logEvent", String.class, String.class, String.class, Long.class, String.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertNotNull(tx4);
+        assertNotNull(tx5);
+        assertEquals(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, tx4.propagation());
+        assertEquals(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, tx5.propagation());
+    }
 }

@@ -21,7 +21,7 @@ public class FileDownloadAuthorizationService {
 
     public void authorizeDownload(String type, String fileName) {
         // Product images are public (no per-user authorization required)
-        if (type != null && type.startsWith("products")) {
+        if ("products".equals(type)) {
             return;
         }
 

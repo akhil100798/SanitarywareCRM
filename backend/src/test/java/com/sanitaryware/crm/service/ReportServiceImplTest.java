@@ -315,4 +315,67 @@ class ReportServiceImplTest {
         assertEquals(0, BigDecimal.valueOf(10000).compareTo(report.getTotalGrossMargin()));
         assertEquals(0, BigDecimal.valueOf(25.0).compareTo(report.getOverallMarginPercentage()));
     }
+
+    @Test
+    void getSalesAndPurchaseSummaries_ExcludeCancelledRecordsWhenStatusIsNull() {
+        Order confirmedOrder = new Order();
+        confirmedOrder.setId(1L);
+        confirmedOrder.setOrderNumber("ORD-VALID");
+        confirmedOrder.setOrderDate(LocalDate.now());
+        confirmedOrder.setSubtotal(BigDecimal.valueOf(1000));
+        confirmedOrder.setTaxAmount(BigDecimal.valueOf(180));
+        confirmedOrder.setDiscount(BigDecimal.ZERO);
+        confirmedOrder.setTotal(BigDecimal.valueOf(1180));
+        confirmedOrder.setStatus(Order.OrderStatus.CONFIRMED);
+
+        Order cancelledOrder = new Order();
+        cancelledOrder.setId(2L);
+        cancelledOrder.setOrderNumber("ORD-CANC");
+        cancelledOrder.setOrderDate(LocalDate.now());
+        cancelledOrder.setSubtotal(BigDecimal.valueOf(5000));
+        cancelledOrder.setTaxAmount(BigDecimal.valueOf(900));
+        cancelledOrder.setDiscount(BigDecimal.ZERO);
+        cancelledOrder.setTotal(BigDecimal.valueOf(5900));
+        cancelledOrder.setStatus(Order.OrderStatus.CANCELLED);
+
+        when(orderRepository.findAll()).thenReturn(List.of(confirmedOrder, cancelledOrder));
+
+        ReportDTO.SalesSummaryReport sales = reportService.getSalesSummary(null, null, null, null);
+        assertEquals(1, sales.getTotalOrders());
+        assertEquals(0, BigDecimal.valueOf(1180).compareTo(sales.getTotalSales()));
+
+        ReportDTO.SalesSummaryReport explicitCancelled =
+                reportService.getSalesSummary(null, null, null, Order.OrderStatus.CANCELLED);
+        assertEquals(1, explicitCancelled.getTotalOrders());
+        assertEquals(0, BigDecimal.valueOf(5900).compareTo(explicitCancelled.getTotalSales()));
+
+        PurchaseOrder orderedPo = new PurchaseOrder();
+        orderedPo.setId(10L);
+        orderedPo.setPoNumber("PO-VALID");
+        orderedPo.setOrderDate(LocalDate.now());
+        orderedPo.setSubtotal(BigDecimal.valueOf(2000));
+        orderedPo.setTaxAmount(BigDecimal.ZERO);
+        orderedPo.setTotal(BigDecimal.valueOf(2000));
+        orderedPo.setPaidAmount(BigDecimal.ZERO);
+        orderedPo.setBalanceAmount(BigDecimal.valueOf(2000));
+        orderedPo.setStatus(PurchaseOrder.POStatus.ORDERED);
+
+        PurchaseOrder cancelledPo = new PurchaseOrder();
+        cancelledPo.setId(11L);
+        cancelledPo.setPoNumber("PO-CANC");
+        cancelledPo.setOrderDate(LocalDate.now());
+        cancelledPo.setSubtotal(BigDecimal.valueOf(8000));
+        cancelledPo.setTaxAmount(BigDecimal.ZERO);
+        cancelledPo.setTotal(BigDecimal.valueOf(8000));
+        cancelledPo.setPaidAmount(BigDecimal.ZERO);
+        cancelledPo.setBalanceAmount(BigDecimal.valueOf(8000));
+        cancelledPo.setStatus(PurchaseOrder.POStatus.CANCELLED);
+
+        when(purchaseOrderRepository.findAll()).thenReturn(List.of(orderedPo, cancelledPo));
+
+        ReportDTO.PurchaseSummaryReport purchases = reportService.getPurchaseSummary(null, null, null, null);
+        assertEquals(1, purchases.getTotalOrders());
+        assertEquals(0, BigDecimal.valueOf(2000).compareTo(purchases.getTotalPurchases()));
+        assertEquals(0, BigDecimal.valueOf(2000).compareTo(purchases.getTotalPayables()));
+    }
 }

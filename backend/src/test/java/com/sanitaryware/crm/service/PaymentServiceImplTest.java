@@ -134,6 +134,25 @@ class PaymentServiceImplTest {
         verify(paymentRepository).save(any(Payment.class));
     }
 
+    @Test
+    void deletePayment_DeliveredOrder_ThrowsConflictException() {
+        Order order = orderWithBalance("0.00");
+        order.setTotal(new BigDecimal("1000.00"));
+        order.setPaidAmount(new BigDecimal("1000.00"));
+        order.setStatus(Order.OrderStatus.DELIVERED);
+
+        when(paymentRepository.findOrderIdById(99L)).thenReturn(Optional.of(1L));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+
+        com.sanitaryware.crm.exception.ConflictException ex = assertThrows(
+                com.sanitaryware.crm.exception.ConflictException.class,
+                () -> paymentService.deletePayment(99L));
+
+        assertEquals("Cannot delete payment for a delivered order", ex.getMessage());
+        verify(paymentRepository, never()).delete(any());
+        verify(orderRepository, never()).save(any());
+    }
+
     private PaymentDTO paymentPayload(String amount) {
         PaymentDTO payload = new PaymentDTO();
         payload.setOrderId(1L);

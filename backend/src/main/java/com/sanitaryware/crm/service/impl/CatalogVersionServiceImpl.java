@@ -10,6 +10,7 @@ import com.sanitaryware.crm.repository.ProductPriceHistoryRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.service.AuditService;
 import com.sanitaryware.crm.service.CatalogVersionService;
+import com.sanitaryware.crm.util.CsvFormulaSanitizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -101,7 +102,6 @@ public class CatalogVersionServiceImpl implements CatalogVersionService {
 
         for (ProductPriceHistory h : histories) {
             String name = h.getProduct() != null ? h.getProduct().getName() : "--";
-            name = name.replace("\"", "\"\"");
 
             BigDecimal oldMrp = h.getOldMrp() != null ? h.getOldMrp() : BigDecimal.ZERO;
             BigDecimal newMrp = h.getNewMrp() != null ? h.getNewMrp() : BigDecimal.ZERO;
@@ -116,17 +116,22 @@ public class CatalogVersionServiceImpl implements CatalogVersionService {
                 pct = "NEW";
             }
 
-            sb.append('"').append(h.getSku()).append("\",")
-              .append('"').append(name).append("\",")
-              .append('"').append(h.getChangeType()).append("\",")
-              .append(oldMrp).append(',')
-              .append(newMrp).append(',')
-              .append(diff).append(',')
-              .append('"').append(pct).append("\",")
-              .append('"').append(version.getStatus()).append("\"\n");
+            sb.append(csvCell(h.getSku())).append(',')
+              .append(csvCell(name)).append(',')
+              .append(csvCell(h.getChangeType())).append(',')
+              .append(oldMrp.toPlainString()).append(',')
+              .append(newMrp.toPlainString()).append(',')
+              .append(diff.toPlainString()).append(',')
+              .append(csvCell(pct)).append(',')
+              .append(csvCell(version.getStatus())).append('\n');
         }
 
         return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String csvCell(Object value) {
+        String sanitized = CsvFormulaSanitizer.sanitize(value);
+        return '"' + sanitized.replace("\"", "\"\"") + '"';
     }
 
     @Override

@@ -121,6 +121,9 @@ public class PaymentServiceImpl implements PaymentService {
         entityManager.refresh(order, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         accessControlService.requireOrderAccess(order);
         financialConsistency.requireConsistent(order);
+        if (order.getStatus() == Order.OrderStatus.DELIVERED) {
+            throw new com.sanitaryware.crm.exception.ConflictException("Cannot delete payment for a delivered order");
+        }
         Payment payment = paymentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
         order.setPaidAmount(order.getPaidAmount().subtract(payment.getAmount()));

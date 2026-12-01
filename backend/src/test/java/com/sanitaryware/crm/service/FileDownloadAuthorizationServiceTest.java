@@ -77,4 +77,15 @@ class FileDownloadAuthorizationServiceTest {
 
         assertDoesNotThrow(() -> authorizationService.authorizeDownload("general", "managed-file.png"));
     }
+
+    @Test
+    void authorizeDownload_RejectsProductsPrefixSpoofing() {
+        when(orderRepository.findByBillPadImageUrl("products-private/secret.pdf")).thenReturn(Optional.empty());
+        when(purchaseOrderRepository.findByInvoicePdfPath("products-private/secret.pdf")).thenReturn(Optional.empty());
+        when(productImageRepository.findByImageUrl("/api/files/download/products-private/secret.pdf"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> authorizationService.authorizeDownload("products-private", "secret.pdf"));
+    }
 }

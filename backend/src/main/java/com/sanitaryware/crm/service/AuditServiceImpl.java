@@ -17,28 +17,36 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuditServiceImpl implements AuditService {
 
+    private static final int MAX_DETAILS_LENGTH = 1000;
+
     private final AuditLogRepository auditLogRepository;
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void logEvent(String action, String entityType, Long entityId, String details) {
-        String actor = getCurrentUsername();
-        logEvent(actor, action, entityType, entityId, details);
+        persistAuditLog(getCurrentUsername(), action, entityType, entityId, details);
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void logEvent(String actorUsername, String action, String entityType, Long entityId, String details) {
+        persistAuditLog(actorUsername, action, entityType, entityId, details);
+    }
+
+    private void persistAuditLog(String actorUsername, String action, String entityType, Long entityId, String details) {
+        String truncatedDetails = (details != null && details.length() > MAX_DETAILS_LENGTH)
+                ? details.substring(0, MAX_DETAILS_LENGTH)
+                : details;
         try {
             AuditLog auditLog = AuditLog.builder()
                     .actorUsername(actorUsername != null ? actorUsername : "system")
                     .action(action)
                     .entityType(entityType)
                     .entityId(entityId)
-                    .details(details)
+                    .details(truncatedDetails)
                     .build();
             auditLogRepository.save(auditLog);
-            log.info("Audit logged: [{}] {} on {} #{} by {}", action, entityType, entityId, details, actorUsername);
+            log.info("Audit logged: [{}] {} on {} #{} by {}", action, entityType, entityId, truncatedDetails, actorUsername);
         } catch (Exception e) {
             log.error("Failed to persist audit log for {} #{}: {}", entityType, entityId, e.getMessage());
         }

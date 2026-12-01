@@ -74,4 +74,24 @@ class FileUploadControllerTest {
                         "inline; filename=\"image-123.png\""
                 ));
     }
+
+    @Test
+    void uploadFile_RejectsUnsupportedTypeAndNonImageInProducts() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(fileUploadController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        org.springframework.mock.web.MockMultipartFile pdfFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "doc.pdf", "application/pdf", "%PDF-1.4".getBytes());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/files/upload")
+                        .file(pdfFile)
+                        .param("type", "products-private"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/files/upload")
+                        .file(pdfFile)
+                        .param("type", "products"))
+                .andExpect(status().isBadRequest());
+    }
 }

@@ -21,7 +21,7 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     @Query("select p.distributor.id from PurchaseOrder p where p.id = :id")
     Optional<Long> findDistributorIdById(@org.springframework.data.repository.query.Param("id") Long id);
 
-    @Query("SELECT COALESCE(SUM(po.balanceAmount), 0) FROM PurchaseOrder po")
+    @Query("SELECT COALESCE(SUM(po.balanceAmount), 0) FROM PurchaseOrder po WHERE po.status <> 'CANCELLED'")
     BigDecimal getTotalBalance();
 
     Optional<PurchaseOrder> findByPoNumber(String poNumber);
@@ -30,10 +30,10 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     List<PurchaseOrder> findByDistributorId(Long distributorId);
     long countByDistributorId(Long distributorId);
 
-    @Query("SELECT COALESCE(SUM(po.total), 0) FROM PurchaseOrder po WHERE po.orderDate BETWEEN :start AND :end")
+    @Query("SELECT COALESCE(SUM(po.total), 0) FROM PurchaseOrder po WHERE po.status <> 'CANCELLED' AND po.orderDate BETWEEN :start AND :end")
     BigDecimal getTotalPurchasesBetweenDates(LocalDate start, LocalDate end);
 
-    @Query("SELECT COALESCE(SUM(po.balanceAmount), 0) FROM PurchaseOrder po WHERE po.balanceAmount > 0")
+    @Query("SELECT COALESCE(SUM(po.balanceAmount), 0) FROM PurchaseOrder po WHERE po.status <> 'CANCELLED' AND po.balanceAmount > 0")
     BigDecimal getTotalOutstandingPayables();
 
     long countByStatus(PurchaseOrder.POStatus status);
