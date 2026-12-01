@@ -15,12 +15,18 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/files")
 @RequiredArgsConstructor
 public class FileUploadController {
+
+    private static final Set<String> ALLOWED_UPLOAD_TYPES = Set.of("general", "products", "billpads", "invoices");
+    private static final Set<String> PUBLIC_PRODUCT_IMAGE_EXTENSIONS = Set.of(".jpg", ".jpeg", ".png");
+    private static final Set<String> PUBLIC_PRODUCT_IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png");
 
     private final FileUploadService fileUploadService;
     private final FileDownloadAuthorizationService fileDownloadAuthorizationService;
@@ -29,7 +35,12 @@ public class FileUploadController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Map<String, String>> uploadFile(@RequestParam("file") MultipartFile file, 
                                                           @RequestParam(value = "type", defaultValue = "general") String type) {
-        String fileName = fileUploadService.storeFile(file, type);
+        String normalizedType = normalizeAndValidateType(type);
+        if ("products".equals(normalizedType)) {
+            validatePublicProductImage(file);
+        }
+
+        String fileName = fileUploadService.storeFile(file, normalizedType);
 
         String fileDownloadUri = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/api/files/download/")
@@ -97,5 +108,25 @@ public class FileUploadController {
                 .contentType(MediaType.parseMediaType(contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + resource.getFilename() + "\"")
                 .body(resource);
+    }
+
+    private String normalizeAndValidateType(String type) {
+        String normalized = (type == null || type.isBlank()) ? "general" : type.trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_UPLOAD_TYPES.contains(normalized)) {
+            throw new IllegalArgumentException("Unsupported upload type");
+        }
+        return normalized;
+    }
+
+    private void validatePublicProductImage(MultipartFile file) {
+        if (file == null || file.getOriginalFilename() == null || file.getOriginalFilename().isBlank()) {
+            throw new IllegalArgumentException("Product image filename is required");
+        }
+        String lowerName = file.getOriginalFilename().trim().toLowerCase(Locale.ROOT);
+        boolean validExt = PUBLIC_PRODUCT_IMAGE_EXTENSIONS.stream().anyMatch(lowerName::endsWith);
+        String contentType = file.getContentType() != null ? file.getContentType().trim().toLowerCase(Locale.ROOT) : "";
+        if (!validExt || !PUBLIC_PRODUCT_IMAGE_MIME_TYPES.contains(contentType)) {
+            throw new IllegalArgumentException("Public product uploads only allow JPG and PNG images");
+        }
     }
 }

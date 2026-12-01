@@ -49,6 +49,9 @@ public class FileUploadServiceImpl implements FileUploadService {
 
     @Override
     public String storeFile(MultipartFile file, String subDirectory) {
+        if (file == null || file.getOriginalFilename() == null || file.getOriginalFilename().isBlank()) {
+            throw new IllegalArgumentException("Filename is required");
+        }
         // Normalize file name
         String originalFileName = StringUtils.cleanPath(file.getOriginalFilename());
 

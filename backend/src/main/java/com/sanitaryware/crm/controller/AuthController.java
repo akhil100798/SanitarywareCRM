@@ -179,10 +179,14 @@ public class AuthController {
     @PostMapping("/logout")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer ") || authorization.length() <= 7) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new IllegalArgumentException("Authorization header must contain a bearer token");
         }
-        tokenRevocationService.revoke(authorization.substring(7));
+        String token = authorization.substring(7).trim();
+        if (token.isEmpty()) {
+            throw new IllegalArgumentException("Authorization header must contain a bearer token");
+        }
+        tokenRevocationService.revoke(token);
         return ResponseEntity.noContent().build();
     }
 

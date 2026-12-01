@@ -367,4 +367,98 @@ class OrderServiceImplTest {
                 () -> orderService.updateOrder(205L, new OrderDTO()));
         assertEquals("Cannot update a delivered order", ex.getMessage());
     }
+
+    @Test
+    void createOrder_DeliveredOrCancelledInitialStatus_ThrowsIllegalArgumentException() {
+        OrderDTO deliveredDto = new OrderDTO();
+        deliveredDto.setStatus("DELIVERED");
+        deliveredDto.setItems(List.of(new OrderDTO.OrderItemDTO()));
+
+        when(orderMapper.toEntity(deliveredDto)).thenReturn(new Order());
+        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+
+        assertThrows(IllegalArgumentException.class, () -> orderService.createOrder(deliveredDto));
+
+        OrderDTO cancelledDto = new OrderDTO();
+        cancelledDto.setStatus("CANCELLED");
+        cancelledDto.setItems(List.of(new OrderDTO.OrderItemDTO()));
+
+        when(orderMapper.toEntity(cancelledDto)).thenReturn(new Order());
+
+        assertThrows(IllegalArgumentException.class, () -> orderService.createOrder(cancelledDto));
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void updateStatus_PendingToDeliveredJump_ThrowsIllegalArgumentException() {
+        Order order = new Order();
+        order.setId(206L);
+        order.setStatus(Order.OrderStatus.PENDING);
+
+        when(orderRepository.findByIdForUpdate(206L)).thenReturn(Optional.of(order));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> orderService.updateStatus(206L, "DELIVERED"));
+
+        assertEquals("Cannot transition order directly from PENDING to DELIVERED", ex.getMessage());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void updateStatus_ShippedBackwardToPending_ThrowsIllegalArgumentException() {
+        Order order = new Order();
+        order.setId(207L);
+        order.setStatus(Order.OrderStatus.SHIPPED);
+
+        when(orderRepository.findByIdForUpdate(207L)).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> orderService.updateStatus(207L, "PENDING"));
+        verify(productRepository, never()).save(any());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void updateStatus_WarehouseCancellingOrder_ThrowsAccessDeniedException() {
+        User warehouseUser = new User();
+        warehouseUser.setUsername("qawarehouse");
+        warehouseUser.setRole(User.UserRole.WAREHOUSE);
+
+        Order order = new Order();
+        order.setId(208L);
+        order.setStatus(Order.OrderStatus.CONFIRMED);
+
+        when(orderRepository.findByIdForUpdate(208L)).thenReturn(Optional.of(order));
+        when(accessControlService.currentUser()).thenReturn(warehouseUser);
+
+        assertThrows(AccessDeniedException.class,
+                () -> orderService.updateStatus(208L, "CANCELLED"));
+
+        verify(productRepository, never()).save(any());
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteOrder_RevertsConvertedQuotationToAccepted() {
+        Quotation quotation = new Quotation();
+        quotation.setId(50L);
+        quotation.setStatus(Quotation.QuotationStatus.CONVERTED);
+        quotation.setValidUntil(java.time.LocalDate.now().plusDays(7));
+
+        Order order = new Order();
+        order.setId(209L);
+        order.setOrderNumber("ORD-DEL-1");
+        order.setStatus(Order.OrderStatus.PENDING);
+        order.setPaidAmount(BigDecimal.ZERO);
+        order.setQuotation(quotation);
+
+        when(orderRepository.findByIdForUpdate(209L)).thenReturn(Optional.of(order));
+        when(quotationRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(quotation));
+
+        orderService.deleteOrder(209L);
+
+        assertEquals(Quotation.QuotationStatus.ACCEPTED, quotation.getStatus());
+        verify(quotationRepository).save(quotation);
+        verify(orderRepository).deleteById(209L);
+    }
 }

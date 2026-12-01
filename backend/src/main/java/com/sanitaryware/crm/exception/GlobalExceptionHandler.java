@@ -157,6 +157,11 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, "Invalid request");
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException ex) {
+        return error(HttpStatus.CONFLICT, "Operation is not allowed in the current state");
+    }
+
     @ExceptionHandler(BusinessValidationException.class)
     public ResponseEntity<ApiErrorResponse> handleBusinessValidation(BusinessValidationException ex) {
         return error(HttpStatus.BAD_REQUEST, ex.getMessage());

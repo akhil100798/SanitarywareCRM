@@ -244,14 +244,19 @@ public class QuotationServiceImpl implements QuotationService {
         if (shareToken == null || shareToken.trim().isEmpty()) {
             throw new ResourceNotFoundException("Invalid or missing quotation share token");
         }
-        Quotation quotation = quotationRepository.findByShareToken(shareToken)
+        Quotation quotation = quotationRepository.findByShareTokenForUpdate(shareToken)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found for share token: " + shareToken));
+        entityManager.refresh(quotation, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
-        if (quotation.getStatus() == Quotation.QuotationStatus.EXPIRED) {
-            throw new IllegalStateException("Cannot accept an expired quotation");
+        if (quotation.getStatus() == Quotation.QuotationStatus.REJECTED) {
+            throw new com.sanitaryware.crm.exception.ConflictException("Cannot accept a rejected quotation");
+        }
+        if (quotation.getStatus() == Quotation.QuotationStatus.EXPIRED
+                || (quotation.getValidUntil() != null && quotation.getValidUntil().isBefore(java.time.LocalDate.now()))) {
+            throw new com.sanitaryware.crm.exception.ConflictException("Cannot accept an expired quotation");
         }
         if (quotation.getStatus() == Quotation.QuotationStatus.CONVERTED) {
-            throw new IllegalStateException("Quotation has already been converted to an order");
+            throw new com.sanitaryware.crm.exception.ConflictException("Quotation has already been converted to an order");
         }
 
         quotation.setStatus(Quotation.QuotationStatus.ACCEPTED);

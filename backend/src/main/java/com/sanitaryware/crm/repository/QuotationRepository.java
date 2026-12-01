@@ -20,6 +20,10 @@ public interface QuotationRepository extends JpaRepository<Quotation, Long> {
 
     Optional<Quotation> findByQuotationNumber(String quotationNumber);
     Optional<Quotation> findByShareToken(String shareToken);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select q from Quotation q where q.shareToken = :shareToken")
+    Optional<Quotation> findByShareTokenForUpdate(@Param("shareToken") String shareToken);
     Page<Quotation> findByCreatedByUsername(String username, Pageable pageable);
     Page<Quotation> findByCustomerId(Long customerId, Pageable pageable);
     List<Quotation> findByCustomerId(Long customerId);

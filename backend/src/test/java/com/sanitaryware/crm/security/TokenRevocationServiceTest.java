@@ -50,4 +50,26 @@ class TokenRevocationServiceTest {
         assertTrue(tokenCaptor.getValue().getTokenFingerprint().matches("[a-f0-9]{64}"));
         assertTrue(tokenCaptor.getValue().getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)));
     }
+
+    @Test
+    void revocationNormalizesLeadingAndTrailingWhitespaceInFingerprint() {
+        JwtTokenProvider tokenProvider = new JwtTokenProvider();
+        ReflectionTestUtils.setField(tokenProvider, "secret", "unit-test-secret-with-at-least-32-characters");
+        ReflectionTestUtils.setField(tokenProvider, "expiration", 60000L);
+        tokenProvider.validateConfiguration();
+        TokenRevocationService service = new TokenRevocationService(tokenProvider, revokedTokenRepository);
+        String token = tokenProvider.generateToken("sales", "SALES");
+
+        service.revoke("  " + token + " ");
+        org.mockito.ArgumentCaptor<RevokedToken> tokenCaptor =
+                org.mockito.ArgumentCaptor.forClass(RevokedToken.class);
+        verify(revokedTokenRepository).save(tokenCaptor.capture());
+
+        when(revokedTokenRepository.existsByTokenFingerprintAndExpiresAtAfter(
+                org.mockito.ArgumentMatchers.eq(tokenCaptor.getValue().getTokenFingerprint()),
+                any(LocalDateTime.class)))
+                .thenReturn(true);
+
+        assertTrue(service.isRevoked(token));
+    }
 }

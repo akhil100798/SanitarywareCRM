@@ -127,6 +127,14 @@ class AuthControllerTest {
     }
 
     @Test
+    void logout_TrimsExtraWhitespaceAroundBearerToken() {
+        ResponseEntity<Void> response = authController.logout("Bearer  revoked-token ");
+
+        assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+        verify(tokenRevocationService).revoke("revoked-token");
+    }
+
+    @Test
     void logout_RejectsMissingOrMalformedBearerToken() {
         assertThrows(IllegalArgumentException.class, () -> authController.logout(null));
         assertThrows(IllegalArgumentException.class, () -> authController.logout("Basic credentials"));

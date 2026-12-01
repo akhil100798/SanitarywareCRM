@@ -5,10 +5,15 @@ import com.sanitaryware.crm.security.PortalRateLimiter;
 import com.sanitaryware.crm.service.QuotationService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/portal")
@@ -17,6 +22,9 @@ public class CustomerPortalController {
 
     private final QuotationService quotationService;
     private final PortalRateLimiter portalRateLimiter;
+
+    @Value("${security.portal-rate-limit.trusted-proxies:}")
+    private String trustedProxiesConfig;
 
     @GetMapping("/quotations/{token}")
     public ResponseEntity<QuotationDTO> getQuotationByToken(@PathVariable String token, HttpServletRequest request) {
@@ -43,11 +51,33 @@ public class CustomerPortalController {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        if (request == null) return "unknown";
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
+        if (request == null) {
+            return "unknown";
         }
-        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
+        String remoteAddr = request.getRemoteAddr();
+        if (remoteAddr == null || remoteAddr.isBlank()) {
+            return "unknown";
+        }
+        if (isTrustedProxy(remoteAddr)) {
+            String xff = request.getHeader("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                String forwardedIp = xff.split(",")[0].trim();
+                if (!forwardedIp.isEmpty()) {
+                    return forwardedIp;
+                }
+            }
+        }
+        return remoteAddr;
+    }
+
+    private boolean isTrustedProxy(String remoteAddr) {
+        if (trustedProxiesConfig == null || trustedProxiesConfig.isBlank()) {
+            return false;
+        }
+        Set<String> trustedProxies = Arrays.stream(trustedProxiesConfig.split(","))
+                .map(String::trim)
+                .filter(entry -> !entry.isEmpty())
+                .collect(Collectors.toSet());
+        return trustedProxies.contains(remoteAddr);
     }
 }

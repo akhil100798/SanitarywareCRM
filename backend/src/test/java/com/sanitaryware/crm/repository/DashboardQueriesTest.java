@@ -51,13 +51,17 @@ class DashboardQueriesTest {
         PurchaseOrder po = new PurchaseOrder(); po.setPoNumber("PO-1");
         po.setDistributor(distributor); po.setOrderDate(LocalDate.now());
         po.setBalanceAmount(BigDecimal.valueOf(-7)); em.persist(po);
+        PurchaseOrder cancelledPo = new PurchaseOrder(); cancelledPo.setPoNumber("PO-CANCELLED");
+        cancelledPo.setStatus(PurchaseOrder.POStatus.CANCELLED);
+        cancelledPo.setDistributor(distributor); cancelledPo.setOrderDate(LocalDate.now());
+        cancelledPo.setBalanceAmount(BigDecimal.valueOf(500)); em.persist(cancelledPo);
         payment("start", user, LocalDate.now().minusDays(1), 10);
         payment("end", user, LocalDate.now(), 20);
         payment("outside", user, LocalDate.now().plusDays(1), 100);
         em.flush(); em.clear();
 
         assertEquals(1, products.countByStockQuantityLessThan(10));
-        assertEquals(0, BigDecimal.valueOf(75).compareTo(orders.getTotalBalance()));
+        assertEquals(0, BigDecimal.valueOf(80).compareTo(orders.getTotalBalance()));
         assertEquals(0, BigDecimal.valueOf(-7).compareTo(purchases.getTotalBalance()));
         assertEquals(0, BigDecimal.valueOf(30).compareTo(payments.getTotalDistributorPaymentsBetweenDates(
                 LocalDate.now().minusDays(1), LocalDate.now())));

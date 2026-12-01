@@ -40,7 +40,7 @@ public class ReportServiceImpl implements ReportService {
                 .filter(o -> startDate == null || (o.getOrderDate() != null && !o.getOrderDate().isBefore(startDate)))
                 .filter(o -> endDate == null || (o.getOrderDate() != null && !o.getOrderDate().isAfter(endDate)))
                 .filter(o -> customerId == null || (o.getCustomer() != null && customerId.equals(o.getCustomer().getId())))
-                .filter(o -> status == null || o.getStatus() == status)
+                .filter(o -> status != null ? o.getStatus() == status : o.getStatus() != Order.OrderStatus.CANCELLED)
                 .sorted(Comparator.comparing(Order::getOrderDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
 
@@ -239,7 +239,7 @@ public class ReportServiceImpl implements ReportService {
                 .filter(p -> startDate == null || (p.getOrderDate() != null && !p.getOrderDate().isBefore(startDate)))
                 .filter(p -> endDate == null || (p.getOrderDate() != null && !p.getOrderDate().isAfter(endDate)))
                 .filter(p -> distributorId == null || (p.getDistributor() != null && distributorId.equals(p.getDistributor().getId())))
-                .filter(p -> status == null || p.getStatus() == status)
+                .filter(p -> status != null ? p.getStatus() == status : p.getStatus() != PurchaseOrder.POStatus.CANCELLED)
                 .sorted(Comparator.comparing(PurchaseOrder::getOrderDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
 

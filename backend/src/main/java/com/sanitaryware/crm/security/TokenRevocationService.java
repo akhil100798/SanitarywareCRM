@@ -26,18 +26,25 @@ public class TokenRevocationService {
 
     @Transactional
     public void revoke(String token) {
-        Claims claims = jwtTokenProvider.extractClaim(token, claimSet -> claimSet);
+        String normalizedToken = token == null ? "" : token.trim();
+        if (normalizedToken.isEmpty()) {
+            throw new IllegalArgumentException("Authorization header must contain a bearer token");
+        }
+        Claims claims = jwtTokenProvider.extractClaim(normalizedToken, claimSet -> claimSet);
         LocalDateTime expiresAt = LocalDateTime.ofInstant(
                 claims.getExpiration().toInstant(), ZoneOffset.UTC);
         if (expiresAt.isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
-            revokedTokenRepository.save(new RevokedToken(tokenFingerprint(token), expiresAt));
+            revokedTokenRepository.save(new RevokedToken(tokenFingerprint(normalizedToken), expiresAt));
         }
     }
 
     @Transactional(readOnly = true)
     public boolean isRevoked(String token) {
+        if (token == null || token.isBlank()) {
+            return false;
+        }
         return revokedTokenRepository.existsByTokenFingerprintAndExpiresAtAfter(
-                tokenFingerprint(token), LocalDateTime.now(ZoneOffset.UTC));
+                tokenFingerprint(token.trim()), LocalDateTime.now(ZoneOffset.UTC));
     }
 
     @Scheduled(fixedDelayString = "${security.token-revocation.cleanup-interval-ms:3600000}")
@@ -47,9 +54,10 @@ public class TokenRevocationService {
     }
 
     private String tokenFingerprint(String token) {
+        String normalizedToken = token == null ? "" : token.trim();
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8));
+                    .digest(normalizedToken.getBytes(StandardCharsets.UTF_8));
             StringBuilder fingerprint = new StringBuilder(digest.length * 2);
             for (byte value : digest) {
                 fingerprint.append(String.format("%02x", value));

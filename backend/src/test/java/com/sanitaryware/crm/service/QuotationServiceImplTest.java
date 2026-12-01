@@ -169,4 +169,40 @@ class QuotationServiceImplTest {
         assertEquals(Quotation.QuotationStatus.ACCEPTED, quotation.getStatus());
         verify(quotationRepository).save(quotation);
     }
+
+    @Test
+    void acceptQuotationByShareToken_RejectedQuotation_ThrowsConflict() {
+        Quotation quotation = new Quotation();
+        quotation.setId(5L);
+        quotation.setShareToken("share-rejected");
+        quotation.setStatus(Quotation.QuotationStatus.REJECTED);
+        quotation.setValidUntil(LocalDate.now().plusDays(5));
+
+        when(quotationRepository.findByShareTokenForUpdate("share-rejected")).thenReturn(Optional.of(quotation));
+
+        com.sanitaryware.crm.exception.ConflictException ex = assertThrows(
+                com.sanitaryware.crm.exception.ConflictException.class,
+                () -> quotationService.acceptQuotationByShareToken("share-rejected"));
+
+        assertEquals("Cannot accept a rejected quotation", ex.getMessage());
+        verify(quotationRepository, never()).save(any());
+    }
+
+    @Test
+    void acceptQuotationByShareToken_ExpiredValidUntil_ThrowsConflict() {
+        Quotation quotation = new Quotation();
+        quotation.setId(6L);
+        quotation.setShareToken("share-expired-date");
+        quotation.setStatus(Quotation.QuotationStatus.SENT);
+        quotation.setValidUntil(LocalDate.now().minusDays(1));
+
+        when(quotationRepository.findByShareTokenForUpdate("share-expired-date")).thenReturn(Optional.of(quotation));
+
+        com.sanitaryware.crm.exception.ConflictException ex = assertThrows(
+                com.sanitaryware.crm.exception.ConflictException.class,
+                () -> quotationService.acceptQuotationByShareToken("share-expired-date"));
+
+        assertEquals("Cannot accept an expired quotation", ex.getMessage());
+        verify(quotationRepository, never()).save(any());
+    }
 }
