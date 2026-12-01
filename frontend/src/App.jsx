@@ -55,7 +55,7 @@ const ToastLimiter = ({ limit = 3 }) => {
 function App() {
     return (
         <>
-            <Router>
+            <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                 <ErrorBoundary>
                     <Suspense fallback={<div role="status" className="p-8 text-center text-slate-500">Loading page...</div>}>
                         <Routes>
