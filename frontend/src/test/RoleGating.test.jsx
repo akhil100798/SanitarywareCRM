@@ -46,6 +46,8 @@ vi.mock('../services/orderService', () => ({
     }
 }));
 
+const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true };
+
 describe('Role-Based UI Gating (Sprint 2)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -61,7 +63,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/users']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/users']}>
                 <Routes>
                     <Route
                         path="/users"
@@ -87,7 +89,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/payments']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/payments']}>
                 <DashboardLayout>
                     <div>Payments Body</div>
                 </DashboardLayout>
@@ -122,7 +124,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         render(
-            <MemoryRouter>
+            <MemoryRouter future={routerFuture}>
                 <QuotationListPage />
             </MemoryRouter>
         );
@@ -146,7 +148,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/quotations/edit/11']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/quotations/edit/11']}>
                 <Routes>
                     <Route path="/quotations/edit/:id" element={<QuotationFormPage />} />
                 </Routes>
@@ -182,7 +184,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/orders/edit/15']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/orders/edit/15']}>
                 <Routes>
                     <Route path="/orders/edit/:id" element={<OrderFormPage />} />
                 </Routes>
@@ -206,7 +208,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         const { unmount } = render(
-            <MemoryRouter>
+            <MemoryRouter future={routerFuture}>
                 <ProductListPage />
             </MemoryRouter>
         );
@@ -225,7 +227,7 @@ describe('Role-Based UI Gating (Sprint 2)', () => {
         });
 
         render(
-            <MemoryRouter>
+            <MemoryRouter future={routerFuture}>
                 <ProductListPage />
             </MemoryRouter>
         );

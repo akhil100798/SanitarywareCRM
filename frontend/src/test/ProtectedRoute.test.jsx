@@ -8,6 +8,8 @@ vi.mock('../components/DashboardLayout', () => ({
     default: ({ children }) => <div data-testid="dashboard-layout">{children}</div>,
 }));
 
+const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true };
+
 describe('ProtectedRoute', () => {
     beforeEach(() => {
         useAuthStore.setState({ user: null, isAuthenticated: false });
@@ -17,7 +19,7 @@ describe('ProtectedRoute', () => {
         useAuthStore.setState({ user: null, isAuthenticated: false });
 
         render(
-            <MemoryRouter initialEntries={['/protected']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/protected']}>
                 <Routes>
                     <Route
                         path="/protected"
@@ -43,7 +45,7 @@ describe('ProtectedRoute', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/admin-only']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/admin-only']}>
                 <Routes>
                     <Route
                         path="/admin-only"
@@ -68,7 +70,7 @@ describe('ProtectedRoute', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/admin-only']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/admin-only']}>
                 <Routes>
                     <Route
                         path="/admin-only"
@@ -94,7 +96,7 @@ describe('ProtectedRoute', () => {
         });
 
         render(
-            <MemoryRouter initialEntries={['/dashboard']}>
+            <MemoryRouter future={routerFuture} initialEntries={['/dashboard']}>
                 <Routes>
                     <Route
                         path="/dashboard"

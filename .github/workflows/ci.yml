@@ -128,6 +128,11 @@ jobs:
           npm run dev -- --host 127.0.0.1 --port 5173 &
           curl --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:5173
 
+      - name: Seed Test Fixtures
+        run: |
+          cd automation-tests
+          npm run seed
+
       - name: Run Database Tests
         run: |
           cd automation-tests
@@ -147,11 +152,6 @@ jobs:
         run: |
           cd automation-tests
           npm run test:bughunt
-
-      - name: Seed Test Fixtures
-        run: |
-          cd automation-tests
-          npm run seed
 
       - name: Run Frontend E2E Tests
         run: |
@@ -238,14 +238,14 @@ jobs:
       - name: NPM Security Audits
         run: |
           echo "Auditing frontend dependencies..."
-          cd frontend && npm audit --audit-level=high || true
+          cd frontend && npm audit --audit-level=high
           echo "Auditing mobile dependencies..."
-          cd ../mobile && npm audit --audit-level=high || true
+          cd ../mobile && npm audit --audit-level=high
           echo "Auditing automation-tests dependencies..."
-          cd ../automation-tests && npm audit --audit-level=high || true
+          cd ../automation-tests && npm audit --audit-level=high
 
       - name: Run Trivy Filesystem Vulnerability Scanner
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -262,7 +262,7 @@ jobs:
           docker build -t sanitarywarecrm-frontend:latest ./frontend
 
       - name: Run Trivy Docker Image Scanner (Backend)
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'sanitarywarecrm-backend:latest'
           scanners: 'vuln'
@@ -273,7 +273,7 @@ jobs:
           exit-code: '1'
 
       - name: Run Trivy Docker Image Scanner (Frontend)
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: 'sanitarywarecrm-frontend:latest'
           scanners: 'vuln'
