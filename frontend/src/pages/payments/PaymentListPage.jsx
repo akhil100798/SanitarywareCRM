@@ -46,7 +46,11 @@ const PaymentListPage = () => {
     const searchedPayments = filterPayments(payments, searchQuery);
     const filteredPayments = searchedPayments.filter((p) => {
         if (methodFilter === 'ALL') return true;
-        return p.paymentMethod?.toUpperCase() === methodFilter;
+        const method = p.paymentMethod?.toUpperCase();
+        if (methodFilter === 'CARD') {
+            return ['CARD', 'CREDIT_CARD', 'DEBIT_CARD'].includes(method);
+        }
+        return method === methodFilter;
     });
 
     const handleExportCsv = () => {
@@ -179,17 +183,17 @@ const PaymentListPage = () => {
 
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-gray-600 text-sm font-medium uppercase tracking-wider">
+                        <thead className="bg-gray-50 text-gray-600 text-xs font-bold uppercase tracking-wider">
                             <tr>
-                                <th className="px-6 py-4">Receipt #</th>
-                                <th className="px-6 py-4">Order #</th>
-                                <th className="px-6 py-4">Customer</th>
-                                <th className="px-6 py-4">Date</th>
-                                <th className="px-6 py-4">Amount</th>
-                                <th className="px-6 py-4">Method</th>
-                                <th className="px-6 py-4">Notes</th>
-                                <th className="px-6 py-4">Received By</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
+                                <th className="px-3 py-3">Receipt #</th>
+                                <th className="px-3 py-3">Order #</th>
+                                <th className="px-3 py-3">Customer</th>
+                                <th className="px-3 py-3 whitespace-nowrap">Date</th>
+                                <th className="px-3 py-3">Amount</th>
+                                <th className="px-3 py-3">Method</th>
+                                <th className="px-3 py-3">Notes</th>
+                                <th className="px-3 py-3">Received By</th>
+                                <th className="px-3 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
@@ -203,45 +207,45 @@ const PaymentListPage = () => {
                                 </tr>
                             ) : (
                                 filteredPayments.map((p) => (
-                                    <tr key={p.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-6 py-4">
+                                    <tr key={p.id} className="hover:bg-gray-50 transition-colors text-xs">
+                                        <td className="px-3 py-3 whitespace-nowrap">
                                              <div className="flex items-center">
-                                                 <CreditCard size={18} className="text-gray-400 mr-2" />
-                                                 <span className="font-medium text-gray-900">{p.paymentNumber}</span>
+                                                 <CreditCard size={15} className="text-gray-400 mr-1.5 shrink-0" />
+                                                 <span className="font-semibold text-gray-900">{p.paymentNumber}</span>
                                              </div>
                                          </td>
-                                         <td className="px-6 py-4">
+                                         <td className="px-3 py-3 whitespace-nowrap">
                                              <div className="flex items-center text-blue-600">
-                                                 <ShoppingBag size={16} className="mr-1" />
-                                                 <span className="font-medium">{p.orderNumber}</span>
+                                                 <ShoppingBag size={14} className="mr-1 shrink-0" />
+                                                 <span className="font-semibold">{p.orderNumber}</span>
                                              </div>
                                          </td>
-                                         <td className="px-6 py-4 text-sm text-gray-800 font-medium">
+                                         <td className="px-3 py-3 text-gray-800 font-medium truncate max-w-[130px]" title={p.customerName || ''}>
                                              {p.customerName || '—'}
                                          </td>
-                                         <td className="px-6 py-4 text-sm text-gray-600">
+                                         <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
                                              <div className="flex items-center">
-                                                 <Calendar size={14} className="mr-1" /> {p.paymentDate}
+                                                 <Calendar size={13} className="mr-1 shrink-0" /> {p.paymentDate}
                                              </div>
                                          </td>
-                                         <td className="px-6 py-4 font-bold text-green-600">
+                                         <td className="px-3 py-3 font-bold text-green-600 whitespace-nowrap">
                                              ₹{p.amount != null ? Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
                                          </td>
-                                         <td className="px-6 py-4 text-sm">
-                                             <span className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${getPaymentMethodBadge(p.paymentMethod)}`}>
+                                         <td className="px-3 py-3 whitespace-nowrap">
+                                             <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${getPaymentMethodBadge(p.paymentMethod)}`}>
                                                  {p.paymentMethod}
                                              </span>
                                          </td>
-                                         <td className="px-6 py-4 text-xs text-gray-500 max-w-[200px] truncate" title={p.notes || ''}>
+                                         <td className="px-3 py-3 text-gray-500 max-w-[120px] truncate" title={p.notes || ''}>
                                              {p.notes || '—'}
                                          </td>
-                                         <td className="px-6 py-4 text-sm text-gray-600">
-                                             <div className="flex items-center">
-                                                 <User size={14} className="mr-1" /> {p.receivedByName || '—'}
+                                         <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
+                                             <div className="flex items-center truncate max-w-[110px]">
+                                                 <User size={13} className="mr-1 shrink-0" /> {p.receivedByName || '—'}
                                              </div>
                                          </td>
-                                         <td className="px-6 py-4 text-right">
-                                             <div className="flex items-center justify-end gap-1.5">
+                                         <td className="px-3 py-3 text-right whitespace-nowrap">
+                                             <div className="flex items-center justify-end gap-1">
                                                  <button
                                                      onClick={() => handlePrintReceipt(p)}
                                                      title="Print Payment Receipt"
@@ -253,7 +257,7 @@ const PaymentListPage = () => {
                                                  <button
                                                      onClick={() => handleSendWhatsApp(p.id, p.paymentNumber)}
                                                      title="Send WhatsApp Receipt"
-                                                     className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200"
+                                                     className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200"
                                                  >
                                                      <MessageCircle size={13} />
                                                      WhatsApp

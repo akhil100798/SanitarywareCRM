@@ -29,7 +29,7 @@ describe('NotificationDispatchModal', () => {
         expect(screen.queryByText('Automated Notification Dispatch Center')).not.toBeInTheDocument();
     });
 
-    it('renders dispatch records and allows retry', async () => {
+    it('renders sentAt/createdAt, errorDetail, zero retryCount accurately and allows retry', async () => {
         notificationService.getDispatchLogs.mockResolvedValue({
             data: {
                 content: [
@@ -40,9 +40,10 @@ describe('NotificationDispatchModal', () => {
                         recipient: 'finance@client.com',
                         subject: 'Payment Reminder: Order ORD-100',
                         deliveryStatus: 'FAILED',
-                        retryCount: 1,
-                        errorMessage: 'SMTP connection timeout',
-                        dispatchedAt: '2026-11-21T10:00:00'
+                        retryCount: 0,
+                        errorDetail: 'SMTP connection timeout',
+                        sentAt: null,
+                        createdAt: '2026-11-21T10:00:00'
                     }
                 ],
                 totalPages: 1,
@@ -67,8 +68,9 @@ describe('NotificationDispatchModal', () => {
         expect(await screen.findByText('finance@client.com')).toBeInTheDocument();
         expect(screen.getByText('PAYMENT_DUE')).toBeInTheDocument();
         expect(screen.getByText('SMTP connection timeout')).toBeInTheDocument();
+        expect(screen.getByText('0')).toBeInTheDocument();
+        expect(screen.queryByText('—')).not.toBeInTheDocument();
 
-        // Click Retry
         const retryBtn = screen.getByRole('button', { name: /retry/i });
         fireEvent.click(retryBtn);
 

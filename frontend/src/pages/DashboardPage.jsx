@@ -286,7 +286,7 @@ const DashboardPage = () => {
                                         return (
                                             <div
                                                 key={month}
-                                                className="flex flex-col items-center flex-1 group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded"
+                                                className="flex flex-col items-center justify-end flex-1 h-full group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-teal rounded"
                                                 tabIndex={0}
                                                 role="img"
                                                 aria-label={labelText}
@@ -408,7 +408,7 @@ const DashboardPage = () => {
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <p className="font-extrabold text-slate-900 text-sm">₹{order.total.toLocaleString()}</p>
+                                        <p className="font-extrabold text-slate-900 text-sm">₹{Number(order.total ?? 0).toLocaleString('en-IN')}</p>
                                         <span className={`inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${order.status === 'DELIVERED'
                                                 ? 'bg-emerald-50 text-emerald-700'
                                                 : order.status === 'CONFIRMED'
@@ -438,7 +438,7 @@ const DashboardPage = () => {
                                     <tr className="border-b border-slate-100 text-slate-600 text-xs font-bold uppercase tracking-wider">
                                         <th className="py-3 font-semibold">Product Name</th>
                                         <th className="py-3 font-semibold text-right">Units Sold</th>
-                                        <th className="py-3 font-semibold text-right">Total Revenue</th>
+                                        {canViewFinancials && <th className="py-3 font-semibold text-right">Total Revenue</th>}
                                     </tr>
                             </thead>
                             <tbody>
@@ -450,7 +450,7 @@ const DashboardPage = () => {
                                             </Link>
                                         </td>
                                         <td className="py-3.5 text-right font-bold text-slate-600">{prod.quantitySold}</td>
-                                        <td className="py-3.5 text-right font-extrabold text-slate-950">{prod.totalRevenue != null ? `₹${Number(prod.totalRevenue).toLocaleString()}` : '—'}</td>
+                                        {canViewFinancials && <td className="py-3.5 text-right font-extrabold text-slate-950">{prod.totalRevenue != null ? `₹${Number(prod.totalRevenue).toLocaleString()}` : '—'}</td>}
                                     </tr>
                                 ))}
                             </tbody>

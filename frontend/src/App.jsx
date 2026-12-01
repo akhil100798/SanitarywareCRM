@@ -2,33 +2,33 @@ import React, { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster, ToastBar, toast, useToasterStore } from 'react-hot-toast';
 import { X } from 'lucide-react';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
-import CustomerListPage from './pages/customers/CustomerListPage';
-import CustomerFormPage from './pages/customers/CustomerFormPage';
-import QuotationListPage from './pages/quotations/QuotationListPage';
-import OrderListPage from './pages/orders/OrderListPage';
-import PaymentListPage from './pages/payments/PaymentListPage';
-import PaymentFormPage from './pages/payments/PaymentFormPage';
-import BrandListPage from './pages/brands/BrandListPage';
-import CategoryListPage from './pages/categories/CategoryListPage';
-import SettingsPage from './pages/settings/SettingsPage';
-import ProfilePage from './pages/ProfilePage';
-import NotFoundPage from './pages/NotFoundPage';
 
 // Distributor Module Imports
-import DistributorListPage from './pages/distributors/DistributorListPage';
-import DistributorFormPage from './pages/distributors/DistributorFormPage';
-import PurchaseOrderListPage from './pages/purchase-orders/PurchaseOrderListPage';
-import DistributorPaymentListPage from './pages/distributor-payments/DistributorPaymentListPage';
-import DistributorPaymentFormPage from './pages/distributor-payments/DistributorPaymentFormPage';
 
-import ProductListPage from './pages/products/ProductListPage';
-import ReportsPage from './pages/reports/ReportsPage';
-import AuditLogsPage from './pages/audit/AuditLogsPage';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CustomerListPage = lazy(() => import('./pages/customers/CustomerListPage'));
+const CustomerFormPage = lazy(() => import('./pages/customers/CustomerFormPage'));
+const QuotationListPage = lazy(() => import('./pages/quotations/QuotationListPage'));
+const OrderListPage = lazy(() => import('./pages/orders/OrderListPage'));
+const PaymentListPage = lazy(() => import('./pages/payments/PaymentListPage'));
+const PaymentFormPage = lazy(() => import('./pages/payments/PaymentFormPage'));
+const BrandListPage = lazy(() => import('./pages/brands/BrandListPage'));
+const CategoryListPage = lazy(() => import('./pages/categories/CategoryListPage'));
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const DistributorListPage = lazy(() => import('./pages/distributors/DistributorListPage'));
+const DistributorFormPage = lazy(() => import('./pages/distributors/DistributorFormPage'));
+const PurchaseOrderListPage = lazy(() => import('./pages/purchase-orders/PurchaseOrderListPage'));
+const DistributorPaymentListPage = lazy(() => import('./pages/distributor-payments/DistributorPaymentListPage'));
+const DistributorPaymentFormPage = lazy(() => import('./pages/distributor-payments/DistributorPaymentFormPage'));
+const ProductListPage = lazy(() => import('./pages/products/ProductListPage'));
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'));
+const AuditLogsPage = lazy(() => import('./pages/audit/AuditLogsPage'));
 import './index.css';
 
 const ProductFormPage = lazy(() => import('./pages/products/ProductFormPage'));
@@ -222,7 +222,7 @@ function App() {
 
                     <Route path="/reports" element={<ProtectedRoute allowedRoles={managementRoles}><ReportsPage /></ProtectedRoute>} />
                     <Route path="/audit-logs" element={<ProtectedRoute allowedRoles={managementRoles}><AuditLogsPage /></ProtectedRoute>} />
-                    <Route path="/users" element={<ProtectedRoute allowedRoles={managementRoles}><UserManagementPage /></ProtectedRoute>} />
+                    <Route path="/users" element={<ProtectedRoute allowedRoles={['ADMIN']}><UserManagementPage /></ProtectedRoute>} />
 
                     <Route
                         path="/profile"

@@ -17,20 +17,21 @@ import toast from 'react-hot-toast';
 import quotationService from '../../services/quotationService';
 
 export default function ShareWhatsAppModal({ isOpen, onClose, quotation, onSuccess }) {
-    if (!isOpen || !quotation) return null;
-
-    const initialPhone = quotation.customerPhone || quotation.customer?.phoneNumber || '';
+    const initialPhone = quotation?.customerPhone || quotation?.customer?.phoneNumber || '';
     const [recipientPhone, setRecipientPhone] = useState(initialPhone);
-    const [recipientName, setRecipientName] = useState(quotation.customerName || quotation.customer?.name || 'Valued Customer');
+    const [recipientName, setRecipientName] = useState(quotation?.customerName || quotation?.customer?.name || 'Valued Customer');
     const [sendingCloud, setSendingCloud] = useState(false);
     const [downloadingPdf, setDownloadingPdf] = useState(false);
     const [copiedMessage, setCopiedMessage] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
 
     useEffect(() => {
+        if (!quotation) return;
         setRecipientPhone(quotation.customerPhone || quotation.customer?.phoneNumber || '');
         setRecipientName(quotation.customerName || quotation.customer?.name || 'Valued Customer');
     }, [quotation]);
+
+    if (!isOpen || !quotation) return null;
 
     // Portal Verification URL
     const baseUrl = window.location.origin;

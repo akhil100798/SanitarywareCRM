@@ -101,6 +101,8 @@ const OrderListPage = () => {
         { id: 'PENDING', label: 'Pending', count: orders.filter(o => o.status === 'PENDING').length },
         { id: 'CONFIRMED', label: 'Confirmed', count: orders.filter(o => o.status === 'CONFIRMED').length },
         { id: 'PROCESSING', label: 'Processing', count: orders.filter(o => o.status === 'PROCESSING').length },
+        { id: 'READY_TO_SHIP', label: 'Ready to Ship', count: orders.filter(o => o.status === 'READY_TO_SHIP').length },
+        { id: 'SHIPPED', label: 'Shipped', count: orders.filter(o => o.status === 'SHIPPED').length },
         { id: 'DELIVERED', label: 'Delivered', count: orders.filter(o => o.status === 'DELIVERED').length },
         { id: 'CANCELLED', label: 'Cancelled', count: orders.filter(o => o.status === 'CANCELLED').length },
     ];
@@ -118,6 +120,7 @@ const OrderListPage = () => {
             case 'PENDING': return 'bg-amber-50 text-amber-700 border-amber-100';
             case 'CONFIRMED': return 'bg-blue-50 text-blue-700 border-blue-100';
             case 'PROCESSING': return 'bg-purple-50 text-purple-700 border-purple-100';
+            case 'READY_TO_SHIP': return 'bg-indigo-50 text-indigo-700 border-indigo-100';
             case 'SHIPPED': return 'bg-cyan-50 text-cyan-700 border-cyan-100';
             case 'DELIVERED': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
             case 'CANCELLED': return 'bg-rose-50 text-rose-700 border-rose-100';
@@ -228,7 +231,7 @@ const OrderListPage = () => {
                                             </div>
                                             <button
                                                 type="button"
-                                                onClick={fetchOrders}
+                                                onClick={() => fetchOrders(false)}
                                                 className="btn-primary text-xs px-4 py-2"
                                             >
                                                 <RotateCcw size={14} /> Retry
@@ -296,7 +299,7 @@ const OrderListPage = () => {
                                                         disabled={updatingStatusId === o.id}
                                                         onChange={(event) => handleStatusChange(o.id, event.target.value)}
                                                     >
-                                                        {['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => (
+                                                        {['PENDING', 'CONFIRMED', 'PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => (
                                                             <option key={status} value={status}>{status}</option>
                                                         ))}
                                                     </select>

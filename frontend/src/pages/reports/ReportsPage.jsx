@@ -64,10 +64,13 @@ export const ReportsPage = () => {
         try {
             const activeFilters = overrideFilters || filters;
             const params = {};
-            if (activeFilters.startDate) params.startDate = activeFilters.startDate;
-            if (activeFilters.endDate) params.endDate = activeFilters.endDate;
-            if (activeFilters.status) params.status = activeFilters.status;
-            if (activeFilters.days) params.days = activeFilters.days;
+            if (activeTab === 'dead-stock') {
+                if (activeFilters.days) params.dormantDays = activeFilters.days;
+            } else {
+                if (activeFilters.startDate) params.startDate = activeFilters.startDate;
+                if (activeFilters.endDate) params.endDate = activeFilters.endDate;
+                if (activeFilters.status) params.status = activeFilters.status;
+            }
 
             let res;
             if (activeTab === 'sales') {
@@ -209,23 +212,23 @@ export const ReportsPage = () => {
                         `"${i.sku || ''}"`,
                         `"${i.brandName || ''}"`,
                         `"${i.categoryName || ''}"`,
-                        i.stockQuantity || 0,
-                        i.purchasePrice || 0,
-                        i.tiedUpCapital || 0,
+                        i.currentStock || 0,
+                        i.unitPrice || 0,
+                        i.stockValue || 0,
                         i.lastSaleDate || 'No Prior Sales',
-                        i.daysSinceLastSale ?? 'N/A'
+                        i.daysDormant ?? 'N/A'
                     ])
                 ];
-            } else if (activeTab === 'brand-margins' && data.brands) {
+            } else if (activeTab === 'brand-margins' && data.items) {
                 rows = [
                     ['Brand', 'Units Sold', 'Total Revenue', 'Total Cost', 'Gross Margin', 'Gross Margin %'],
-                    ...data.brands.map(b => [
+                    ...data.items.map(b => [
                         `"${(b.brandName || '').replace(/"/g, '""')}"`,
-                        b.totalUnitsSold || 0,
-                        b.totalRevenue || 0,
-                        b.totalCost || 0,
+                        b.unitsSold || 0,
+                        b.revenue || 0,
+                        b.costOfGoodsSold || 0,
                         b.grossMargin || 0,
-                        `${b.grossMarginPercent || 0}%`
+                        `${b.marginPercentage || 0}%`
                     ])
                 ];
             } else {
@@ -288,7 +291,8 @@ export const ReportsPage = () => {
                         {exporting ? 'Exporting...' : 'Export Report'}
                     </button>
                     <button
-                        onClick={fetchReportData}
+                        type="button"
+                        onClick={() => fetchReportData()}
                         disabled={loading}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-all disabled:opacity-50"
                     >
@@ -404,9 +408,9 @@ export const ReportsPage = () => {
                     {/* Render per tab */}
                     <div role="tabpanel" id={`tabpanel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
                         {activeTab === 'sales' && <SalesSummaryView data={data} />}
-                        {activeTab === 'gst' && <GstTaxSummaryView data={data} onExport={(fmt) => handleServerExport('gst', fmt)} exporting={exporting} />}
+                        {activeTab === 'gst' && <GstTaxSummaryView data={data} startDate={filters.startDate} endDate={filters.endDate} onExport={(fmt) => handleServerExport('gst', fmt)} exporting={exporting} />}
                         {activeTab === 'aging' && <PaymentAgingView data={data} onExport={(fmt) => handleServerExport('aging', fmt)} exporting={exporting} />}
-                        {activeTab === 'dead-stock' && <DeadStockView data={data} />}
+                        {activeTab === 'dead-stock' && <DeadStockView data={data} thresholdDays={filters.days} />}
                         {activeTab === 'brand-margins' && <BrandMarginView data={data} />}
                         {activeTab === 'customer-outstanding' && <CustomerOutstandingView data={data} />}
                         {activeTab === 'distributor-outstanding' && <DistributorOutstandingView data={data} />}
@@ -429,12 +433,12 @@ export const ReportsPage = () => {
 
 /* --- TAB VIEWS --- */
 
-const GstTaxSummaryView = ({ data, onExport, exporting }) => (
+const GstTaxSummaryView = ({ data, startDate, endDate, onExport, exporting }) => (
     <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
                 <span className="text-xs text-slate-600 font-bold">
-                    Period: {data.startDate || 'Beginning'} &mdash; {data.endDate || 'Present'}
+                    Period: {startDate || 'Beginning'} &mdash; {endDate || 'Present'}
                 </span>
             </div>
             <div className="flex items-center gap-2">
@@ -461,8 +465,8 @@ const GstTaxSummaryView = ({ data, onExport, exporting }) => (
             <StatCard label="Total Invoices" value={data.totalInvoices || 0} color="blue" />
             <StatCard label="Taxable Amount" value={`₹${Number(data.totalTaxableAmount || 0).toLocaleString('en-IN')}`} color="teal" />
             <StatCard label="CGST + SGST" value={`₹${(Number(data.totalCgst || 0) + Number(data.totalSgst || 0)).toLocaleString('en-IN')}`} color="purple" />
-            <StatCard label="Total Tax (IGST+CGST+SGST)" value={`₹${Number(data.totalTaxAmount || 0).toLocaleString('en-IN')}`} color="amber" />
-            <StatCard label="Gross Invoice Value" value={`₹${Number(data.totalInvoiceValue || 0).toLocaleString('en-IN')}`} color="emerald" />
+            <StatCard label="Total Tax (IGST+CGST+SGST)" value={`₹${Number(data.totalTax || 0).toLocaleString('en-IN')}`} color="amber" />
+            <StatCard label="Gross Invoice Value" value={`₹${Number(data.totalInvoiceAmount || 0).toLocaleString('en-IN')}`} color="emerald" />
         </div>
 
         {/* HSN Summary */}
@@ -483,18 +487,18 @@ const GstTaxSummaryView = ({ data, onExport, exporting }) => (
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {data.hsnBreakdown?.length === 0 ? (
+                        {!data.hsnBreakdowns?.length ? (
                             <tr>
                                 <td colSpan="6" className="px-6 py-4 text-center text-slate-600 font-medium">No HSN entries for this period</td>
                             </tr>
                         ) : (
-                            data.hsnBreakdown?.map((h) => (
-                                <tr key={h.hsnCode} className="hover:bg-slate-50/60 transition-colors">
+                            data.hsnBreakdowns.map((h) => (
+                                <tr key={`${h.hsnCode}-${h.taxRate ?? ''}`} className="hover:bg-slate-50/60 transition-colors">
                                     <td className="px-6 py-3.5 font-mono font-bold text-slate-900">{h.hsnCode}</td>
                                     <td className="px-6 py-3.5 text-right">₹{Number(h.taxableAmount || 0).toLocaleString('en-IN')}</td>
-                                    <td className="px-6 py-3.5 text-right">₹{Number(h.cgst || 0).toLocaleString('en-IN')}</td>
-                                    <td className="px-6 py-3.5 text-right">₹{Number(h.sgst || 0).toLocaleString('en-IN')}</td>
-                                    <td className="px-6 py-3.5 text-right">₹{Number(h.igst || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-6 py-3.5 text-right">₹{Number(h.cgstAmount || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-6 py-3.5 text-right">₹{Number(h.sgstAmount || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-6 py-3.5 text-right">₹{Number(h.igstAmount || 0).toLocaleString('en-IN')}</td>
                                     <td className="px-6 py-3.5 text-right font-extrabold text-teal-700">₹{Number(h.totalTax || 0).toLocaleString('en-IN')}</td>
                                 </tr>
                             ))
@@ -517,11 +521,11 @@ const GstTaxSummaryView = ({ data, onExport, exporting }) => (
                             <th className="px-4 py-3">Date</th>
                             <th className="px-5 py-3">Customer</th>
                             <th className="px-4 py-3">GSTIN</th>
-                            <th className="px-4 py-3">POS</th>
                             <th className="px-4 py-3 text-right">Taxable</th>
                             <th className="px-4 py-3 text-right">CGST</th>
                             <th className="px-4 py-3 text-right">SGST</th>
                             <th className="px-4 py-3 text-right">IGST</th>
+                            <th className="px-4 py-3 text-right">Total Tax</th>
                             <th className="px-5 py-3 text-right">Total</th>
                         </tr>
                     </thead>
@@ -531,13 +535,13 @@ const GstTaxSummaryView = ({ data, onExport, exporting }) => (
                                 <td className="px-5 py-3.5 font-bold text-slate-900">{inv.invoiceNumber}</td>
                                 <td className="px-4 py-3.5 text-slate-600">{inv.invoiceDate}</td>
                                 <td className="px-5 py-3.5 font-medium">{inv.customerName}</td>
-                                <td className="px-4 py-3.5 font-mono text-xs text-slate-600">{inv.customerGstin || 'URP'}</td>
-                                <td className="px-4 py-3.5 text-slate-600">{inv.placeOfSupply || '—'}</td>
+                                <td className="px-4 py-3.5 font-mono text-xs text-slate-600">{inv.gstin || 'URP'}</td>
                                 <td className="px-4 py-3.5 text-right">₹{Number(inv.taxableAmount || 0).toLocaleString('en-IN')}</td>
-                                <td className="px-4 py-3.5 text-right">₹{Number(inv.cgst || 0).toLocaleString('en-IN')}</td>
-                                <td className="px-4 py-3.5 text-right">₹{Number(inv.sgst || 0).toLocaleString('en-IN')}</td>
-                                <td className="px-4 py-3.5 text-right">₹{Number(inv.igst || 0).toLocaleString('en-IN')}</td>
-                                <td className="px-5 py-3.5 text-right font-extrabold text-slate-900">₹{Number(inv.totalAmount || 0).toLocaleString('en-IN')}</td>
+                                <td className="px-4 py-3.5 text-right">₹{Number(inv.cgstAmount || 0).toLocaleString('en-IN')}</td>
+                                <td className="px-4 py-3.5 text-right">₹{Number(inv.sgstAmount || 0).toLocaleString('en-IN')}</td>
+                                <td className="px-4 py-3.5 text-right">₹{Number(inv.igstAmount || 0).toLocaleString('en-IN')}</td>
+                                <td className="px-4 py-3.5 text-right font-semibold text-teal-700">₹{Number(inv.totalTax || 0).toLocaleString('en-IN')}</td>
+                                <td className="px-5 py-3.5 text-right font-extrabold text-slate-900">₹{Number(inv.invoiceTotal || 0).toLocaleString('en-IN')}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -552,7 +556,7 @@ const PaymentAgingView = ({ data, onExport, exporting }) => (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
                 <span className="text-xs text-slate-600 font-bold">
-                    As of: {data.asOfDate || new Date().toISOString().slice(0, 10)} &bull; {data.customerCount || 0} Customers with Outstanding
+                    As of: {new Date().toISOString().slice(0, 10)} &bull; {data.totalCustomers || 0} Customers with Outstanding
                 </span>
             </div>
             <div className="flex items-center gap-2">
@@ -601,16 +605,16 @@ const PaymentAgingView = ({ data, onExport, exporting }) => (
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {data.customers?.length === 0 ? (
+                        {!data.items?.length ? (
                             <tr>
                                 <td colSpan="7" className="px-6 py-4 text-center text-slate-600 font-medium">All customer receivables are cleared</td>
                             </tr>
                         ) : (
-                            data.customers?.map((c) => (
+                            data.items.map((c) => (
                                 <tr key={c.customerId} className="hover:bg-slate-50/60 transition-colors">
                                     <td className="px-5 py-3.5">
                                         <span className="font-bold text-slate-900 block">{c.customerName}</span>
-                                        {c.company && <span className="text-xs text-slate-500">{c.company}</span>}
+                                        {c.customerType && <span className="text-xs text-slate-500">{c.customerType}</span>}
                                     </td>
                                     <td className="px-4 py-3.5 text-slate-600">{c.phoneNumber}</td>
                                     <td className="px-4 py-3.5 text-right font-extrabold text-slate-900">
@@ -638,12 +642,12 @@ const PaymentAgingView = ({ data, onExport, exporting }) => (
     </div>
 );
 
-const DeadStockView = ({ data }) => (
+const DeadStockView = ({ data, thresholdDays = 90 }) => (
     <div className="space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Inactivity Threshold" value={`${data.thresholdDays || 90} Days`} color="blue" />
-            <StatCard label="Dormant SKUs" value={data.totalDeadStockItems || 0} color="amber" />
-            <StatCard label="Tied-Up Working Capital" value={`₹${Number(data.totalTiedUpCapital || 0).toLocaleString('en-IN')}`} color="rose" />
+            <StatCard label="Inactivity Threshold" value={`${thresholdDays} Days`} color="blue" />
+            <StatCard label="Dormant SKUs" value={data.totalDormantProducts || 0} color="amber" />
+            <StatCard label="Tied-Up Working Capital" value={`₹${Number(data.totalDormantValue || 0).toLocaleString('en-IN')}`} color="rose" />
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
@@ -665,23 +669,23 @@ const DeadStockView = ({ data }) => (
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {data.items?.length === 0 ? (
+                        {!data.items?.length ? (
                             <tr>
                                 <td colSpan="8" className="px-6 py-4 text-center text-slate-600 font-medium">No stagnant or dead-stock items detected!</td>
                             </tr>
                         ) : (
-                            data.items?.map((item) => (
+                            data.items.map((item) => (
                                 <tr key={item.productId} className="hover:bg-slate-50/60 transition-colors">
                                     <td className="px-5 py-3.5 font-bold text-slate-900">{item.productName}</td>
                                     <td className="px-4 py-3.5 font-mono text-slate-600">{item.sku}</td>
                                     <td className="px-4 py-3.5">{item.brandName || '—'}</td>
-                                    <td className="px-4 py-3.5 text-right font-bold text-slate-900">{item.stockQuantity}</td>
-                                    <td className="px-4 py-3.5 text-right">₹{Number(item.purchasePrice || 0).toLocaleString('en-IN')}</td>
-                                    <td className="px-4 py-3.5 text-right font-extrabold text-rose-700">₹{Number(item.tiedUpCapital || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-4 py-3.5 text-right font-bold text-slate-900">{item.currentStock ?? 0}</td>
+                                    <td className="px-4 py-3.5 text-right">₹{Number(item.unitPrice || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-4 py-3.5 text-right font-extrabold text-rose-700">₹{Number(item.stockValue || 0).toLocaleString('en-IN')}</td>
                                     <td className="px-4 py-3.5 text-slate-600">{item.lastSaleDate || 'No Prior Sales'}</td>
                                     <td className="px-4 py-3.5 text-center">
                                         <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
-                                            {item.daysSinceLastSale != null ? `${item.daysSinceLastSale} days` : 'Permanent Dormant'}
+                                            {item.daysDormant != null ? `${item.daysDormant} days` : 'Permanent Dormant'}
                                         </span>
                                     </td>
                                 </tr>
@@ -700,12 +704,12 @@ const BrandMarginView = ({ data }) => (
             <StatCard label="Total Revenue" value={`₹${Number(data.totalRevenue || 0).toLocaleString('en-IN')}`} color="teal" />
             <StatCard label="Total COGS" value={`₹${Number(data.totalCost || 0).toLocaleString('en-IN')}`} color="blue" />
             <StatCard label="Gross Profit Margin" value={`₹${Number(data.totalGrossMargin || 0).toLocaleString('en-IN')}`} color="emerald" />
-            <StatCard label="Overall Margin %" value={`${data.overallGrossMarginPercent || 0}%`} color="purple" />
+            <StatCard label="Overall Margin %" value={`${data.overallMarginPercentage ?? 0}%`} color="purple" />
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
             <div className="px-6 py-4 border-b border-slate-100 font-bold text-slate-900 text-sm">
-                Brand-Wise Gross Margins & Profitability ({data.brands?.length || 0})
+                Brand-Wise Gross Margins & Profitability ({data.items?.length || 0})
             </div>
             <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -720,20 +724,20 @@ const BrandMarginView = ({ data }) => (
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {data.brands?.length === 0 ? (
+                        {!data.items?.length ? (
                             <tr>
                                 <td colSpan="6" className="px-6 py-4 text-center text-slate-600 font-medium">No brand sales recorded</td>
                             </tr>
                         ) : (
-                            data.brands?.map((b) => (
-                                <tr key={b.brandName} className="hover:bg-slate-50/60 transition-colors">
+                            data.items.map((b) => (
+                                <tr key={b.brandId ?? b.brandName} className="hover:bg-slate-50/60 transition-colors">
                                     <td className="px-6 py-3.5 font-bold text-slate-900">{b.brandName}</td>
-                                    <td className="px-6 py-3.5 text-center font-semibold text-slate-700">{b.totalUnitsSold}</td>
-                                    <td className="px-6 py-3.5 text-right">₹{Number(b.totalRevenue || 0).toLocaleString('en-IN')}</td>
-                                    <td className="px-6 py-3.5 text-right">₹{Number(b.totalCost || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-6 py-3.5 text-center font-semibold text-slate-700">{b.unitsSold ?? 0}</td>
+                                    <td className="px-6 py-3.5 text-right">₹{Number(b.revenue || 0).toLocaleString('en-IN')}</td>
+                                    <td className="px-6 py-3.5 text-right">₹{Number(b.costOfGoodsSold || 0).toLocaleString('en-IN')}</td>
                                     <td className="px-6 py-3.5 text-right font-bold text-emerald-700">₹{Number(b.grossMargin || 0).toLocaleString('en-IN')}</td>
                                     <td className="px-6 py-3.5 text-right font-extrabold text-purple-700">
-                                        {b.grossMarginPercent}%
+                                        {b.marginPercentage ?? 0}%
                                     </td>
                                 </tr>
                             ))

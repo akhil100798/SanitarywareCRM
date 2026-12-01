@@ -14,6 +14,7 @@ import { useAuthStore } from '../../store/authStore';
 const ProductListPage = () => {
     const user = useAuthStore((state) => state.user);
     const canManageProducts = ['ADMIN', 'MANAGER'].includes(user?.role);
+    const canViewCategories = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
 
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -53,14 +54,15 @@ const ProductListPage = () => {
     const groupedProductFamilies = React.useMemo(() => {
         const map = new Map();
         products.forEach((prod) => {
-            const brandName = prod.brand?.name || 'Generic';
+            const brandName = (prod.brandName || prod.brand?.name || 'Generic').trim();
+            const categoryName = (prod.categoryName || prod.category?.name || '').trim();
             const cleanName = (prod.name || 'Unnamed').trim();
             const groupKey = `${brandName}:::${cleanName.toLowerCase()}`;
             if (!map.has(groupKey)) {
                 map.set(groupKey, {
                     groupKey,
-                    brand: prod.brand,
-                    category: prod.category,
+                    brandName,
+                    categoryName,
                     baseName: cleanName,
                     variants: []
                 });
@@ -290,14 +292,18 @@ const ProductListPage = () => {
                     <p className="text-slate-500 text-sm">Manage inventory stock, categories, brands, and catalog items.</p>
                 </div>
                 <div className="flex flex-wrap gap-2.5">
-                    <Link to="/brands" className="btn-secondary text-sm" aria-label="Manage Brands">
-                        <Tag size={16} />
-                        <span>Brands</span>
-                    </Link>
-                    <Link to="/categories" className="btn-secondary text-sm" aria-label="Manage Categories">
-                        <Layers size={16} />
-                        <span>Categories</span>
-                    </Link>
+                    {canManageProducts && (
+                        <Link to="/brands" className="btn-secondary text-sm" aria-label="Manage Brands">
+                            <Tag size={16} />
+                            <span>Brands</span>
+                        </Link>
+                    )}
+                    {canViewCategories && (
+                        <Link to="/categories" className="btn-secondary text-sm" aria-label="Manage Categories">
+                            <Layers size={16} />
+                            <span>Categories</span>
+                        </Link>
+                    )}
                     {canManageProducts && (
                         <>
                             <button
@@ -586,8 +592,13 @@ const ProductListPage = () => {
                                                 )}
                                                 <div className="absolute top-3 left-3 flex flex-wrap gap-1">
                                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-slate-700 shadow-2xs border border-slate-200/60">
-                                                        {family.brand?.name || 'Brand'}
+                                                        {family.brandName || 'Generic'}
                                                     </span>
+                                                    {family.categoryName && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-900/80 text-white">
+                                                            {family.categoryName}
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <div className="absolute top-3 right-3">
                                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${activeProduct.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>
@@ -681,14 +692,14 @@ const ProductListPage = () => {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 text-xxs font-bold uppercase tracking-wider">
-                                    <th className="px-6 py-4">Product details</th>
-                                    <th className="px-6 py-4">Size</th>
-                                    <th className="px-6 py-4">Brand / Category</th>
-                                    <th className="px-6 py-4">Pricing</th>
-                                    <th className="px-6 py-4">Stock level</th>
-                                    <th className="px-6 py-4">Tax / Codes</th>
-                                    <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
+                                    <th className="px-3 py-3">Product details</th>
+                                    <th className="px-2.5 py-3">Size</th>
+                                    <th className="px-3 py-3">Brand / Category</th>
+                                    <th className="px-3 py-3">Pricing</th>
+                                    <th className="px-3 py-3">Stock level</th>
+                                    <th className="px-3 py-3">Tax / Codes</th>
+                                    <th className="px-2.5 py-3">Status</th>
+                                    <th className="px-3 py-3 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -729,10 +740,10 @@ const ProductListPage = () => {
                                         const reorder = Number(product.reorderLevel || 0);
 
                                         return (
-                                            <tr key={product.id} className="hover:bg-slate-50/50 transition-colors text-sm">
-                                                <td className="px-6 py-4">
-                                                    <div className="flex items-center space-x-3.5">
-                                                        <div className="w-11 h-11 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-500 overflow-hidden shrink-0">
+                                            <tr key={product.id} className="hover:bg-slate-50/50 transition-colors text-xs">
+                                                <td className="px-3 py-3">
+                                                    <div className="flex items-center space-x-2.5">
+                                                        <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-500 overflow-hidden shrink-0">
                                                             {primaryImg && !isBroken ? (
                                                                 <img
                                                                     src={primaryImg}
@@ -744,10 +755,10 @@ const ProductListPage = () => {
                                                                     }}
                                                                 />
                                                             ) : (
-                                                                <Package size={18} />
+                                                                <Package size={16} />
                                                             )}
                                                         </div>
-                                                        <div className={`min-w-0 rounded-md px-2 py-1 ${product.isAvailable === false ? 'bg-black text-white' : ''}`}>
+                                                        <div className={`min-w-0 rounded-md px-1.5 py-1 ${product.isAvailable === false ? 'bg-black text-white' : ''}`}>
                                                             {product.isAvailable === false && (
                                                                 <span className="mb-1 inline-block rounded bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase text-black">
                                                                     Unavailable
@@ -756,59 +767,59 @@ const ProductListPage = () => {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openProductDetail(product)}
-                                                                className={`font-bold text-left transition-colors truncate max-w-xs block ${product.isAvailable === false ? 'text-white line-through hover:text-gray-200' : 'text-slate-900 hover:text-teal'}`}
+                                                                className={`font-bold text-left transition-colors truncate max-w-[175px] block ${product.isAvailable === false ? 'text-white line-through hover:text-gray-200' : 'text-slate-900 hover:text-teal'}`}
                                                                 title={product.name}
                                                             >
                                                                 {product.name}
                                                             </button>
-                                                            <div className={`text-xxs font-mono tracking-wider mt-0.5 ${product.isAvailable === false ? 'text-gray-300' : 'text-slate-600'}`}>
+                                                            <div className={`text-xxs font-mono tracking-wider mt-0.5 truncate max-w-[175px] ${product.isAvailable === false ? 'text-gray-300' : 'text-slate-600'}`}>
                                                                 SKU: {product.sku}
                                                             </div>
                                                             {product.description && product.description !== '--' && product.description !== 'null' && (
-                                                                <div className={`text-[11px] truncate max-w-xs mt-0.5 ${product.isAvailable === false ? 'text-gray-200' : 'text-slate-600'}`} title={product.description}>
+                                                                <div className={`text-[11px] truncate max-w-[175px] mt-0.5 ${product.isAvailable === false ? 'text-gray-200' : 'text-slate-600'}`} title={product.description}>
                                                                     {product.description}
                                                                 </div>
                                                             )}
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4 whitespace-nowrap">
+                                                <td className="px-2.5 py-3 whitespace-nowrap">
                                                     {product.size ? (
-                                                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200/60">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200/60">
                                                             {product.size}
                                                         </span>
                                                     ) : (
                                                         <span className="text-slate-600 text-xs">—</span>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-4">
-                                                    <div className="font-semibold text-slate-700">{product.brandName || '—'}</div>
-                                                    <div className="text-xs text-slate-600 mt-0.5">{product.categoryName || '—'}</div>
+                                                <td className="px-3 py-3">
+                                                    <div className="font-semibold text-slate-700 truncate max-w-[120px]">{product.brandName || '—'}</div>
+                                                    <div className="text-[11px] text-slate-600 mt-0.5 truncate max-w-[120px]">{product.categoryName || '—'}</div>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td className="px-3 py-3 whitespace-nowrap">
                                                     <div className="font-bold text-slate-900">₹{formatPrice(product.sellingPrice)}</div>
                                                     <div className="text-xxs text-slate-600 mt-0.5">MRP: ₹{formatPrice(product.mrp)}</div>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td className="px-3 py-3 whitespace-nowrap">
                                                     {stockQty <= 0 ? (
-                                                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                                                             Out of Stock
                                                         </span>
                                                     ) : stockQty <= reorder ? (
-                                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                                            <AlertCircle size={13} className="shrink-0" />
-                                                            Low Stock ({stockQty} {product.unit || 'pcs'})
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                                            <AlertCircle size={12} className="shrink-0" />
+                                                            Low ({stockQty} {product.unit || 'pcs'})
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                             In Stock ({stockQty} {product.unit || 'pcs'})
                                                         </span>
                                                     )}
                                                     <div className="text-xxs text-slate-600 mt-1">Alert: {product.reorderLevel ?? 0}</div>
                                                 </td>
-                                                <td className="px-6 py-4 text-xs font-mono">
+                                                <td className="px-3 py-3 text-[11px] font-mono">
                                                     {product.barcode && (
-                                                        <div className="text-slate-700 font-medium">BAR: {product.barcode}</div>
+                                                        <div className="text-slate-700 font-medium truncate max-w-[120px]">BAR: {product.barcode}</div>
                                                     )}
                                                     {product.hsnCode && (
                                                         <div className="text-slate-600 text-xxs">HSN: {product.hsnCode}</div>
@@ -828,53 +839,53 @@ const ProductListPage = () => {
                                                         <span className="text-slate-600 font-sans">—</span>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td className="px-2.5 py-3 whitespace-nowrap">
                                                     <span className={product.isActive ? 'badge-paid' : 'badge-unpaid'}>
                                                         {product.isActive ? 'Active' : 'Inactive'}
                                                     </span>
                                                     {product.isAvailable === false && (
-                                                        <span className="ml-1 inline-flex rounded bg-black px-2 py-1 text-xs font-semibold text-white">
+                                                        <span className="ml-1 inline-flex rounded bg-black px-2 py-0.5 text-[11px] font-semibold text-white">
                                                             Unavailable
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <div className="flex items-center justify-end space-x-1.5">
+                                                <td className="px-3 py-3 text-right whitespace-nowrap">
+                                                    <div className="flex items-center justify-end space-x-1">
                                                         <button
                                                             type="button"
                                                             onClick={() => openProductDetail(product)}
-                                                            className="p-2 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-xl transition-all"
+                                                            className="p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-all"
                                                             title="View Details"
                                                             aria-label={`View details for ${product.name}`}
                                                         >
-                                                            <Eye size={16} />
+                                                            <Eye size={15} />
                                                         </button>
                                                         {canManageProducts && (
                                                             <>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleAvailabilityChange(product)}
-                                                                    className="rounded-xl px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                                                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap"
                                                                     aria-label={`${product.isAvailable === false ? 'Mark available' : 'Mark unavailable'}: ${product.name}`}
                                                                 >
                                                                     {product.isAvailable === false ? 'Mark available' : 'Mark unavailable'}
                                                                 </button>
                                                                 <Link
                                                                     to={`/products/edit/${product.id}`}
-                                                                    className="p-2 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-xl transition-all"
+                                                                    className="p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-all"
                                                                     title="Edit Product"
                                                                     aria-label={`Edit ${product.name}`}
                                                                 >
-                                                                    <Edit size={16} />
+                                                                    <Edit size={15} />
                                                                 </Link>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleDelete(product.id)}
-                                                                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-slate-50 rounded-xl transition-all"
+                                                                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-50 rounded-lg transition-all"
                                                                     title="Deactivate Product"
                                                                     aria-label={`Deactivate ${product.name}`}
                                                                 >
-                                                                    <Trash2 size={16} />
+                                                                    <Trash2 size={15} />
                                                                 </button>
                                                             </>
                                                         )}

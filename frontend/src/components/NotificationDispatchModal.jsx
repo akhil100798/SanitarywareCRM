@@ -224,10 +224,12 @@ export const NotificationDispatchModal = ({ isOpen, onClose }) => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
-                                {logs.map((log) => (
+                                {logs.map((log) => {
+                                    const dispatchedTimestamp = log.sentAt || log.createdAt;
+                                    return (
                                     <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
                                         <td className="px-5 py-3.5 whitespace-nowrap text-slate-500 font-mono text-xs">
-                                            {log.dispatchedAt ? new Date(log.dispatchedAt).toLocaleString('en-IN') : '—'}
+                                            {dispatchedTimestamp ? new Date(dispatchedTimestamp).toLocaleString('en-IN') : '—'}
                                         </td>
                                         <td className="px-4 py-3.5 font-bold text-slate-800">
                                             {log.channel}
@@ -243,14 +245,14 @@ export const NotificationDispatchModal = ({ isOpen, onClose }) => {
                                         </td>
                                         <td className="px-4 py-3.5 text-center">
                                             {getStatusBadge(log.deliveryStatus)}
-                                            {log.errorMessage && (
-                                                <span className="text-xs text-rose-600 block mt-0.5 truncate max-w-xs" title={log.errorMessage}>
-                                                    {log.errorMessage}
+                                            {log.errorDetail && (
+                                                <span className="text-xs text-rose-600 block mt-0.5 truncate max-w-xs" title={log.errorDetail}>
+                                                    {log.errorDetail}
                                                 </span>
                                             )}
                                         </td>
                                         <td className="px-4 py-3.5 text-center font-bold text-slate-600">
-                                            {log.retryCount || 1}
+                                            {log.retryCount ?? 0}
                                         </td>
                                         <td className="px-5 py-3.5 text-right">
                                             <button
@@ -263,7 +265,8 @@ export const NotificationDispatchModal = ({ isOpen, onClose }) => {
                                             </button>
                                         </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                             </table>
                         </div>

@@ -5,8 +5,11 @@ import quotationService from '../../services/quotationService';
 import toast from 'react-hot-toast';
 import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
 import ShareWhatsAppModal from './ShareWhatsAppModal';
+import { useAuthStore } from '../../store/authStore';
 
 const QuotationListPage = () => {
+    const user = useAuthStore((state) => state.user);
+    const canGenerateBackToBackPo = ['ADMIN', 'MANAGER'].includes(user?.role);
     const [quotations, setQuotations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -240,13 +243,15 @@ const QuotationListPage = () => {
                                                     >
                                                         <Download size={16} />
                                                     </button>
-                                                    <button
-                                                        onClick={() => setSelectedQuotationForPo(q)}
-                                                        title="Generate Back-to-Back Purchase Orders"
-                                                        className="p-2 text-slate-600 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-all"
-                                                    >
-                                                        <Truck size={16} />
-                                                    </button>
+                                                    {canGenerateBackToBackPo && (
+                                                        <button
+                                                            onClick={() => setSelectedQuotationForPo(q)}
+                                                            title="Generate Back-to-Back Purchase Orders"
+                                                            className="p-2 text-slate-600 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-all"
+                                                        >
+                                                            <Truck size={16} />
+                                                        </button>
+                                                    )}
                                                     {(q.status === 'DRAFT' || q.status === 'SENT') && (
                                                         <button
                                                             onClick={() => handleStatusUpdate(q.id, 'ACCEPTED')}

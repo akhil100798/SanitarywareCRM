@@ -543,8 +543,10 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-gray-100">
-                                                    {filteredItems.map((item) => (
-                                                        <tr key={`${item.sku}-${item.sourcePage}`} className={`hover:bg-slate-50/70 transition-colors ${unavailableSkus.includes(item.sku) ? 'bg-black text-white' : ''}`}>
+                                                    {filteredItems.map((item) => {
+                                                        const isUnavailable = unavailableSkus.includes(item.sku);
+                                                        return (
+                                                        <tr key={`${item.sku}-${item.sourcePage}`} className={`transition-colors ${isUnavailable ? 'bg-black text-white hover:bg-slate-900' : 'hover:bg-slate-50/70'}`}>
                                                             <td className="p-2.5 font-semibold">
                                                                 <label className="flex items-center gap-1.5 cursor-pointer">
                                                                     <input
@@ -576,18 +578,18 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                                         className="w-12 h-12 object-contain rounded-lg border border-gray-200 bg-white"
                                                                     />
                                                                 ) : (
-                                                                    <div className="w-12 h-12 rounded-lg bg-gray-100 flex flex-col items-center justify-center text-gray-400 text-[9px] border border-gray-200">
+                                                                    <div className="w-12 h-12 rounded-lg bg-gray-100 flex flex-col items-center justify-center text-gray-500 text-[9px] border border-gray-200">
                                                                         <Package size={16} />
                                                                         <span>{item.hasImage ? 'Image' : 'No Image'}</span>
                                                                     </div>
                                                                 )}
                                                             </td>
                                                             <td className="p-2.5 font-mono text-xs">
-                                                                <span className="font-bold text-slate-800">{item.sku}</span>
-                                                                <span className="block text-[11px] text-slate-400 mt-0.5 font-sans">Page {item.sourcePage}</span>
+                                                                <span className={`font-bold ${isUnavailable ? 'text-white' : 'text-slate-800'}`}>{item.sku}</span>
+                                                                <span className={`block text-[11px] mt-0.5 font-sans ${isUnavailable ? 'text-slate-300' : 'text-slate-400'}`}>Page {item.sourcePage}</span>
                                                             </td>
                                                             <td className="p-2.5 max-w-xs">
-                                                                <div className={`font-semibold text-slate-900 ${unavailableSkus.includes(item.sku) ? 'line-through text-white' : ''}`}>
+                                                                <div className={`font-semibold ${isUnavailable ? 'line-through text-white' : 'text-slate-900'}`}>
                                                                     {item.name || '--'}
                                                                 </div>
                                                             </td>
@@ -602,11 +604,11 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                                         {item.size}
                                                                     </span>
                                                                 ) : (
-                                                                    <span className="text-slate-400">--</span>
+                                                                    <span className={isUnavailable ? 'text-slate-300' : 'text-slate-400'}>--</span>
                                                                 )}
                                                             </td>
                                                             <td className="p-2.5 whitespace-nowrap">
-                                                                <div className="font-bold text-slate-900 text-xs">₹{Number(item.proposedMrp || 0).toLocaleString()}</div>
+                                                                <div className={`font-bold text-xs ${isUnavailable ? 'text-white' : 'text-slate-900'}`}>₹{Number(item.proposedMrp || 0).toLocaleString()}</div>
 
                                                                 {/* Price Diff Badge */}
                                                                 {item.priceChangeType === 'INCREASE' && (
@@ -633,19 +635,19 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                                 )}
                                                             </td>
                                                             <td className="p-2.5 max-w-xs">
-                                                                <div className="text-xs text-slate-600 line-clamp-2" title={item.description}>
+                                                                <div className={`text-xs line-clamp-2 ${isUnavailable ? 'text-slate-200' : 'text-slate-600'}`} title={item.description}>
                                                                     {item.description && item.description !== '--' && item.description !== 'null' ? item.description : '--'}
                                                                 </div>
-                                                                <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-slate-400">
+                                                                <div className={`mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] ${isUnavailable ? 'text-slate-300' : 'text-slate-400'}`}>
                                                                     {item.hsnCode && item.hsnCode !== '--' && item.hsnCode !== 'null' && <span>HSN: {item.hsnCode}</span>}
                                                                     {item.itemCode && item.itemCode !== '--' && item.itemCode !== 'null' && <span>Item: {item.itemCode}</span>}
                                                                     {item.materialCode && item.materialCode !== '--' && item.materialCode !== 'null' && <span>Mat: {item.materialCode}</span>}
                                                                 </div>
-                                                                <label className="mt-1 flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer">
+                                                                <label className={`mt-1 flex items-center gap-1 text-[10px] cursor-pointer ${isUnavailable ? 'text-slate-200' : 'text-slate-500'}`}>
                                                                     <input
                                                                         type="checkbox"
                                                                         disabled={!selectedSkus.includes(item.sku)}
-                                                                        checked={unavailableSkus.includes(item.sku)}
+                                                                        checked={isUnavailable}
                                                                         onChange={(event) => setUnavailableSkus((current) => event.target.checked
                                                                             ? [...current, item.sku]
                                                                             : current.filter((sku) => sku !== item.sku))}
@@ -656,19 +658,20 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                             <td className="p-2.5 text-xs">
                                                                 {item.action === 'UPDATE' ? (
                                                                     <div>
-                                                                        <div className="font-medium text-slate-700">{item.existingName}</div>
-                                                                        <div className="text-slate-400 text-[11px]">Existing: ₹{Number(item.existingMrp || 0).toLocaleString()}</div>
+                                                                        <div className={`font-medium ${isUnavailable ? 'text-slate-100' : 'text-slate-700'}`}>{item.existingName}</div>
+                                                                        <div className={`text-[11px] ${isUnavailable ? 'text-slate-300' : 'text-slate-400'}`}>Existing: ₹{Number(item.existingMrp || 0).toLocaleString()}</div>
                                                                     </div>
                                                                 ) : item.action === 'CONFLICT' ? (
-                                                                    <div className="text-rose-600 font-medium">
+                                                                    <div className={`font-medium ${isUnavailable ? 'text-rose-300' : 'text-rose-600'}`}>
                                                                         {item.existingBrand || 'Other brand'} · {item.existingName}
                                                                     </div>
                                                                 ) : (
-                                                                    <span className="text-emerald-600 font-medium text-[11px]">New Product</span>
+                                                                    <span className={`font-medium text-[11px] ${isUnavailable ? 'text-emerald-300' : 'text-emerald-600'}`}>New Product</span>
                                                                 )}
                                                             </td>
                                                         </tr>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </tbody>
                                             </table>
                                         </div>

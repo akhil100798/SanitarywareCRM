@@ -9,8 +9,11 @@ import fileUploadService from '../../services/fileUploadService';
 import { useFilePreview } from '../../hooks/useFilePreview';
 import toast from 'react-hot-toast';
 import ProductSearchSelect from '../../components/ProductSearchSelect';
+import { useAuthStore } from '../../store/authStore';
 
 const OrderFormPage = () => {
+    const user = useAuthStore((state) => state.user);
+    const canUploadBillPad = ['ADMIN', 'MANAGER'].includes(user?.role);
     const { id } = useParams();
     const [searchParams] = useSearchParams();
     const quotationId = searchParams.get('fromQuotation');
@@ -589,23 +592,26 @@ const OrderFormPage = () => {
                                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                             />
                         </div>
+                        {(canUploadBillPad || formData.billPadImageUrl) && (
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-500">Physical Bill Pad Reference Image</label>
-                            <div className="flex items-center space-x-2">
-                                <label className={`flex-1 flex justify-center items-center px-4 py-3 border border-dashed border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors ${uploadingFile ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                                    <span className="text-xs text-slate-600 font-semibold flex items-center">
-                                        <Plus size={16} className="mr-1 text-slate-400" />
-                                        {uploadingFile ? 'Uploading file...' : 'Upload Reference Image'}
-                                    </span>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        className="hidden"
-                                        onChange={handleFileUpload}
-                                        disabled={uploadingFile}
-                                    />
-                                </label>
-                            </div>
+                            {canUploadBillPad && (
+                                <div className="flex items-center space-x-2">
+                                    <label className={`flex-1 flex justify-center items-center px-4 py-3 border border-dashed border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors ${uploadingFile ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                        <span className="text-xs text-slate-600 font-semibold flex items-center">
+                                            <Plus size={16} className="mr-1 text-slate-400" />
+                                            {uploadingFile ? 'Uploading file...' : 'Upload Reference Image'}
+                                        </span>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            onChange={handleFileUpload}
+                                            disabled={uploadingFile}
+                                        />
+                                    </label>
+                                </div>
+                            )}
                             {formData.billPadImageUrl && !billPadPreview.url && (
                                 <p role="status" className="text-sm text-slate-500">
                                     {billPadPreview.error || 'Loading attachment preview...'}
@@ -638,6 +644,7 @@ const OrderFormPage = () => {
                                 </div>
                             )}
                         </div>
+                        )}
                     </div>
 
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-4 h-fit">
