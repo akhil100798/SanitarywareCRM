@@ -18,15 +18,19 @@ import {
   Tag
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { productService } from '../api/services';
+import { productService, resolveMediaUrl } from '../api/services';
 import AppHeader from '../components/AppHeader';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
 import { ErrorView, LoadingView } from '../components/StateViews';
+import { useAuth } from '../context/AuthContext';
 import { colors, spacing } from '../theme/colors';
 import { formatMoney } from '../utils/formatters';
+import { canAddToQuotation } from '../utils/roleAccess';
 
 const ProductDetailScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const showAddToQuotation = canAddToQuotation(user?.role);
   const { id } = route.params || {};
   const [product, setProduct] = useState(null);
   const [variants, setVariants] = useState([]);
@@ -105,9 +109,11 @@ const ProductDetailScreen = ({ route, navigation }) => {
   if (loading) return <LoadingView label="Loading product specifications..." />;
   if (error || !product) return <ErrorView message={error || 'Product not found'} onRetry={() => loadProduct(id)} />;
 
-  const primaryImage = product.images?.find((img) => img.isPrimary)?.imageUrl
+  const rawPrimaryImage = product.images?.find((img) => img.isPrimary)?.imageUrl
     || product.images?.[0]?.imageUrl
-    || product.imageUrls?.[0];
+    || product.imageUrls?.[0]
+    || product.imageUrl;
+  const primaryImage = resolveMediaUrl(rawPrimaryImage);
 
   const inStock = Number(product.stockQuantity || 0) > 0;
   const isLowStock = inStock && Number(product.stockQuantity || 0) <= Number(product.reorderLevel || 10);
@@ -297,21 +303,23 @@ const ProductDetailScreen = ({ route, navigation }) => {
       <View style={styles.footerBar}>
         <TouchableOpacity
           onPress={handleShare}
-          style={styles.shareActionButton}
+          style={[styles.shareActionButton, !showAddToQuotation && { flex: 1 }]}
           activeOpacity={0.8}
         >
           <Share2 color={colors.primary} size={16} />
           <Text style={styles.shareActionText}>Share Spec</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={handleAddToQuotation}
-          style={styles.quoteActionButton}
-          activeOpacity={0.8}
-        >
-          <Tag color={colors.white} size={16} />
-          <Text style={styles.quoteActionText}>Add to Quotation</Text>
-        </TouchableOpacity>
+        {showAddToQuotation && (
+          <TouchableOpacity
+            onPress={handleAddToQuotation}
+            style={styles.quoteActionButton}
+            activeOpacity={0.8}
+          >
+            <Tag color={colors.white} size={16} />
+            <Text style={styles.quoteActionText}>Add to Quotation</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </Screen>
   );

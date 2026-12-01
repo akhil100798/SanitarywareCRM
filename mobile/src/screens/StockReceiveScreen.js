@@ -82,8 +82,8 @@ const StockReceiveScreen = ({ navigation }) => {
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
-      if (lowStockOnly && p.minStockLevel !== undefined && p.stockQuantity !== undefined) {
-        if (p.stockQuantity > p.minStockLevel) return false;
+      if (lowStockOnly && p.reorderLevel !== undefined && p.stockQuantity !== undefined) {
+        if (p.stockQuantity > p.reorderLevel) return false;
       }
       if (!q) return true;
       const name = String(p.name || '').toLowerCase();
@@ -341,9 +341,9 @@ const StockReceiveScreen = ({ navigation }) => {
           renderItem={({ item }) => {
             const isSelected = selectedProduct?.id === item.id;
             const isLow =
-              item.minStockLevel !== undefined &&
+              item.reorderLevel !== undefined &&
               item.stockQuantity !== undefined &&
-              item.stockQuantity <= item.minStockLevel;
+              item.stockQuantity <= item.reorderLevel;
 
             return (
               <Pressable

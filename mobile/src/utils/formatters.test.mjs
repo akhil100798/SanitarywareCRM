@@ -54,6 +54,14 @@ test('joinAddress joins address parts cleanly, ignoring falsy and missing parts'
     joinAddress({ address: 'Plot 45', city: 'Pune', state: null, pincode: '411001' }),
     'Plot 45, Pune, 411001'
   );
+  assert.equal(
+    joinAddress({ billingAddress: '101 Ring Road', shippingAddress: 'Warehouse 2', city: 'Surat', state: 'Gujarat', pincode: '395002' }),
+    '101 Ring Road, Surat, Gujarat, 395002'
+  );
+  assert.equal(
+    joinAddress({ billingAddress: '', shippingAddress: 'Site B, Andheri', city: 'Mumbai', state: 'Maharashtra' }),
+    'Site B, Andheri, Mumbai, Maharashtra'
+  );
   assert.equal(joinAddress(null), '');
   assert.equal(joinAddress({}), '');
 });

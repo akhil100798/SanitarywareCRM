@@ -8,10 +8,13 @@ import ListCard from '../components/ListCard';
 import Screen from '../components/Screen';
 import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import CreateBrandModal from '../components/CreateBrandModal';
+import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { createLatestRequestRunner } from '../utils/latestRequest';
+import { canCreateListResource } from '../utils/roleAccess';
 
 const ListScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
   const resource = route.params.resource;
   const config = useMemo(() => listServices[resource], [resource]);
   const [items, setItems] = useState([]);
@@ -66,7 +69,9 @@ const ListScreen = ({ route, navigation }) => {
   const handleBrandCreated = (newBrand) => {
     setShowAddBrand(false);
     loadItems();
-    navigation.navigate('BrandDetail', { id: newBrand.id });
+    if (newBrand?.id) {
+      navigation.navigate('BrandDetail', { id: newBrand.id });
+    }
   };
 
   if (loading) {
@@ -77,7 +82,7 @@ const ListScreen = ({ route, navigation }) => {
     return <ErrorView message={error} onRetry={() => loadItems()} />;
   }
 
-  const canAdd = resource === 'customers' || resource === 'brands' || resource === 'orders';
+  const canAdd = canCreateListResource(user?.role, resource);
   const showBack = route.name === 'ModuleList';
 
   return (
@@ -168,7 +173,7 @@ const ListScreen = ({ route, navigation }) => {
       {showAddBrand && (
         <CreateBrandModal
           onClose={() => setShowAddBrand(false)}
-          onCreated={handleBrandCreated}
+          onSuccess={handleBrandCreated}
           visible={showAddBrand}
         />
       )}

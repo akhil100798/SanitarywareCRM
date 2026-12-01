@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOfflineSyncManager } from './offlineSyncManager.js';
+import {
+  createOfflineSyncManager,
+  getOfflineQueueItemDisplay,
+  hasSyncedQueueItems
+} from './offlineSyncManager.js';
 
 const createMockStorage = () => {
   const store = new Map();
@@ -274,4 +278,36 @@ test('syncQueue marks items reaching max retry threshold as MAX_RETRIES_EXCEEDED
   // Subsequent syncQueue should skip items that exceeded max retries
   const subsequentSync = await manager.syncQueue(failingService);
   assert.equal(subsequentSync.total, 0);
+});
+
+test('getOfflineQueueItemDisplay and hasSyncedQueueItems read offlineSyncManager queue contract', async () => {
+  const storage = createMockStorage();
+  const manager = createOfflineSyncManager(storage);
+
+  const enqueued = await manager.enqueueQuotation({
+    customerId: 77,
+    customerName: 'Metro Sanitary Builders',
+    total: 24500,
+    items: [
+      { productId: 1, productName: 'Basin', quantity: 2, unitPrice: 5000 },
+      { productId: 2, productName: 'Mixer', quantity: 1, unitPrice: 14500 }
+    ]
+  });
+
+  const pendingDisplay = getOfflineQueueItemDisplay({
+    ...enqueued,
+    syncStatus: 'SYNC_ERROR',
+    syncError: 'Gateway timeout'
+  });
+
+  assert.equal(pendingDisplay.customerName, 'Metro Sanitary Builders');
+  assert.equal(pendingDisplay.createdAt, enqueued.createdAt);
+  assert.equal(pendingDisplay.syncStatus, 'SYNC_ERROR');
+  assert.equal(pendingDisplay.total, 24500);
+  assert.equal(pendingDisplay.syncError, 'Gateway timeout');
+  assert.equal(pendingDisplay.itemCount, 2);
+
+  assert.equal(hasSyncedQueueItems([enqueued]), false);
+  assert.equal(hasSyncedQueueItems([{ ...enqueued, syncStatus: 'SYNCED' }]), true);
+  assert.equal(hasSyncedQueueItems([]), false);
 });

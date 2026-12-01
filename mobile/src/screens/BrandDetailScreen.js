@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,21 +17,25 @@ import {
   UploadCloud
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { API_BASE_URL } from '../api/config';
 import { brandService } from '../api/services';
 import AppHeader from '../components/AppHeader';
 import AttachCatalogModal from '../components/AttachCatalogModal';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
 import { ErrorView, LoadingView } from '../components/StateViews';
+import { useAuth } from '../context/AuthContext';
 import { colors, spacing } from '../theme/colors';
+import { canManageBrandCatalog } from '../utils/roleAccess';
 
 const BrandDetailScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const canManageCatalog = canManageBrandCatalog(user?.role);
   const { id } = route.params || {};
   const [brand, setBrand] = useState(null);
   const [versions, setVersions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingVersions, setLoadingVersions] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [showAttachModal, setShowAttachModal] = useState(false);
   const [error, setError] = useState('');
 
@@ -70,16 +73,17 @@ const BrandDetailScreen = ({ route, navigation }) => {
       Alert.alert('No Catalog', 'No catalog PDF is currently attached to this brand.');
       return;
     }
-    const downloadUrl = `${API_BASE_URL}/brands/${brand.id}/catalog`;
     try {
-      const canOpen = await Linking.canOpenURL(downloadUrl);
-      if (canOpen) {
-        await Linking.openURL(downloadUrl);
-      } else {
-        Alert.alert('Cannot Open URL', `Unable to open: ${downloadUrl}`);
-      }
+      setDownloadingPdf(true);
+      const fileInfo = await brandService.downloadCatalog(brand.id, brand.catalogFileName);
+      Alert.alert(
+        'Catalog Downloaded',
+        `${fileInfo?.fileName || brand.catalogFileName} has been downloaded successfully.`
+      );
     } catch (err) {
-      Alert.alert('Error', err.message);
+      Alert.alert('Download Error', getErrorMessage(err));
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -140,34 +144,45 @@ const BrandDetailScreen = ({ route, navigation }) => {
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                 <TouchableOpacity
                   onPress={handleOpenPdf}
+                  disabled={downloadingPdf}
                   style={[styles.downloadButton, { flex: 1 }]}
                   activeOpacity={0.8}
                 >
-                  <Download color={colors.white} size={15} />
-                  <Text style={styles.downloadButtonText}>Open PDF</Text>
+                  {downloadingPdf ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <>
+                      <Download color={colors.white} size={15} />
+                      <Text style={styles.downloadButtonText}>Open PDF</Text>
+                    </>
+                  )}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  onPress={() => setShowAttachModal(true)}
-                  style={[styles.downloadButton, { flex: 1, backgroundColor: colors.primaryDark }]}
-                  activeOpacity={0.8}
-                >
-                  <UploadCloud color={colors.white} size={15} />
-                  <Text style={styles.downloadButtonText}>Update Catalog</Text>
-                </TouchableOpacity>
+                {canManageCatalog && (
+                  <TouchableOpacity
+                    onPress={() => setShowAttachModal(true)}
+                    style={[styles.downloadButton, { flex: 1, backgroundColor: colors.primaryDark }]}
+                    activeOpacity={0.8}
+                  >
+                    <UploadCloud color={colors.white} size={15} />
+                    <Text style={styles.downloadButtonText}>Update Catalog</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           ) : (
             <View style={styles.emptyCatalogBox}>
               <Text style={styles.emptyCatalogText}>No catalog PDF attached to this brand yet.</Text>
-              <TouchableOpacity
-                onPress={() => setShowAttachModal(true)}
-                style={[styles.downloadButton, { marginTop: 12, backgroundColor: colors.primary }]}
-                activeOpacity={0.8}
-              >
-                <UploadCloud color={colors.white} size={15} />
-                <Text style={styles.downloadButtonText}>Attach Vendor Catalog</Text>
-              </TouchableOpacity>
+              {canManageCatalog && (
+                <TouchableOpacity
+                  onPress={() => setShowAttachModal(true)}
+                  style={[styles.downloadButton, { marginTop: 12, backgroundColor: colors.primary }]}
+                  activeOpacity={0.8}
+                >
+                  <UploadCloud color={colors.white} size={15} />
+                  <Text style={styles.downloadButtonText}>Attach Vendor Catalog</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
         </View>
@@ -214,16 +229,18 @@ const BrandDetailScreen = ({ route, navigation }) => {
         </View>
       </ScrollView>
 
-      <AttachCatalogModal
-        visible={showAttachModal}
-        brandId={brand.id}
-        brandName={brand.name}
-        onClose={() => setShowAttachModal(false)}
-        onSuccess={(updated) => {
-          setBrand(updated);
-          loadBrand(brand.id);
-        }}
-      />
+      {canManageCatalog && (
+        <AttachCatalogModal
+          visible={showAttachModal}
+          brandId={brand.id}
+          brandName={brand.name}
+          onClose={() => setShowAttachModal(false)}
+          onSuccess={(updated) => {
+            setBrand(updated);
+            loadBrand(brand.id);
+          }}
+        />
+      )}
     </Screen>
   );
 };

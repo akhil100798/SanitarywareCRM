@@ -22,6 +22,11 @@ import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { formatDate, formatMoney } from '../utils/formatters';
+import {
+  normalizeBrandMarginReport,
+  normalizeDeadStockReport,
+  normalizePaymentAgingReport
+} from '../utils/reportMappers';
 
 const TABS = [
   { key: 'gst', label: 'GST Tax', icon: FileSpreadsheet },
@@ -61,13 +66,13 @@ const ReportsScreen = ({ navigation }) => {
         setGstData(data);
       } else if (activeTab === 'aging') {
         const data = await reportService.getPaymentAging();
-        setAgingData(data);
+        setAgingData(normalizePaymentAgingReport(data));
       } else if (activeTab === 'deadStock') {
         const data = await reportService.getDeadStock({ dormantDays: 60 });
-        setDeadStockData(data);
+        setDeadStockData(normalizeDeadStockReport(data));
       } else if (activeTab === 'margins') {
         const data = await reportService.getBrandMargins();
-        setMarginsData(data);
+        setMarginsData(normalizeBrandMarginReport(data));
       }
     } catch (err) {
       setError(getErrorMessage(err));
@@ -185,33 +190,33 @@ const ReportsScreen = ({ navigation }) => {
           />
           <KpiCard
             title="Current (0-30 d)"
-            value={formatMoney(agingData.currentBucket)}
+            value={formatMoney(agingData.bucket0To30)}
             subtitle="Within terms"
           />
           <KpiCard
             title="Critical Overdue"
-            value={formatMoney(agingData.over90Days)}
+            value={formatMoney(agingData.bucket90Plus)}
             subtitle="&gt;90 days overdue"
           />
         </View>
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>Outstanding Aging by Customer</Text>
-          {agingData.customers?.length ? (
-            agingData.customers.map((c, idx) => (
+          {agingData.items?.length ? (
+            agingData.items.map((c, idx) => (
               <View key={`${c.customerId}-${idx}`} style={styles.agingCustomerCard}>
                 <View style={styles.customerHeader}>
                   <View style={styles.customerHeaderInfo}>
                     <Text style={styles.customerName}>{c.customerName}</Text>
                     <Text style={styles.customerType}>{c.customerType || 'Customer'}</Text>
                   </View>
-                  <Text style={styles.customerTotalDue}>{formatMoney(c.totalDue)}</Text>
+                  <Text style={styles.customerTotalDue}>{formatMoney(c.totalOutstanding)}</Text>
                 </View>
                 <View style={styles.bucketRow}>
-                  <View style={styles.bucketCol}><Text style={styles.bucketLabel}>0-30d</Text><Text style={styles.bucketVal}>{formatMoney(c.bucket0to30)}</Text></View>
-                  <View style={styles.bucketCol}><Text style={styles.bucketLabel}>31-60d</Text><Text style={styles.bucketVal}>{formatMoney(c.bucket31to60)}</Text></View>
-                  <View style={styles.bucketCol}><Text style={styles.bucketLabel}>61-90d</Text><Text style={styles.bucketVal}>{formatMoney(c.bucket61to90)}</Text></View>
-                  <View style={styles.bucketCol}><Text style={[styles.bucketLabel, styles.bucketLabelOverdue]}>&gt;90d</Text><Text style={[styles.bucketVal, styles.bucketValOverdue]}>{formatMoney(c.bucketOver90)}</Text></View>
+                  <View style={styles.bucketCol}><Text style={styles.bucketLabel}>0-30d</Text><Text style={styles.bucketVal}>{formatMoney(c.bucket0To30)}</Text></View>
+                  <View style={styles.bucketCol}><Text style={styles.bucketLabel}>31-60d</Text><Text style={styles.bucketVal}>{formatMoney(c.bucket31To60)}</Text></View>
+                  <View style={styles.bucketCol}><Text style={styles.bucketLabel}>61-90d</Text><Text style={styles.bucketVal}>{formatMoney(c.bucket61To90)}</Text></View>
+                  <View style={styles.bucketCol}><Text style={[styles.bucketLabel, styles.bucketLabelOverdue]}>&gt;90d</Text><Text style={[styles.bucketVal, styles.bucketValOverdue]}>{formatMoney(c.bucket90Plus)}</Text></View>
                 </View>
               </View>
             ))
@@ -235,12 +240,12 @@ const ReportsScreen = ({ navigation }) => {
         <View style={styles.kpiGrid}>
           <KpiCard
             title="Dormant Items"
-            value={deadStockData.totalDeadStockItems ?? 0}
+            value={deadStockData.totalDormantProducts ?? 0}
             subtitle="60+ days without sales"
           />
           <KpiCard
             title="Blocked Capital"
-            value={formatMoney(deadStockData.totalBlockedCapital)}
+            value={formatMoney(deadStockData.totalDormantValue)}
             subtitle="Cost of dormant units"
             highlight
           />
@@ -254,11 +259,11 @@ const ReportsScreen = ({ navigation }) => {
                 <View style={styles.tableColMain}>
                   <Text style={styles.tableItemTitle}>{item.productName}</Text>
                   <Text style={styles.tableItemSub}>SKU: {item.sku} • {item.brandName}</Text>
-                  <Text style={styles.tableItemDate}>Dormant for {item.dormantDays} days</Text>
+                  <Text style={styles.tableItemDate}>Dormant for {item.daysDormant} days</Text>
                 </View>
                 <View style={styles.tableColRight}>
-                  <Text style={styles.tableItemAmount}>{item.stockQuantity} {item.unit || 'pcs'}</Text>
-                  <Text style={styles.tableItemRate}>Value: {formatMoney(item.blockedValue)}</Text>
+                  <Text style={styles.tableItemAmount}>{item.currentStock} {item.unit || 'pcs'}</Text>
+                  <Text style={styles.tableItemRate}>Value: {formatMoney(item.stockValue)}</Text>
                 </View>
               </View>
             ))
@@ -282,29 +287,29 @@ const ReportsScreen = ({ navigation }) => {
         <View style={styles.kpiGrid}>
           <KpiCard
             title="Avg Margin"
-            value={`${marginsData.averageMarginPercentage ?? 0}%`}
+            value={`${marginsData.overallMarginPercentage ?? 0}%`}
             subtitle="Portfolio gross margin"
             highlight
           />
           <KpiCard
             title="Tracked Brands"
-            value={marginsData.brandMargins?.length ?? 0}
+            value={marginsData.items?.length ?? 0}
             subtitle="Active supplier lines"
           />
         </View>
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>Gross Margin by Brand</Text>
-          {marginsData.brandMargins?.length ? (
-            marginsData.brandMargins.map((b, idx) => (
+          {marginsData.items?.length ? (
+            marginsData.items.map((b, idx) => (
               <View key={`${b.brandId}-${idx}`} style={styles.tableRow}>
                 <View style={styles.tableColMain}>
                   <Text style={styles.tableItemTitle}>{b.brandName}</Text>
-                  <Text style={styles.tableItemSub}>{b.totalProducts} products</Text>
+                  <Text style={styles.tableItemSub}>{b.unitsSold} units sold</Text>
                 </View>
                 <View style={styles.tableColRight}>
-                  <Text style={[styles.tableItemAmount, { color: colors.primary }]}>{b.grossMarginPercentage}%</Text>
-                  <Text style={styles.tableItemRate}>Revenue: {formatMoney(b.totalRevenue)}</Text>
+                  <Text style={[styles.tableItemAmount, { color: colors.primary }]}>{b.marginPercentage}%</Text>
+                  <Text style={styles.tableItemRate}>Revenue: {formatMoney(b.revenue)}</Text>
                 </View>
               </View>
             ))

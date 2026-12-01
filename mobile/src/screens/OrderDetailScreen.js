@@ -23,10 +23,12 @@ import { useAuth } from '../context/AuthContext';
 import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { colors } from '../theme/colors';
 import { formatDate, formatMoney } from '../utils/formatters';
+import { canAccessPaymentLedger, canDownloadOrderInvoice } from '../utils/roleAccess';
 
 const OrderDetailScreen = ({ route, navigation }) => {
   const { user } = useAuth();
-  const canAccessPayments = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
+  const canAccessPayments = canAccessPaymentLedger(user?.role);
+  const canDownloadInvoice = canDownloadOrderInvoice(user?.role);
   const orderId = route.params?.id;
   const [order, setOrder] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -133,49 +135,51 @@ const OrderDetailScreen = ({ route, navigation }) => {
         </View>
 
         {/* Invoice & Billing Documents Card */}
-        <DetailSection title="Tax Invoice & Documents">
-          <View style={styles.invoiceCard}>
-            <View style={styles.invoiceHeader}>
-              <View style={styles.invoiceIconBox}>
-                <FileText color={colors.primary} size={22} />
-              </View>
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.invoiceTitle}>
-                  {order.orderNumber ? `Invoice #${order.orderNumber}` : `Invoice #${order.id}`}
-                </Text>
-                <Text style={styles.invoiceSubtitle}>
-                  GST Compliant B2B/B2C Tax Invoice
-                </Text>
-              </View>
-              {invoiceDownloaded && (
-                <View style={styles.downloadedBadge}>
-                  <CheckCircle2 color={colors.success} size={14} />
-                  <Text style={styles.downloadedText}>Saved</Text>
+        {canDownloadInvoice && (
+          <DetailSection title="Tax Invoice & Documents">
+            <View style={styles.invoiceCard}>
+              <View style={styles.invoiceHeader}>
+                <View style={styles.invoiceIconBox}>
+                  <FileText color={colors.primary} size={22} />
                 </View>
-              )}
-            </View>
-
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Download Invoice PDF"
-              style={[styles.invoiceButton, downloadingInvoice && styles.invoiceButtonDisabled]}
-              onPress={handleDownloadInvoice}
-              disabled={downloadingInvoice}
-              activeOpacity={0.8}
-            >
-              {downloadingInvoice ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Download color={colors.white} size={15} />
-                  <Text style={styles.invoiceButtonText}>
-                    {invoiceDownloaded ? 'Re-Download Invoice (PDF)' : 'Download Invoice (PDF)'}
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.invoiceTitle}>
+                    {order.orderNumber ? `Invoice #${order.orderNumber}` : `Invoice #${order.id}`}
+                  </Text>
+                  <Text style={styles.invoiceSubtitle}>
+                    GST Compliant B2B/B2C Tax Invoice
                   </Text>
                 </View>
-              )}
-            </TouchableOpacity>
-          </View>
-        </DetailSection>
+                {invoiceDownloaded && (
+                  <View style={styles.downloadedBadge}>
+                    <CheckCircle2 color={colors.success} size={14} />
+                    <Text style={styles.downloadedText}>Saved</Text>
+                  </View>
+                )}
+              </View>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Download Invoice PDF"
+                style={[styles.invoiceButton, downloadingInvoice && styles.invoiceButtonDisabled]}
+                onPress={handleDownloadInvoice}
+                disabled={downloadingInvoice}
+                activeOpacity={0.8}
+              >
+                {downloadingInvoice ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Download color={colors.white} size={15} />
+                    <Text style={styles.invoiceButtonText}>
+                      {invoiceDownloaded ? 'Re-Download Invoice (PDF)' : 'Download Invoice (PDF)'}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
+          </DetailSection>
+        )}
 
         <DetailSection title="Order Details">
           <FieldRow label="Customer" value={order.customerName} />
@@ -206,7 +210,14 @@ const OrderDetailScreen = ({ route, navigation }) => {
             title={`Customer Payments (${payments.length})`}
             action={
               <TouchableOpacity
-                onPress={() => navigation.navigate('PaymentForm', { orderId: order.id, customerName: order.customerName })}
+                onPress={() =>
+                  navigation.navigate('PaymentForm', {
+                    orderId: order.id,
+                    orderNumber: order.orderNumber,
+                    customerName: order.customerName,
+                    balanceAmount: order.balanceAmount ?? order.total
+                  })
+                }
                 style={styles.addPaymentBtn}
               >
                 <Plus size={14} color={colors.primary} />
@@ -259,7 +270,9 @@ const OrderDetailScreen = ({ route, navigation }) => {
           onPress={() =>
             navigation.navigate('PaymentForm', {
               orderId: order.id,
+              orderNumber: order.orderNumber,
               customerName: order.customerName,
+              balanceAmount: order.balanceAmount ?? order.total,
               total: order.total
             })
           }

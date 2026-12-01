@@ -10,6 +10,7 @@ import {
   View
 } from 'react-native';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Clock,
   CreditCard,
@@ -30,12 +31,22 @@ import {
   calculatePaymentLedgerStats,
   filterPaymentLedger
 } from '../utils/opsValidation';
+import {
+  canAccessPaymentLedger,
+  canViewFinancialReports
+} from '../utils/roleAccess';
 
-const MODE_CHIPS = ['All', 'UPI', 'NEFT', 'Cash'];
+const MODE_CHIPS = [
+  { label: 'All', value: 'All' },
+  { label: 'UPI', value: 'UPI' },
+  { label: 'Bank Transfer', value: 'BANK_TRANSFER' },
+  { label: 'Cash', value: 'Cash' }
+];
 
 const PaymentLedgerScreen = ({ navigation }) => {
   const { user } = useAuth();
-  const isAuthorized = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
+  const isAuthorized = canAccessPaymentLedger(user?.role);
+  const canViewAging = canViewFinancialReports(user?.role);
 
   const [payments, setPayments] = useState([]);
   const [agingData, setAgingData] = useState(null);
@@ -47,12 +58,16 @@ const PaymentLedgerScreen = ({ navigation }) => {
   const [selectedMode, setSelectedMode] = useState('All');
 
   const loadLedgerData = useCallback(async () => {
-    if (!isAuthorized) return;
+    if (!isAuthorized) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       setError('');
       const [paymentsList, aging] = await Promise.all([
-        paymentService.getAll().catch(() => []),
-        reportService.getPaymentAging().catch(() => null)
+        paymentService.getAll(),
+        canViewAging ? reportService.getPaymentAging() : Promise.resolve(null)
       ]);
       setPayments(Array.isArray(paymentsList) ? paymentsList : []);
       setAgingData(aging);
@@ -62,7 +77,7 @@ const PaymentLedgerScreen = ({ navigation }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isAuthorized]);
+  }, [isAuthorized, canViewAging]);
 
   useEffect(() => {
     loadLedgerData();
@@ -93,6 +108,19 @@ const PaymentLedgerScreen = ({ navigation }) => {
     navigation.navigate('PaymentForm');
   };
 
+  if (!isAuthorized) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title="Payment Ledger" onBack={() => navigation?.goBack()} />
+        <EmptyView
+          icon={AlertTriangle}
+          title="Access Restricted"
+          message="Customer payments and ledger records are restricted to ADMIN, MANAGER, and SALES roles."
+        />
+      </Screen>
+    );
+  }
+
   return (
     <Screen padded={false}>
       <AppHeader
@@ -120,15 +148,15 @@ const PaymentLedgerScreen = ({ navigation }) => {
         {/* Payment Mode Filter Chips */}
         <View style={styles.chipsRow}>
           {MODE_CHIPS.map((mode) => {
-            const isActive = selectedMode.toUpperCase() === mode.toUpperCase();
+            const isActive = selectedMode.toUpperCase() === mode.value.toUpperCase();
             return (
               <TouchableOpacity
-                key={mode}
+                key={mode.value}
                 activeOpacity={0.75}
-                onPress={() => setSelectedMode(mode)}
+                onPress={() => setSelectedMode(mode.value)}
                 style={[styles.chip, isActive && styles.chipActive]}
               >
-                <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{mode}</Text>
+                <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{mode.label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -175,7 +203,7 @@ const PaymentLedgerScreen = ({ navigation }) => {
               </View>
             </View>
             <Text style={[styles.kpiAmount, { color: colors.danger }]}>
-              {formatMoney(stats.overdueOver90Days)}
+              {formatMoney(stats.agingBuckets?.['90+'] ?? 0)}
             </Text>
             <Text style={styles.kpiMeta}>&gt;90 days overdue</Text>
           </View>
