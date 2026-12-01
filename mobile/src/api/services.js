@@ -22,6 +22,67 @@ const joinMeta = (...parts) => parts.filter(Boolean).join(' | ');
 const money = (value) =>
   value === null || value === undefined || value === '' ? null : `INR ${value}`;
 
+const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
+  const safeFileName = (fileName || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+
+  if (Platform.OS === 'web') {
+    const response = await api.get(endpointPath, {
+      responseType: 'blob'
+    });
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', safeFileName);
+    document.body.appendChild(link);
+    link.click();
+    link.parentNode.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    return { uri: safeFileName, fileName: safeFileName };
+  }
+
+  const token = await sessionStorage.getToken();
+  const targetUri = `${FileSystem.documentDirectory}${safeFileName}`;
+
+  const downloadResult = await FileSystem.downloadAsync(
+    `${API_BASE_URL}${endpointPath}`,
+    targetUri,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    }
+  );
+
+  if (downloadResult.status !== 200) {
+    throw new Error(`Failed to download PDF: HTTP ${downloadResult.status}`);
+  }
+
+  const externalUri = `file:///sdcard/Android/data/com.sanitarywarecrm/files/${safeFileName}`;
+  try {
+    await FileSystem.copyAsync({
+      from: downloadResult.uri,
+      to: externalUri
+    });
+  } catch {
+    // Ignored if external storage is inaccessible
+  }
+
+  try {
+    await FileSystem.copyAsync({
+      from: downloadResult.uri,
+      to: `file:///sdcard/Download/${safeFileName}`
+    });
+  } catch {
+    // Ignored if /sdcard/Download is inaccessible
+  }
+
+  return {
+    uri: downloadResult.uri,
+    externalUri,
+    fileName: safeFileName,
+    status: downloadResult.status
+  };
+};
+
 export const authService = {
   async login(username, password) {
     const response = await api.post('/auth/login', { username, password });
@@ -339,6 +400,13 @@ export const brandService = {
   async getCatalogVersions(brandId) {
     const response = await api.get(`/brands/${brandId}/catalog-versions`);
     return response.data;
+  },
+
+  async downloadCatalog(brandId, fileName) {
+    return downloadAuthenticatedPdf(
+      `/brands/${brandId}/catalog`,
+      fileName || `brand-${brandId}-catalog.pdf`
+    );
   }
 };
 
@@ -416,65 +484,7 @@ export const orderService = {
   },
 
   async downloadInvoice(orderId) {
-    if (Platform.OS === 'web') {
-      const response = await api.get(`/orders/${orderId}/invoice/pdf`, {
-        responseType: 'blob'
-      });
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `invoice-${orderId}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-      return { uri: `invoice-${orderId}.pdf`, fileName: `invoice-${orderId}.pdf` };
-    }
-
-    const token = await sessionStorage.getToken();
-    const fileName = `invoice-${orderId}.pdf`;
-    const targetUri = `${FileSystem.documentDirectory}${fileName}`;
-
-    const downloadResult = await FileSystem.downloadAsync(
-      `${API_BASE_URL}/orders/${orderId}/invoice/pdf`,
-      targetUri,
-      {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      }
-    );
-
-    if (downloadResult.status !== 200) {
-      throw new Error(`Failed to download invoice PDF: HTTP ${downloadResult.status}`);
-    }
-
-    // Copy to external app storage for instant non-root accessibility
-    const externalUri = `file:///sdcard/Android/data/com.sanitarywarecrm/files/${fileName}`;
-    try {
-      await FileSystem.copyAsync({
-        from: downloadResult.uri,
-        to: externalUri
-      });
-    } catch {
-      // Ignored if external storage is inaccessible
-    }
-
-    // Also attempt copy to public /sdcard/Download/
-    try {
-      await FileSystem.copyAsync({
-        from: downloadResult.uri,
-        to: `file:///sdcard/Download/${fileName}`
-      });
-    } catch {
-      // Ignored if /sdcard/Download is inaccessible
-    }
-
-    return {
-      uri: downloadResult.uri,
-      externalUri,
-      fileName,
-      status: downloadResult.status
-    };
+    return downloadAuthenticatedPdf(`/orders/${orderId}/invoice/pdf`, `invoice-${orderId}.pdf`);
   }
 };
 

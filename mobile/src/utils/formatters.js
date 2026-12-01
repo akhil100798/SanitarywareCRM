@@ -14,4 +14,6 @@ export const addDaysIso = (days) => {
 };
 
 export const joinAddress = (item) =>
-  [item?.address, item?.city, item?.state, item?.pincode].filter(Boolean).join(', ');
+  [item?.billingAddress || item?.shippingAddress || item?.address, item?.city, item?.state, item?.pincode]
+    .filter(Boolean)
+    .join(', ');

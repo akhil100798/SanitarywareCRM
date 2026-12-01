@@ -264,4 +264,26 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
   };
 };
 
+export const hasSyncedQueueItems = (queue = []) =>
+  Array.isArray(queue) && queue.some((item) => (item?.syncStatus || item?.status) === 'SYNCED');
+
+export const getOfflineQueueItemDisplay = (item = {}) => {
+  const syncStatus = item.syncStatus || item.status || 'PENDING_SYNC';
+  const createdAt = item.createdAt || item.enqueuedAt || null;
+  const items = Array.isArray(item.items)
+    ? item.items
+    : (Array.isArray(item.payload?.items) ? item.payload.items : []);
+  const total = item.total ?? item.payload?.total ?? 0;
+  const syncError = item.syncError || item.error || null;
+
+  return {
+    customerName: item.customerName || 'Offline Estimate',
+    createdAt,
+    syncStatus,
+    total,
+    syncError,
+    itemCount: items.length
+  };
+};
+
 export const offlineSyncManager = createOfflineSyncManager(AsyncStorage);

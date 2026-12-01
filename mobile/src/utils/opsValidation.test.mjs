@@ -70,6 +70,14 @@ test('filterPaymentLedger filters by payment mode correctly', () => {
   assert.equal(neftOnly.length, 1);
   assert.equal(neftOnly[0].id, 2);
 
+  const bankTransferPayments = [
+    ...samplePayments,
+    { id: 5, customerName: 'Kiran Rao', orderId: 105, paymentMethod: 'BANK_TRANSFER', amount: 18000 }
+  ];
+  const bankTransferOnly = filterPaymentLedger(bankTransferPayments, { mode: 'BANK_TRANSFER' });
+  assert.equal(bankTransferOnly.length, 1);
+  assert.equal(bankTransferOnly[0].id, 5);
+
   const cashOnly = filterPaymentLedger(samplePayments, { mode: 'Cash' });
   assert.equal(cashOnly.length, 1);
   assert.equal(cashOnly[0].id, 3);

@@ -175,9 +175,10 @@ export const ContractorNoteScannerModal = ({ visible, onClose, onApplyItems }) =
       const next = [...curr];
       next[itemIndex] = {
         ...next[itemIndex],
-        matchedProductId: candidate.productId,
+        matchedProductId: candidate.id,
         matchedProductName: candidate.name,
         matchedProductSku: candidate.sku,
+        brandName: candidate.brandName ?? next[itemIndex].brandName,
         unitPrice: candidate.sellingPrice,
         matchStatus: 'EXACT_MATCH',
         selected: true
@@ -438,10 +439,10 @@ export const ContractorNoteScannerModal = ({ visible, onClose, onApplyItems }) =
                               <View style={styles.candidatesList}>
                                 {item.candidateOptions.map((c) => (
                                   <Pressable
-                                    key={c.productId}
+                                    key={c.id}
                                     style={[
                                       styles.candidateRow,
-                                      item.matchedProductId === c.productId &&
+                                      item.matchedProductId === c.id &&
                                         styles.candidateRowSelected
                                     ]}
                                     onPress={() => selectCandidate(idx, c)}
@@ -452,7 +453,7 @@ export const ContractorNoteScannerModal = ({ visible, onClose, onApplyItems }) =
                                         {c.sku} • {formatMoney(c.sellingPrice)}
                                       </Text>
                                     </View>
-                                    {item.matchedProductId === c.productId ? (
+                                    {item.matchedProductId === c.id ? (
                                       <CheckCircle2 color={colors.primary} size={16} />
                                     ) : null}
                                   </Pressable>

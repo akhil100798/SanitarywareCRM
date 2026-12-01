@@ -21,7 +21,11 @@ import {
   WifiOff
 } from 'lucide-react-native';
 import { customerService, productService, quotationService } from '../api/services';
-import { offlineSyncManager } from '../utils/offlineSyncManager';
+import {
+  getOfflineQueueItemDisplay,
+  hasSyncedQueueItems,
+  offlineSyncManager
+} from '../utils/offlineSyncManager';
 import AppHeader from '../components/AppHeader';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
@@ -82,7 +86,7 @@ const OfflineSyncScreen = ({ navigation }) => {
       setSyncFeedback(null);
       const [productsData, customersData] = await Promise.all([
         productService.searchProducts('', { size: 100 }),
-        customerService.getAll({ size: 100 })
+        customerService.getActive()
       ]);
       const products = Array.isArray(productsData) ? productsData : productsData?.content || [];
       const customers = Array.isArray(customersData) ? customersData : customersData?.content || [];
@@ -305,7 +309,7 @@ const OfflineSyncScreen = ({ navigation }) => {
                   )}
                 </TouchableOpacity>
 
-                {queue.some((i) => i.status === 'SYNCED') && (
+                {hasSyncedQueueItems(queue) && (
                   <TouchableOpacity onPress={handleClearSynced} style={styles.clearBtn}>
                     <Text style={styles.clearBtnText}>Clear Synced</Text>
                   </TouchableOpacity>
@@ -321,35 +325,46 @@ const OfflineSyncScreen = ({ navigation }) => {
             <Text style={styles.emptySubtitle}>All offline quotations are synchronized with the CRM.</Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <View style={styles.queueCard}>
-            <View style={styles.queueTopRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.queueCustomer}>{item.customerName || 'Offline Estimate'}</Text>
-                <Text style={styles.queueDate}>{new Date(item.enqueuedAt).toLocaleString()}</Text>
+        renderItem={({ item }) => {
+          const display = getOfflineQueueItemDisplay(item);
+          const statusType = display.syncStatus === 'SYNCED'
+            ? 'success'
+            : (display.syncStatus === 'PENDING_SYNC' || display.syncStatus === 'SYNCING')
+              ? 'warning'
+              : 'danger';
+
+          return (
+            <View style={styles.queueCard}>
+              <View style={styles.queueTopRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.queueCustomer}>{display.customerName}</Text>
+                  <Text style={styles.queueDate}>
+                    {display.createdAt ? new Date(display.createdAt).toLocaleString() : '-'}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <StatusPill label={display.syncStatus} type={statusType} size="sm" />
+                  <Text style={styles.queueTotal}>{formatMoney(display.total)}</Text>
+                </View>
               </View>
-              <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <StatusPill status={item.status} size="sm" />
-                <Text style={styles.queueTotal}>{formatMoney(item.payload?.total)}</Text>
+
+              {display.syncError ? (
+                <View style={styles.queueErrorBox}>
+                  <Text style={styles.queueErrorText}>{display.syncError}</Text>
+                </View>
+              ) : null}
+
+              <View style={styles.queueBottomRow}>
+                <Text style={styles.queueItemsCount}>
+                  {display.itemCount} items
+                </Text>
+                <TouchableOpacity onPress={() => handleDeleteItem(item.localId)}>
+                  <Trash2 size={15} color={colors.danger} />
+                </TouchableOpacity>
               </View>
             </View>
-
-            {item.error ? (
-              <View style={styles.queueErrorBox}>
-                <Text style={styles.queueErrorText}>{item.error}</Text>
-              </View>
-            ) : null}
-
-            <View style={styles.queueBottomRow}>
-              <Text style={styles.queueItemsCount}>
-                {item.payload?.items?.length || 0} items
-              </Text>
-              <TouchableOpacity onPress={() => handleDeleteItem(item.localId)}>
-                <Trash2 size={15} color={colors.danger} />
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
+          );
+        }}
       />
     </Screen>
   );
