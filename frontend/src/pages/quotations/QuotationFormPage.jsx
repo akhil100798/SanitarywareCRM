@@ -10,8 +10,11 @@ import { calculateDocumentTotals } from '../../utils/documentTotals';
 import ProductSearchSelect from '../../components/ProductSearchSelect';
 import BoqImportModal from './BoqImportModal';
 import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
+import { useAuthStore } from '../../store/authStore';
 
 const QuotationFormPage = () => {
+    const user = useAuthStore((state) => state.user);
+    const canGenerateBackToBackPo = ['ADMIN', 'MANAGER'].includes(user?.role);
     const { id } = useParams();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -306,7 +309,7 @@ const QuotationFormPage = () => {
                     Back to Quotations
                 </button>
                 <div className="flex space-x-2">
-                    {isEditMode && (
+                    {isEditMode && canGenerateBackToBackPo && (
                         <button
                             type="button"
                             className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center shadow-md active:scale-95 duration-150"

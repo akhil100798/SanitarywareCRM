@@ -58,7 +58,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         { icon: CreditCard, label: 'Payments', path: '/payments', roles: ['ADMIN', 'MANAGER', 'SALES'] },
         { icon: BarChart3, label: 'Reports', path: '/reports', roles: ['ADMIN', 'MANAGER'] },
         { icon: ShieldCheck, label: 'Audit Logs', path: '/audit-logs', roles: ['ADMIN', 'MANAGER'] },
-        { icon: Users, label: 'User Management', path: '/users', roles: ['ADMIN', 'MANAGER'] },
+        { icon: Users, label: 'User Management', path: '/users', roles: ['ADMIN'] },
         { icon: Settings, label: 'Settings', path: '/settings', roles: ['ADMIN', 'MANAGER'] },
     ];
 
@@ -129,10 +129,10 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                             {visibleMenuItems.map((item) => {
                                 const isActive = location.pathname === item.path;
                                 return (
-                                    <li key={item.path}>
+                                    <li key={item.path} className="relative">
                                         <Link
                                             to={item.path}
-                                            className={`flex items-center space-x-3 px-4 py-3 rounded-xl transition-all font-medium text-sm group ${isActive
+                                            className={`relative flex items-center space-x-3 px-4 py-3 rounded-xl transition-all font-medium text-sm group ${isActive
                                                     ? 'bg-teal text-white shadow-md shadow-teal/10'
                                                     : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                                                 }`}
@@ -199,6 +199,10 @@ const DashboardLayout = ({ children }) => {
         if (path.startsWith('/distributor-payments')) return 'Supplier Payments';
         if (path.startsWith('/quotations')) return 'Sales Quotations';
         if (path.startsWith('/orders')) return 'Customer Orders';
+        if (path.startsWith('/payments')) return 'Payments & Receipts';
+        if (path.startsWith('/reports')) return 'Financial Reports';
+        if (path.startsWith('/audit-logs')) return 'Audit Logs';
+        if (path.startsWith('/users')) return 'User Management';
         if (path.startsWith('/settings')) return 'System Settings';
         if (path.startsWith('/profile')) return 'My Account';
         return 'CRM Panel';

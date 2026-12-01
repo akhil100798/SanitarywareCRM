@@ -32,37 +32,43 @@ describe('ReportsPage P3 Modules', () => {
         vi.clearAllMocks();
     });
 
-    it('renders GST Tax Summary with HSN breakdown and invoices', async () => {
+    it('renders GST Tax Summary with real ReportDTO fields, HSN breakdown, and invoices', async () => {
         reportService.getSalesSummary.mockResolvedValueOnce({
             data: { totalSales: 100000, totalOrders: 5 }
         });
 
         reportService.getGstTaxSummary.mockResolvedValueOnce({
             data: {
-                startDate: '2026-11-01',
-                endDate: '2026-11-30',
                 totalInvoices: 12,
                 totalTaxableAmount: 200000,
                 totalCgst: 18000,
                 totalSgst: 18000,
                 totalIgst: 0,
-                totalTaxAmount: 36000,
-                totalInvoiceValue: 236000,
-                hsnBreakdown: [
-                    { hsnCode: '6910', taxableAmount: 200000, cgst: 18000, sgst: 18000, igst: 0, totalTax: 36000 }
+                totalTax: 36000,
+                totalInvoiceAmount: 236000,
+                hsnBreakdowns: [
+                    {
+                        hsnCode: '6910',
+                        taxRate: 18,
+                        taxableAmount: 200000,
+                        cgstAmount: 18000,
+                        sgstAmount: 18000,
+                        igstAmount: 0,
+                        totalTax: 36000
+                    }
                 ],
                 invoices: [
                     {
                         invoiceNumber: 'INV-2026-001',
                         invoiceDate: '2026-11-15',
                         customerName: 'Acme Builders',
-                        customerGstin: '27AAAAA0000A1Z5',
-                        placeOfSupply: 'Maharashtra',
+                        gstin: '27AAAAA0000A1Z5',
                         taxableAmount: 100000,
-                        cgst: 9000,
-                        sgst: 9000,
-                        igst: 0,
-                        totalAmount: 118000
+                        cgstAmount: 9000,
+                        sgstAmount: 9000,
+                        igstAmount: 0,
+                        totalTax: 18000,
+                        invoiceTotal: 118000
                     }
                 ]
             }
@@ -70,7 +76,6 @@ describe('ReportsPage P3 Modules', () => {
 
         render(<ReportsPage />);
 
-        // Switch to GST tab
         const gstTab = screen.getByRole('tab', { name: /gst tax summary/i });
         fireEvent.click(gstTab);
 
@@ -82,30 +87,31 @@ describe('ReportsPage P3 Modules', () => {
         expect(screen.getByText('6910')).toBeInTheDocument();
         expect(screen.getByText('INV-2026-001')).toBeInTheDocument();
         expect(screen.getByText('Acme Builders')).toBeInTheDocument();
+        expect(screen.getByText('27AAAAA0000A1Z5')).toBeInTheDocument();
+        expect(screen.getByText('₹2,36,000')).toBeInTheDocument();
+        expect(screen.getByText('₹1,18,000')).toBeInTheDocument();
+        expect(screen.getAllByText('₹36,000').length).toBeGreaterThanOrEqual(2);
     });
 
-    it('renders Payment Aging Schedule with age buckets', async () => {
+    it('renders Payment Aging Schedule with real ReportDTO fields and age buckets', async () => {
         reportService.getSalesSummary.mockResolvedValueOnce({
             data: { totalSales: 50000 }
         });
 
         reportService.getPaymentAging.mockResolvedValueOnce({
             data: {
-                asOfDate: '2026-11-21',
                 totalOutstanding: 75000,
+                totalCustomers: 1,
                 bucket0To30: 25000,
                 bucket31To60: 20000,
                 bucket61To90: 15000,
                 bucket90Plus: 15000,
-                customerCount: 1,
-                customers: [
+                items: [
                     {
-                        customerId: 'cust-1',
+                        customerId: 101,
                         customerName: 'Premier Interiors',
                         phoneNumber: '9876543210',
-                        company: 'Premier Group',
-                        totalBilled: 100000,
-                        totalPaid: 25000,
+                        customerType: 'CONTRACTOR',
                         totalOutstanding: 75000,
                         bucket0To30: 25000,
                         bucket31To60: 20000,
@@ -127,31 +133,33 @@ describe('ReportsPage P3 Modules', () => {
 
         expect(await screen.findByText('Customer Receivables Aging Schedule')).toBeInTheDocument();
         expect(screen.getByText('Premier Interiors')).toBeInTheDocument();
+        expect(screen.getByText('CONTRACTOR')).toBeInTheDocument();
         expect(screen.getByText('9876543210')).toBeInTheDocument();
+        expect(screen.getAllByText('₹75,000').length).toBeGreaterThanOrEqual(2);
     });
 
-    it('renders Dead Stock report with tied-up capital', async () => {
+    it('renders Dead Stock report using dormantDays query param and real ReportDTO fields', async () => {
         reportService.getSalesSummary.mockResolvedValueOnce({
             data: { totalSales: 50000 }
         });
 
-        reportService.getDeadStock.mockResolvedValueOnce({
+        reportService.getDeadStock.mockResolvedValue({
             data: {
-                thresholdDays: 90,
-                totalDeadStockItems: 1,
-                totalTiedUpCapital: 45000,
+                totalDormantProducts: 1,
+                totalDormantStock: 15,
+                totalDormantValue: 45000,
                 items: [
                     {
-                        productId: 'prod-dead-1',
+                        productId: 201,
                         productName: 'Legacy Ceramic Basin',
                         sku: 'BAS-LEG-01',
                         brandName: 'Jaquar',
                         categoryName: 'Wash Basins',
-                        stockQuantity: 15,
-                        purchasePrice: 3000,
-                        tiedUpCapital: 45000,
+                        currentStock: 15,
+                        unitPrice: 3000,
+                        stockValue: 45000,
                         lastSaleDate: '2026-05-10',
-                        daysSinceLastSale: 195
+                        daysDormant: 195
                     }
                 ]
             }
@@ -163,15 +171,24 @@ describe('ReportsPage P3 Modules', () => {
         fireEvent.click(deadStockTab);
 
         await waitFor(() => {
-            expect(reportService.getDeadStock).toHaveBeenCalled();
+            expect(reportService.getDeadStock).toHaveBeenCalledWith({ dormantDays: 90 });
         });
 
         expect(await screen.findByText('Legacy Ceramic Basin')).toBeInTheDocument();
         expect(screen.getByText('BAS-LEG-01')).toBeInTheDocument();
         expect(screen.getByText('195 days')).toBeInTheDocument();
+        expect(screen.getAllByText('₹45,000').length).toBeGreaterThanOrEqual(2);
+
+        // Clicking Refresh must preserve dormantDays and never pass SyntheticEvent
+        const refreshButton = screen.getByRole('button', { name: /refresh/i });
+        fireEvent.click(refreshButton);
+
+        await waitFor(() => {
+            expect(reportService.getDeadStock).toHaveBeenLastCalledWith({ dormantDays: 90 });
+        });
     });
 
-    it('renders Brand Gross Margins report', async () => {
+    it('renders Brand Gross Margins report with real ReportDTO fields', async () => {
         reportService.getSalesSummary.mockResolvedValueOnce({
             data: { totalSales: 50000 }
         });
@@ -181,15 +198,16 @@ describe('ReportsPage P3 Modules', () => {
                 totalRevenue: 500000,
                 totalCost: 350000,
                 totalGrossMargin: 150000,
-                overallGrossMarginPercent: 30.0,
-                brands: [
+                overallMarginPercentage: 30.0,
+                items: [
                     {
+                        brandId: 5,
                         brandName: 'Kohler',
-                        totalUnitsSold: 25,
-                        totalRevenue: 500000,
-                        totalCost: 350000,
+                        unitsSold: 25,
+                        revenue: 500000,
+                        costOfGoodsSold: 350000,
                         grossMargin: 150000,
-                        grossMarginPercent: 30.0
+                        marginPercentage: 30.0
                     }
                 ]
             }
@@ -206,6 +224,8 @@ describe('ReportsPage P3 Modules', () => {
 
         expect(await screen.findByText('Brand-Wise Gross Margins & Profitability (1)')).toBeInTheDocument();
         expect(screen.getByText('Kohler')).toBeInTheDocument();
-        expect(screen.getAllByText('30%').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByText('25')).toBeInTheDocument();
+        expect(screen.getAllByText('₹5,00,000').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getAllByText('30%').length).toBeGreaterThanOrEqual(2);
     });
 });
