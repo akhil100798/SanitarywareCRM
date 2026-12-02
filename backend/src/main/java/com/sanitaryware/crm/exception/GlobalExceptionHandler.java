@@ -12,7 +12,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,6 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.io.FileNotFoundException;
+import java.nio.file.NoSuchFileException;
 
 @Slf4j
 @RestControllerAdvice
@@ -36,6 +41,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE)
                 .contentType(MediaType.TEXT_PLAIN)
                 .body("Not Acceptable");
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Content-Type is not supported");
     }
 
     @ExceptionHandler({org.springframework.dao.ConcurrencyFailureException.class,
@@ -119,6 +129,11 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.NOT_FOUND, "Resource not found");
     }
 
+    @ExceptionHandler({NoSuchFileException.class, FileNotFoundException.class})
+    public ResponseEntity<ApiErrorResponse> handleMissingFile(Exception ex) {
+        return error(HttpStatus.NOT_FOUND, "Resource not found");
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
         return error(HttpStatus.CONFLICT, "Request conflicts with existing data");
@@ -161,8 +176,10 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.TOO_MANY_REQUESTS, "Too many login attempts. Please try again later.");
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingPathVariableException.class,
+            NumberFormatException.class,
+            IllegalArgumentException.class})
+    public ResponseEntity<ApiErrorResponse> handleInvalidArgument(Exception ex) {
         return error(HttpStatus.BAD_REQUEST, "Invalid request");
     }
 

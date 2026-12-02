@@ -32,6 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class AuthControllerTest {
@@ -73,7 +74,7 @@ class AuthControllerTest {
         when(bootstrapLockRepository.findSingletonForUpdate()).thenReturn(Optional.of(new BootstrapLock(1)));
         when(userRepository.count()).thenReturn(1L);
 
-        ResponseEntity<?> response = authController.register(registerRequest());
+        ResponseEntity<?> response = authController.register(registerRequest(), null);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         verify(userRepository, never()).save(any(User.class));
@@ -88,7 +89,7 @@ class AuthControllerTest {
         when(passwordEncoder.encode("Admin@123")).thenReturn("encoded");
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
-        ResponseEntity<?> response = authController.register(registerRequest());
+        ResponseEntity<?> response = authController.register(registerRequest(), null);
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());
@@ -101,7 +102,7 @@ class AuthControllerTest {
     void register_MissingBootstrapLock_FailsClosedBeforeCheckingUsers() {
         when(bootstrapLockRepository.findSingletonForUpdate()).thenReturn(Optional.empty());
 
-        assertThrows(IllegalStateException.class, () -> authController.register(registerRequest()));
+        assertThrows(IllegalStateException.class, () -> authController.register(registerRequest(), null));
 
         verify(userRepository, never()).count();
     }
@@ -111,11 +112,40 @@ class AuthControllerTest {
         when(bootstrapLockRepository.findSingletonForUpdate()).thenReturn(Optional.of(new BootstrapLock(1)));
         when(userRepository.count()).thenReturn(1L);
 
-        authController.register(registerRequest());
+        authController.register(registerRequest(), null);
 
         var inOrder = inOrder(bootstrapLockRepository, userRepository);
         inOrder.verify(bootstrapLockRepository).findSingletonForUpdate();
         inOrder.verify(userRepository).count();
+    }
+
+    @Test
+    void register_FirstUserWithConfiguredSecret_RejectsMissingOrIncorrectSecret() {
+        ReflectionTestUtils.setField(authController, "bootstrapSecret", "long-secret-value");
+        when(bootstrapLockRepository.findSingletonForUpdate()).thenReturn(Optional.of(new BootstrapLock(1)));
+        when(userRepository.count()).thenReturn(0L);
+
+        ResponseEntity<?> missing = authController.register(registerRequest(), null);
+        ResponseEntity<?> incorrect = authController.register(registerRequest(), "wrong-secret");
+
+        assertEquals(HttpStatus.FORBIDDEN, missing.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, incorrect.getStatusCode());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void register_FirstUserWithConfiguredSecret_AcceptsMatchingSecret() {
+        ReflectionTestUtils.setField(authController, "bootstrapSecret", "long-secret-value");
+        when(bootstrapLockRepository.findSingletonForUpdate()).thenReturn(Optional.of(new BootstrapLock(1)));
+        when(userRepository.count()).thenReturn(0L);
+        when(userRepository.existsByUsernameIgnoreCase("owner")).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCase("owner@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("Admin@123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        ResponseEntity<?> response = authController.register(registerRequest(), "long-secret-value");
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
     }
 
     @Test

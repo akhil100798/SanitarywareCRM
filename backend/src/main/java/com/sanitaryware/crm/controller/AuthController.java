@@ -21,11 +21,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -41,6 +44,9 @@ public class AuthController {
     private final com.sanitaryware.crm.security.TokenRevocationService tokenRevocationService;
     private final com.sanitaryware.crm.security.LoginRateLimiter loginRateLimiter;
     private final com.sanitaryware.crm.service.AuditService auditService;
+
+    @Value("${app.bootstrap.secret:}")
+    private String bootstrapSecret;
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
@@ -119,7 +125,8 @@ public class AuthController {
 
     @PostMapping("/register")
     @Transactional
-    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request,
+                                      @RequestHeader(value = "X-Bootstrap-Secret", required = false) String suppliedBootstrapSecret) {
         log.info("Registering new user: {}", request.getUsername());
         if (request.getUsername() == null || request.getUsername().contains("\0") 
                 || (request.getEmail() != null && request.getEmail().contains("\0")) 
@@ -131,6 +138,11 @@ public class AuthController {
                 .orElseThrow(() -> new IllegalStateException(
                         "Bootstrap lock row is missing; apply database migrations"));
         boolean firstUser = userRepository.count() == 0;
+        if (firstUser && bootstrapSecret != null && !bootstrapSecret.isBlank()
+                && !matchesBootstrapSecret(bootstrapSecret, suppliedBootstrapSecret)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(new MessageResponse("A valid bootstrap secret is required"));
+        }
         if (!firstUser && !isCurrentUserAdminOrManager()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(new MessageResponse("Only administrators and managers can register users"));
@@ -174,6 +186,14 @@ public class AuthController {
             log.error("Error during user registration: ", e);
             throw e; // Let global handler take it
         }
+    }
+
+    private boolean matchesBootstrapSecret(String expected, String provided) {
+        if (provided == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                provided.getBytes(StandardCharsets.UTF_8));
     }
 
     @PostMapping("/logout")

@@ -55,6 +55,30 @@ class FileUploadControllerTest {
     }
 
     @Test
+    void downloadFile_WhenMissing_ReturnsNotFound() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(fileUploadController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        when(fileUploadService.loadFileAsResource("products/nonexistent.png"))
+                .thenThrow(new com.sanitaryware.crm.exception.ResourceNotFoundException("File not found"));
+
+        mockMvc.perform(get("/api/files/download/products/nonexistent.png"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void downloadFile_RejectsHiddenFilenameBeforeAuthorizationOrStorage() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(fileUploadController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        mockMvc.perform(get("/api/files/download/products/.env"))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(fileUploadService, fileDownloadAuthorizationService);
+    }
+
+    @Test
     void downloadNestedFile_ReturnsImageWithInlineDisposition() throws Exception {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(fileUploadController)
                 .setControllerAdvice(new GlobalExceptionHandler())

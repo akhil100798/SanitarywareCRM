@@ -35,6 +35,7 @@ Sanitaryware CRM in production runs as a containerized stack:
    - `DATABASE_URL`: Managed MySQL endpoint with `sslMode=VERIFY_IDENTITY`.
    - `DATABASE_USERNAME` & `DATABASE_PASSWORD`.
    - `CORS_ALLOWED_ORIGIN_PATTERNS`: Exact HTTPS FQDNs (e.g. `https://crm.yourcompany.com`).
+   - `APP_BOOTSTRAP_SECRET`: Configure this as a secret environment variable on the Render backend before the first admin registration. While the user table is empty, `/api/auth/register` requires the matching `X-Bootstrap-Secret` header. Keep it unset in dev/qa; after the first admin exists, the secret is no longer used for registration.
 
 ### Step 2.2 — TLS Certificate Configuration (Let's Encrypt / Commercial)
 The container provides internal self-signed certificates out-of-the-box. To deploy real trusted certificates:

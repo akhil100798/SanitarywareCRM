@@ -57,6 +57,8 @@ public class SecurityConfig {
                                 "form-action 'self';"
                         ))
                         .contentTypeOptions(org.springframework.security.config.Customizer.withDefaults())
+                        .referrerPolicy(referrer -> referrer.policy(
+                                org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                         .xssProtection(org.springframework.security.config.Customizer.withDefaults())
                         .frameOptions(frame -> frame.deny())
                 )
