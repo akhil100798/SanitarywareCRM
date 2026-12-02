@@ -36,12 +36,18 @@ public class CategoryController {
     }
 
     @GetMapping
-    public ResponseEntity<List<CategoryDTO>> getAllCategories() {
+    public ResponseEntity<List<CategoryDTO>> getAllCategories(@RequestParam(required = false) Long brandId) {
+        if (brandId != null) {
+            return ResponseEntity.ok(categoryService.getAllCategoriesByBrand(brandId));
+        }
         return ResponseEntity.ok(categoryService.getAllCategories());
     }
 
     @GetMapping("/active")
-    public ResponseEntity<List<CategoryDTO>> getActiveCategories() {
+    public ResponseEntity<List<CategoryDTO>> getActiveCategories(@RequestParam(required = false) Long brandId) {
+        if (brandId != null) {
+            return ResponseEntity.ok(categoryService.getActiveCategoriesByBrand(brandId));
+        }
         return ResponseEntity.ok(categoryService.getActiveCategories());
     }
 

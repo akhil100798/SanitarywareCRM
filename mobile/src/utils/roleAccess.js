@@ -56,3 +56,17 @@ export const canDownloadOrderInvoice = (role) =>
  */
 export const canAddToQuotation = (role) =>
   ['ADMIN', 'MANAGER', 'SALES'].includes(normalizeRole(role));
+
+/**
+ * Checks whether a role can access Quick Sale retail POS & bill generation.
+ * Aligned with OrderController POST /api/orders & PaymentController: ADMIN, MANAGER, SALES.
+ */
+export const canAccessQuickSale = (role) =>
+  ['ADMIN', 'MANAGER', 'SALES'].includes(normalizeRole(role));
+
+/**
+ * Checks whether a role can record Distributor Invoice Stock-In receipts.
+ * Aligned with ProductController PATCH /api/products/{id}/stock: ADMIN, MANAGER, WAREHOUSE.
+ */
+export const canAddDistributorInvoice = (role) =>
+  ['ADMIN', 'MANAGER', 'WAREHOUSE'].includes(normalizeRole(role));

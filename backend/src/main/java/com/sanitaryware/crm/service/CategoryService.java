@@ -8,7 +8,9 @@ public interface CategoryService {
     CategoryDTO updateCategory(Long id, CategoryDTO categoryDTO);
     CategoryDTO getCategoryById(Long id);
     List<CategoryDTO> getAllCategories();
+    List<CategoryDTO> getAllCategoriesByBrand(Long brandId);
     List<CategoryDTO> getActiveCategories();
+    List<CategoryDTO> getActiveCategoriesByBrand(Long brandId);
     List<CategoryDTO> getRootCategories();
     List<CategoryDTO> getSubCategories(Long parentId);
     void deleteCategory(Long id);

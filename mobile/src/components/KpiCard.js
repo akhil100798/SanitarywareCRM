@@ -1,6 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme/colors';
+import { StyleSheet, Text, View } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
+import { typography } from '../theme/tokens';
+import { ScalePressable } from './AnimatedPrimitives';
 
 const KpiCard = ({
   label,
@@ -9,35 +11,38 @@ const KpiCard = ({
   delta,
   deltaType = 'positive',
   icon: Icon,
+  tone,
   onPress,
-  style
+  style,
+  valueNode
 }) => {
-  const CardWrap = onPress ? Pressable : View;
+  const { colors } = useTheme();
+  const accentColor = tone || colors.primary;
 
-  return (
-    <CardWrap
-      accessibilityRole={onPress ? 'button' : undefined}
-      onPress={onPress}
-      style={({ pressed }) => [
+  const content = (
+    <View
+      style={[
         styles.card,
-        pressed && styles.pressed,
+        { backgroundColor: colors.surface, borderColor: colors.border },
         style
       ]}
     >
       <View style={styles.topRow}>
-        <Text style={styles.label} numberOfLines={1}>
+        <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
           {label}
         </Text>
         {Icon ? (
-          <View style={styles.iconBox}>
-            <Icon size={16} color={colors.primary} />
+          <View style={[styles.iconBox, { backgroundColor: `${accentColor}18` }]}>
+            <Icon size={15} color={accentColor} />
           </View>
         ) : null}
       </View>
 
-      <Text style={styles.value} numberOfLines={1}>
-        {value}
-      </Text>
+      {valueNode || (
+        <Text style={[styles.value, typography.tabularNumber, { color: colors.text }]} numberOfLines={1}>
+          {value}
+        </Text>
+      )}
 
       {delta || subtitle ? (
         <View style={styles.bottomRow}>
@@ -45,9 +50,7 @@ const KpiCard = ({
             <Text
               style={[
                 styles.delta,
-                deltaType === 'negative'
-                  ? styles.deltaNegative
-                  : styles.deltaPositive
+                { color: deltaType === 'negative' ? colors.danger : colors.success }
               ]}
               numberOfLines={1}
             >
@@ -55,28 +58,32 @@ const KpiCard = ({
             </Text>
           ) : null}
           {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
         </View>
       ) : null}
-    </CardWrap>
+    </View>
   );
+
+  if (onPress) {
+    return (
+      <ScalePressable accessibilityRole="button" onPress={onPress}>
+        {content}
+      </ScalePressable>
+    );
+  }
+
+  return content;
 };
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
     borderRadius: 12,
     borderWidth: 1,
     padding: 14,
     justifyContent: 'space-between'
-  },
-  pressed: {
-    opacity: 0.9,
-    backgroundColor: '#f8fafc'
   },
   topRow: {
     flexDirection: 'row',
@@ -85,22 +92,21 @@ const styles = StyleSheet.create({
     marginBottom: 6
   },
   label: {
-    color: colors.muted,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.5,
-    textTransform: 'uppercase'
+    textTransform: 'uppercase',
+    flex: 1,
+    marginRight: 6
   },
   iconBox: {
     width: 26,
     height: 26,
-    borderRadius: 6,
-    backgroundColor: colors.primarySubtle,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center'
   },
   value: {
-    color: colors.text,
     fontSize: 20,
     fontWeight: '900',
     letterSpacing: -0.3,
@@ -115,14 +121,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800'
   },
-  deltaPositive: {
-    color: colors.success
-  },
-  deltaNegative: {
-    color: colors.danger
-  },
   subtitle: {
-    color: colors.muted,
     fontSize: 11,
     fontWeight: '500'
   }

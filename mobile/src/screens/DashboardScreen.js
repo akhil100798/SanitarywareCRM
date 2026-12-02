@@ -1,91 +1,159 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import {
   AlertTriangle,
+  BarChart3,
   Bell,
+  Boxes,
   CheckCircle2,
   CreditCard,
   IndianRupee,
-  LogOut,
   Package,
   ShoppingCart,
   TrendingUp,
-  Users
+  Users,
+  Wifi,
+  WifiOff,
+  Zap
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { dashboardService, inventoryAnalyticsService } from '../api/services';
+import { dashboardService, inventoryAnalyticsService, orderService } from '../api/services';
+import { AnimatedCounter, ScalePressable, StaggeredFadeSlide } from '../components/AnimatedPrimitives';
 import AppHeader from '../components/AppHeader';
+import KpiCard from '../components/KpiCard';
 import Screen from '../components/Screen';
-import StatusPill from '../components/StatusPill';
 import { ErrorView, LoadingView } from '../components/StateViews';
+import StatusPill from '../components/StatusPill';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme/colors';
-
-const formatMoney = (value) => `INR ${Number(value || 0).toLocaleString('en-IN')}`;
-
-const StatTile = ({ icon: Icon, label, value, tone = colors.primary, sub }) => (
-  <View style={styles.tile}>
-    <View style={styles.tileHeader}>
-      <Text style={styles.tileLabel}>{label}</Text>
-      <View style={[styles.iconWrap, { backgroundColor: `${tone}15` }]}>
-        <Icon color={tone} size={18} strokeWidth={2.2} />
-      </View>
-    </View>
-    <Text style={styles.tileValue} numberOfLines={1}>{value}</Text>
-    {sub ? <Text style={styles.tileSub} numberOfLines={1}>{sub}</Text> : null}
-  </View>
-);
+import { useTheme } from '../context/ThemeContext';
+import { typography } from '../theme/tokens';
+import { formatDashboardSalesTrend } from '../utils/distributorInvoice';
+import { formatDate, formatMoney } from '../utils/formatters';
+import { offlineSyncManager } from '../utils/offlineSyncManager';
+import { canAccessStockReceive } from '../utils/opsValidation';
+import {
+  canAccessQuickSale,
+  canCreateListResource,
+  canViewFinancialReports
+} from '../utils/roleAccess';
 
 const DashboardScreen = ({ navigation }) => {
   const { user, logout } = useAuth();
-  const canViewCustomerData = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
-  const canViewFinancials = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
-  const canViewInventory = ['ADMIN', 'MANAGER', 'WAREHOUSE'].includes(user?.role);
+  const { colors } = useTheme();
+  const canViewFinancials = canViewFinancialReports(user?.role);
+  const canDoQuickSale = canAccessQuickSale(user?.role);
+  const canReceiveStock = canAccessStockReceive(user?.role);
+  const canViewCustomers = canCreateListResource(user?.role, 'customers');
+
   const [stats, setStats] = useState(null);
+  const [recentOrders, setRecentOrders] = useState([]);
   const [inventoryHealth, setInventoryHealth] = useState(null);
+  const [isForcedOffline, setIsForcedOffline] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [selectedDayIdx, setSelectedDayIdx] = useState(6);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  const syncOfflineBadge = useCallback(async () => {
+    try {
+      const [forced, pending] = await Promise.all([
+        offlineSyncManager.isForcedOffline(),
+        offlineSyncManager.getPendingCount()
+      ]);
+      setIsForcedOffline(forced);
+      setPendingSyncCount(pending);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const loadStats = useCallback(async () => {
     try {
       setError('');
-      const [data, invSummary] = await Promise.all([
+      const [data, invSummary, ordersData] = await Promise.all([
         dashboardService.getStats(),
-        canViewInventory ? inventoryAnalyticsService.getSummary().catch(() => null) : Promise.resolve(null)
+        canReceiveStock ? inventoryAnalyticsService.getSummary().catch(() => null) : Promise.resolve(null),
+        canDoQuickSale ? orderService.getAll({ size: 80, sort: 'id,desc' }).catch(() => []) : Promise.resolve([])
       ]);
       setStats(data);
-      if (invSummary) {
-        setInventoryHealth(invSummary);
-      }
+      setInventoryHealth(invSummary);
+      const mergedOrders = ordersData?.length ? ordersData : (data?.recentOrders || []);
+      setRecentOrders(mergedOrders);
+      await syncOfflineBadge();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [canViewInventory]);
+  }, [canReceiveStock, canDoQuickSale, syncOfflineBadge]);
 
   useEffect(() => {
     loadStats();
-  }, [loadStats]);
+    const unsub = offlineSyncManager.subscribe(syncOfflineBadge);
+    return () => unsub();
+  }, [loadStats, syncOfflineBadge]);
+
+  const salesTrend = useMemo(
+    () => (canDoQuickSale ? formatDashboardSalesTrend(recentOrders) : formatDashboardSalesTrend([])),
+    [canDoQuickSale, recentOrders]
+  );
+
+  const selectedDay = salesTrend.days[selectedDayIdx] || salesTrend.days[salesTrend.days.length - 1];
 
   if (loading) {
-    return <LoadingView label="Loading dashboard..." />;
+    return <LoadingView label="Loading showroom analytics..." />;
   }
 
   if (error) {
     return <ErrorView message={error} onRetry={loadStats} onLogout={logout} />;
   }
 
+  const quickActions = [
+    canDoQuickSale && {
+      key: 'quickSale',
+      label: 'Quick Sale',
+      icon: Zap,
+      onPress: () => navigation.navigate('QuickSale')
+    },
+    canReceiveStock && {
+      key: 'stockIn',
+      label: 'Stock In',
+      icon: Boxes,
+      onPress: () => navigation.navigate('StockReceive')
+    },
+    canViewCustomers && {
+      key: 'customers',
+      label: 'Customers',
+      icon: Users,
+      onPress: () => navigation.navigate('Customers')
+    },
+    canViewFinancials && {
+      key: 'reports',
+      label: 'Reports',
+      icon: BarChart3,
+      onPress: () => navigation.navigate('Reports')
+    }
+  ].filter(Boolean);
+
   return (
     <Screen padded={false}>
       <AppHeader
-        title="Dashboard"
+        title="HydroSleek CRM"
         subtitle={`Welcome, ${user?.fullName || user?.username}`}
+        showThemeToggle
         rightIcon={Bell}
         onRightPress={() => navigation?.navigate('Notifications')}
       />
+
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -97,164 +165,337 @@ const DashboardScreen = ({ navigation }) => {
             }}
           />
         }
+        showsVerticalScrollIndicator={false}
       >
-        {/* User bar & sign out */}
-        <View style={styles.welcomeRow}>
-          <View>
-            <Text style={styles.sectionLabel}>Operations Overview</Text>
-            <Text style={styles.showroomTitle}>HydroSleek Showroom</Text>
+        {/* Top Greeting & Live Sync Status Strip */}
+        <StaggeredFadeSlide index={0}>
+          <View style={styles.greetingBar}>
+            <View>
+              <Text style={[styles.eyebrow, { color: colors.muted }]}>SWISS CERAMIC OPERATIONS</Text>
+              <Text style={[styles.showroomHeading, { color: colors.text }]}>
+                {canViewFinancials ? 'Executive Command' : 'Warehouse Fulfillment'}
+              </Text>
+            </View>
+
+            <ScalePressable
+              onPress={() => navigation.navigate('OfflineSync')}
+              style={[
+                styles.syncPill,
+                {
+                  backgroundColor: isForcedOffline ? colors.warningBg : colors.successBg,
+                  borderColor: isForcedOffline ? colors.warningBorder : colors.successBorder
+                }
+              ]}
+            >
+              {isForcedOffline ? (
+                <WifiOff size={13} color={colors.warning} />
+              ) : (
+                <Wifi size={13} color={colors.success} />
+              )}
+              <Text
+                style={[
+                  styles.syncPillText,
+                  { color: isForcedOffline ? colors.warning : colors.success }
+                ]}
+              >
+                {isForcedOffline
+                  ? `Offline (${pendingSyncCount})`
+                  : pendingSyncCount > 0
+                    ? `Sync (${pendingSyncCount})`
+                    : 'Live'}
+              </Text>
+            </ScalePressable>
           </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-            onPress={logout}
-            style={styles.logoutButton}
-          >
-            <LogOut color={colors.danger} size={16} />
-            <Text style={styles.logoutText}>Sign Out</Text>
-          </TouchableOpacity>
-        </View>
+        </StaggeredFadeSlide>
 
-        {/* Revenue KPI Card */}
-        {canViewFinancials && (
-          <View style={styles.revenueCard}>
-            <View style={styles.revenueTop}>
-              <View>
-                <Text style={styles.revenueLabel}>Total Showroom Revenue</Text>
-                <Text style={styles.revenueValue}>{formatMoney(stats?.totalRevenue)}</Text>
-              </View>
-              <View style={styles.trendBadge}>
-                <TrendingUp size={14} color={colors.primary} />
-                <Text style={styles.trendText}>YTD</Text>
-              </View>
-            </View>
-            <View style={styles.revenueBreakdown}>
-              <View style={styles.breakdownItem}>
-                <Text style={styles.breakdownLabel}>Receivables</Text>
-                <Text style={[styles.breakdownVal, { color: colors.warning }]}>
-                  {formatMoney(stats?.totalReceivables)}
-                </Text>
-              </View>
-              <View style={styles.breakdownDivider} />
-              <View style={styles.breakdownItem}>
-                <Text style={styles.breakdownLabel}>Payables</Text>
-                <Text style={[styles.breakdownVal, { color: colors.textSecondary }]}>
-                  {formatMoney(stats?.totalPayables)}
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {/* 2x2 or 2x3 Metric Grid */}
-        <View style={styles.grid}>
-          <StatTile
-            icon={ShoppingCart}
-            label="Total Orders"
-            value={stats?.totalOrders ?? 0}
-            sub="Fulfillment pipeline"
-          />
-          <StatTile
-            icon={AlertTriangle}
-            label="Pending Orders"
-            value={stats?.pendingOrders ?? 0}
-            tone={colors.warning}
-            sub="Awaiting dispatch"
-          />
-          {canViewCustomerData && (
-            <StatTile
-              icon={Users}
-              label="Customers"
-              value={stats?.totalCustomers ?? 0}
-              tone={colors.accent}
-              sub="Registered accounts"
-            />
-          )}
-          <StatTile
-            icon={Package}
-            label="Low Stock Items"
-            value={stats?.lowStockProducts ?? 0}
-            tone={colors.danger}
-            sub="Needs reordering"
-          />
-          {canViewFinancials && (
-            <StatTile
-              icon={CreditCard}
-              label="Distributor Paid"
-              value={formatMoney(stats?.distributorPaymentsTotal)}
-              sub="Settled purchases"
-            />
-          )}
-          {canViewFinancials && (
-            <StatTile
-              icon={IndianRupee}
-              label="Receivables"
-              value={formatMoney(stats?.totalReceivables)}
-              tone={colors.success}
-              sub="Pending collection"
-            />
-          )}
-        </View>
-
-        {/* Inventory Health & Low Stock Alerts */}
-        {canViewInventory && inventoryHealth ? (
-          <View style={styles.inventoryCard}>
-            <View style={styles.inventoryHeader}>
-              <View>
-                <Text style={styles.inventoryTitle}>Inventory Health</Text>
-                <Text style={styles.inventorySub}>
-                  Reorder Est: {formatMoney(inventoryHealth.totalReorderEstimatedCost)}
-                </Text>
-              </View>
-              <StatusPill
-                status={inventoryHealth.lowStockCount > 0 ? 'ATTENTION' : 'HEALTHY'}
-                type={inventoryHealth.lowStockCount > 0 ? 'warning' : 'success'}
-              />
-            </View>
-
-            <View style={styles.healthStatsRow}>
-              <View style={styles.healthStat}>
-                <CheckCircle2 size={16} color={colors.success} />
-                <Text style={styles.healthStatValue}>{inventoryHealth.healthyStockCount ?? 0}</Text>
-                <Text style={styles.healthStatLabel}>Healthy</Text>
-              </View>
-              <View style={styles.healthStat}>
-                <AlertTriangle size={16} color={colors.warning} />
-                <Text style={[styles.healthStatValue, { color: colors.warning }]}>
-                  {inventoryHealth.lowStockCount ?? 0}
-                </Text>
-                <Text style={styles.healthStatLabel}>Low Stock</Text>
-              </View>
-              <View style={styles.healthStat}>
-                <Package size={16} color={colors.danger} />
-                <Text style={[styles.healthStatValue, { color: colors.danger }]}>
-                  {inventoryHealth.outOfStockCount ?? 0}
-                </Text>
-                <Text style={styles.healthStatLabel}>Out of Stock</Text>
-              </View>
-            </View>
-
-            {inventoryHealth.lowStockAlerts?.length > 0 ? (
-              <View style={styles.alertsList}>
-                <Text style={styles.alertsSectionTitle}>Priority Restock Needed</Text>
-                {inventoryHealth.lowStockAlerts.slice(0, 3).map((alert) => (
-                  <View key={alert.productId} style={styles.alertRow}>
-                    <View style={styles.alertMain}>
-                      <Text style={styles.alertProduct}>{alert.productName}</Text>
-                      <Text style={styles.alertSku}>
-                        SKU: {alert.sku} | In Stock: {alert.stockQuantity} (Min: {alert.reorderLevel})
-                      </Text>
-                    </View>
-                    <StatusPill
-                      status={`Deficit: -${alert.deficit}`}
-                      type={alert.urgency === 'OUT_OF_STOCK' ? 'danger' : 'warning'}
+        {/* KPI Cards Row / Grid */}
+        <StaggeredFadeSlide index={1}>
+          <View style={styles.kpiGrid}>
+            {canDoQuickSale ? (
+              <>
+                <View style={styles.kpiCell}>
+                  <KpiCard
+                    label="Today's Sales"
+                    icon={Zap}
+                    tone={colors.primary}
+                    subtitle={`${salesTrend.todayOrderCount} bills today`}
+                    valueNode={
+                      <AnimatedCounter
+                        value={salesTrend.todaySales}
+                        formatter={formatMoney}
+                        style={[styles.kpiVal, typography.tabularNumber, { color: colors.primary }]}
+                      />
+                    }
+                  />
+                </View>
+                {canViewFinancials ? (
+                  <View style={styles.kpiCell}>
+                    <KpiCard
+                      label="Monthly Revenue"
+                      icon={TrendingUp}
+                      tone={colors.success}
+                      subtitle="Collected this month"
+                      valueNode={
+                        <AnimatedCounter
+                          value={stats?.totalRevenue ?? 0}
+                          formatter={formatMoney}
+                          style={[styles.kpiVal, typography.tabularNumber, { color: colors.text }]}
+                        />
+                      }
                     />
                   </View>
-                ))}
-              </View>
-            ) : null}
+                ) : (
+                  <View style={styles.kpiCell}>
+                    <KpiCard
+                      label="Total Orders"
+                      icon={ShoppingCart}
+                      tone={colors.success}
+                      subtitle="Active pipeline"
+                      valueNode={
+                        <AnimatedCounter
+                          value={stats?.totalOrders ?? 0}
+                          style={[styles.kpiVal, typography.tabularNumber, { color: colors.text }]}
+                        />
+                      }
+                    />
+                  </View>
+                )}
+                {canViewFinancials ? (
+                  <View style={styles.kpiCell}>
+                    <KpiCard
+                      label="Receivables"
+                      icon={IndianRupee}
+                      tone={colors.warning}
+                      subtitle="Pending collections"
+                      onPress={() => navigation.navigate('PaymentLedger')}
+                      valueNode={
+                        <AnimatedCounter
+                          value={stats?.totalReceivables ?? 0}
+                          formatter={formatMoney}
+                          style={[styles.kpiVal, typography.tabularNumber, { color: colors.warning }]}
+                        />
+                      }
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.kpiCell}>
+                    <KpiCard
+                      label="Pending Orders"
+                      icon={TrendingUp}
+                      tone={colors.warning}
+                      subtitle="In fulfillment"
+                      valueNode={
+                        <AnimatedCounter
+                          value={stats?.pendingOrders ?? 0}
+                          style={[styles.kpiVal, typography.tabularNumber, { color: colors.warning }]}
+                        />
+                      }
+                    />
+                  </View>
+                )}
+                <View style={styles.kpiCell}>
+                  <KpiCard
+                    label="Low Stock"
+                    icon={AlertTriangle}
+                    tone={colors.danger}
+                    subtitle="Reorder alerts"
+                    onPress={() => navigation.navigate('Products')}
+                    valueNode={
+                      <AnimatedCounter
+                        value={stats?.lowStockProducts ?? 0}
+                        style={[styles.kpiVal, typography.tabularNumber, { color: colors.danger }]}
+                      />
+                    }
+                  />
+                </View>
+              </>
+            ) : (
+              <>
+                <View style={styles.kpiCell}>
+                  <KpiCard
+                    label="Total Orders"
+                    icon={ShoppingCart}
+                    tone={colors.primary}
+                    subtitle="Dispatch queue"
+                    value={stats?.totalOrders ?? 0}
+                  />
+                </View>
+                <View style={styles.kpiCell}>
+                  <KpiCard
+                    label="Pending Orders"
+                    icon={AlertTriangle}
+                    tone={colors.warning}
+                    subtitle="Ready to pack"
+                    value={stats?.pendingOrders ?? 0}
+                  />
+                </View>
+                <View style={styles.kpiCell}>
+                  <KpiCard
+                    label="Low Stock"
+                    icon={Package}
+                    tone={colors.danger}
+                    subtitle="Needs restock"
+                    onPress={() => navigation.navigate('StockReceive')}
+                    value={stats?.lowStockProducts ?? 0}
+                  />
+                </View>
+                <View style={styles.kpiCell}>
+                  <KpiCard
+                    label="Healthy SKUs"
+                    icon={CheckCircle2}
+                    tone={colors.success}
+                    subtitle="In showroom stock"
+                    value={inventoryHealth?.healthyStockCount ?? 0}
+                  />
+                </View>
+              </>
+            )}
           </View>
-        ) : null}
+        </StaggeredFadeSlide>
+
+        {/* Quick Actions Strip */}
+        {quickActions.length > 0 && (
+          <StaggeredFadeSlide index={2}>
+            <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Quick Actions</Text>
+              <View style={styles.quickActionsRow}>
+                {quickActions.map((act) => {
+                  const Icon = act.icon;
+                  return (
+                    <ScalePressable
+                      key={act.key}
+                      onPress={act.onPress}
+                      style={[
+                        styles.quickActionTile,
+                        { backgroundColor: colors.primarySubtle, borderColor: colors.primaryBorder }
+                      ]}
+                    >
+                      <Icon size={18} color={colors.primary} />
+                      <Text style={[styles.quickActionText, { color: colors.primary }]} numberOfLines={1}>
+                        {act.label}
+                      </Text>
+                    </ScalePressable>
+                  );
+                })}
+              </View>
+            </View>
+          </StaggeredFadeSlide>
+        )}
+
+        {/* Interactive 7-Day Sales Bar Chart (Counter & Executive Roles Only) */}
+        {canDoQuickSale && (
+          <StaggeredFadeSlide index={3}>
+            <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={styles.chartHeader}>
+                <View>
+                  <Text style={[styles.sectionTitle, { color: colors.text }]}>7-Day Retail Sales</Text>
+                  <Text style={[styles.chartSub, typography.mono, { color: colors.primary }]}>
+                    {selectedDay?.label} ({selectedDay?.date}): {formatMoney(selectedDay?.amount)} ({selectedDay?.orderCount || 0} orders)
+                  </Text>
+                </View>
+                <CreditCard size={18} color={colors.primary} />
+              </View>
+
+              <View style={styles.barsContainer}>
+                {salesTrend.days.map((day, idx) => {
+                  const ratio = salesTrend.maxAmount > 0 ? day.amount / salesTrend.maxAmount : 0;
+                  const heightPct = day.amount > 0 ? Math.max(12, Math.round(ratio * 100)) : 4;
+                  const isSelected = idx === selectedDayIdx;
+                  return (
+                    <TouchableOpacity
+                      key={day.date}
+                      onPress={() => setSelectedDayIdx(idx)}
+                      style={styles.barCol}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.barTrack}>
+                        <View
+                          style={[
+                            styles.barFill,
+                            {
+                              height: `${heightPct}%`,
+                              backgroundColor: isSelected ? colors.primary : `${colors.primary}55`
+                            }
+                          ]}
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.barLabel,
+                          { color: isSelected ? colors.primary : colors.muted, fontWeight: isSelected ? '900' : '600' }
+                        ]}
+                      >
+                        {day.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          </StaggeredFadeSlide>
+        )}
+
+        {/* Recent Activity */}
+        <StaggeredFadeSlide index={4}>
+          <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 8 }]}>
+              {canDoQuickSale ? 'Recent Activity' : 'Priority Inventory Alerts'}
+            </Text>
+
+            {canDoQuickSale ? (
+              recentOrders.length ? (
+                recentOrders.slice(0, 5).map((ord) => (
+                  <TouchableOpacity
+                    key={ord.id}
+                    onPress={() => navigation.navigate('OrderDetail', { id: ord.id })}
+                    style={[styles.activityRow, { borderTopColor: colors.borderLight }]}
+                  >
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={[styles.activityTitle, { color: colors.text }]} numberOfLines={1}>
+                        {ord.orderNumber || `Order #${ord.id}`} • {ord.customerName}
+                      </Text>
+                      <Text style={[styles.activitySub, { color: colors.muted }]}>
+                        {formatDate(ord.orderDate)}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <Text style={[styles.activityAmount, typography.tabularNumber, { color: colors.text }]}>
+                        {formatMoney(ord.total)}
+                      </Text>
+                      <StatusPill label={ord.paymentStatus || ord.status} size="sm" />
+                    </View>
+                  </TouchableOpacity>
+                ))
+              ) : (
+                <Text style={[styles.emptyNotice, { color: colors.muted }]}>No recent billing activity.</Text>
+              )
+            ) : inventoryHealth?.lowStockAlerts?.length ? (
+              inventoryHealth.lowStockAlerts.slice(0, 4).map((alert) => (
+                <TouchableOpacity
+                  key={alert.productId}
+                  onPress={() => navigation.navigate('StockReceive')}
+                  style={[styles.activityRow, { borderTopColor: colors.borderLight }]}
+                >
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={[styles.activityTitle, { color: colors.text }]} numberOfLines={1}>
+                      {alert.productName}
+                    </Text>
+                    <Text style={[styles.activitySub, typography.mono, { color: colors.muted }]}>
+                      SKU: {alert.sku} • Stock: {alert.stockQuantity} / Min {alert.reorderLevel}
+                    </Text>
+                  </View>
+                  <StatusPill
+                    label={`-${alert.deficit}`}
+                    type={alert.urgency === 'OUT_OF_STOCK' ? 'danger' : 'warning'}
+                    size="sm"
+                  />
+                </TouchableOpacity>
+              ))
+            ) : (
+              <Text style={[styles.emptyNotice, { color: colors.muted }]}>All warehouse stock levels are healthy.</Text>
+            )}
+          </View>
+        </StaggeredFadeSlide>
       </ScrollView>
     </Screen>
   );
@@ -262,244 +503,142 @@ const DashboardScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   content: {
-    padding: 16,
-    paddingBottom: 28
+    padding: 14,
+    paddingBottom: 32,
+    gap: 12
   },
-  welcomeRow: {
+  greetingBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14
-  },
-  sectionLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase'
-  },
-  showroomTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-    marginTop: 2
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#fee2e2',
-    borderColor: '#fca5a5',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6
-  },
-  logoutText: {
-    color: colors.danger,
-    fontSize: 12,
-    fontWeight: '800'
-  },
-  revenueCard: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 14
-  },
-  revenueTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     justifyContent: 'space-between'
   },
-  revenueLabel: {
-    color: colors.muted,
-    fontSize: 11,
+  eyebrow: {
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase'
+    letterSpacing: 0.7
   },
-  revenueValue: {
-    color: colors.primary,
-    fontSize: 26,
+  showroomHeading: {
+    fontSize: 19,
     fontWeight: '900',
-    letterSpacing: -0.5,
-    marginTop: 4
+    letterSpacing: -0.3,
+    marginTop: 2
   },
-  trendBadge: {
+  syncPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.primarySubtle,
-    borderColor: colors.infoBorder,
+    gap: 5,
     borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5
   },
-  trendText: {
-    color: colors.primary,
+  syncPillText: {
     fontSize: 11,
     fontWeight: '800'
   },
-  revenueBreakdown: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopColor: colors.borderLight,
-    borderTopWidth: 1,
-    marginTop: 14,
-    paddingTop: 10
-  },
-  breakdownItem: {
-    flex: 1
-  },
-  breakdownDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: colors.border,
-    marginHorizontal: 12
-  },
-  breakdownLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '700'
-  },
-  breakdownVal: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 2
-  },
-  grid: {
+  kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10
   },
-  tile: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-    width: '48.5%',
-    justifyContent: 'space-between'
+  kpiCell: {
+    width: '48.4%'
   },
-  tileHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8
-  },
-  tileLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    flex: 1
-  },
-  iconWrap: {
-    alignItems: 'center',
-    borderRadius: 6,
-    height: 30,
-    justifyContent: 'center',
-    width: 30
-  },
-  tileValue: {
-    color: colors.text,
-    fontSize: 18,
+  kpiVal: {
+    fontSize: 19,
     fontWeight: '900',
-    letterSpacing: -0.3
+    letterSpacing: -0.3,
+    marginBottom: 4
   },
-  tileSub: {
-    color: colors.muted,
-    fontSize: 10,
-    fontWeight: '500',
-    marginTop: 3
-  },
-  inventoryCard: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+  sectionCard: {
     borderRadius: 12,
     borderWidth: 1,
-    marginTop: 14,
     padding: 14
   },
-  inventoryHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomColor: colors.borderLight,
-    borderBottomWidth: 1,
-    paddingBottom: 10,
-    marginBottom: 12
-  },
-  inventoryTitle: {
-    color: colors.text,
-    fontSize: 15,
+  sectionTitle: {
+    fontSize: 14,
     fontWeight: '900'
   },
-  inventorySub: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 2
-  },
-  healthStatsRow: {
+  quickActionsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 12,
-    paddingVertical: 4
+    gap: 8,
+    marginTop: 10
   },
-  healthStat: {
+  quickActionTile: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    gap: 2
+    gap: 5
   },
-  healthStatValue: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '900',
+  quickActionText: {
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  chartHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 12
+  },
+  chartSub: {
+    fontSize: 11,
+    fontWeight: '700',
     marginTop: 2
   },
-  healthStatLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '700'
-  },
-  alertsList: {
-    borderTopColor: colors.borderLight,
-    borderTopWidth: 1,
+  barsContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    height: 120,
     paddingTop: 10
   },
-  alertsSectionTitle: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '800',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4
-  },
-  alertRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-    borderBottomColor: colors.borderLight,
-    borderBottomWidth: 1
-  },
-  alertMain: {
+  barCol: {
     flex: 1,
-    marginRight: 8
+    alignItems: 'center',
+    height: '100%'
   },
-  alertProduct: {
-    color: colors.text,
+  barTrack: {
+    flex: 1,
+    width: '56%',
+    justifyContent: 'flex-end',
+    alignItems: 'center'
+  },
+  barFill: {
+    width: '100%',
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2
+  },
+  barLabel: {
+    fontSize: 10,
+    marginTop: 6
+  },
+  activityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderTopWidth: 1
+  },
+  activityTitle: {
     fontSize: 13,
-    fontWeight: '700'
+    fontWeight: '800'
   },
-  alertSku: {
-    color: colors.muted,
+  activitySub: {
     fontSize: 11,
     marginTop: 2
+  },
+  activityAmount: {
+    fontSize: 13,
+    fontWeight: '900'
+  },
+  emptyNotice: {
+    fontSize: 12,
+    paddingVertical: 8
   }
 });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ArrowLeft } from 'lucide-react-native';
-import { colors } from '../theme/colors';
+import { ArrowLeft, Moon, Sun } from 'lucide-react-native';
+import { useTheme } from '../context/ThemeContext';
 
 const AppHeader = ({
   title,
@@ -10,27 +10,37 @@ const AppHeader = ({
   rightAction,
   rightIcon: RightIcon,
   onRightPress,
+  showThemeToggle = false,
   style
 }) => {
+  const { colors, isDark, toggleTheme } = useTheme();
+  const headerBg = isDark ? colors.surface : colors.primary;
+  const headerBorder = isDark ? colors.border : colors.primaryDark;
+  const titleColor = isDark ? colors.text : colors.white;
+  const subtitleColor = isDark ? colors.muted : '#ccfbf1';
+
   return (
-    <View style={[styles.header, style]}>
+    <View style={[styles.header, { backgroundColor: headerBg, borderBottomColor: headerBorder }, style]}>
       <View style={styles.left}>
         {onBack ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go back"
             onPress={onBack}
-            style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              pressed && { backgroundColor: isDark ? colors.border : colors.primaryDark }
+            ]}
           >
-            <ArrowLeft size={22} color={colors.white} strokeWidth={2.2} />
+            <ArrowLeft size={22} color={titleColor} strokeWidth={2.2} />
           </Pressable>
         ) : null}
         <View style={styles.titleWrap}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, { color: titleColor }]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text style={[styles.subtitle, { color: subtitleColor }]} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
@@ -38,13 +48,33 @@ const AppHeader = ({
       </View>
 
       <View style={styles.right}>
+        {showThemeToggle ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            onPress={toggleTheme}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              pressed && { backgroundColor: isDark ? colors.border : colors.primaryDark }
+            ]}
+          >
+            {isDark ? (
+              <Sun size={18} color={colors.primary} strokeWidth={2.2} />
+            ) : (
+              <Moon size={18} color={colors.white} strokeWidth={2.2} />
+            )}
+          </Pressable>
+        ) : null}
         {rightAction || (RightIcon ? (
           <Pressable
             accessibilityRole="button"
             onPress={onRightPress}
-            style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              pressed && { backgroundColor: isDark ? colors.border : colors.primaryDark }
+            ]}
           >
-            <RightIcon size={20} color={colors.white} strokeWidth={2.2} />
+            <RightIcon size={20} color={titleColor} strokeWidth={2.2} />
           </Pressable>
         ) : null)}
       </View>
@@ -54,14 +84,12 @@ const AppHeader = ({
 
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.primaryDark
+    borderBottomWidth: 1
   },
   left: {
     flexDirection: 'row',
@@ -73,13 +101,11 @@ const styles = StyleSheet.create({
     flex: 1
   },
   title: {
-    color: colors.white,
     fontSize: 18,
     fontWeight: '900',
     letterSpacing: -0.2
   },
   subtitle: {
-    color: '#ccfbf1',
     fontSize: 11,
     fontWeight: '600',
     marginTop: 1
@@ -87,7 +113,7 @@ const styles = StyleSheet.create({
   right: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8
+    gap: 6
   },
   iconBtn: {
     width: 36,
@@ -95,9 +121,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  iconBtnPressed: {
-    backgroundColor: colors.primaryDark
   }
 });
 

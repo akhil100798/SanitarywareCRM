@@ -260,9 +260,15 @@ public class CatalogPdfImportService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                         buildValidationMessage(catalog));
             }
-            List<CatalogRow> rowsToImport = selectRows(catalog.rows(), selectedSkus);
+            List<CatalogRow> rowsToImport = selectRows(catalog.rows(), selectedSkus).stream()
+                    .filter(row -> row.mrp() != null && row.mrp().signum() > 0)
+                    .toList();
+            if (rowsToImport.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "No valid products with positive MRP were found in the catalogue PDF.");
+            }
             if (selectedSkus == null) {
-                Map<String, Product> existingBySku = findProductsBySku(catalog.rows());
+                Map<String, Product> existingBySku = findProductsBySku(rowsToImport);
                 rowsToImport = rowsToImport.stream()
                         .filter(r -> {
                             Product ex = existingBySku.get(r.sku().toUpperCase(Locale.ROOT));
@@ -298,11 +304,7 @@ public class CatalogPdfImportService {
                 listener.onProgress(0, rowsToImport.size(), "Saving products to database...", 0, 0);
             }
 
-            if (rowsToImport.stream().anyMatch(row -> row.systemName() == null)) {
-                importCatalogRows(brand, document, rowsToImport, counters, listener, catalogVersion);
-            } else {
-                importLegacyRows(brand, rowsToImport, counters, listener, catalogVersion);
-            }
+            importCatalogRows(brand, document, rowsToImport, counters, listener, catalogVersion);
             if (!normalizedUnavailable.isEmpty()) {
                 for (Product product : productRepository.findBySkuIn(normalizedUnavailable)) {
                     if (brand.getId().equals(product.getBrand().getId())) {
@@ -418,14 +420,21 @@ public class CatalogPdfImportService {
         }
     }
 
-    private CatalogParseResult parseCatalogRows(PDDocument document) throws IOException {
+    CatalogParseResult parseCatalogRows(PDDocument document) throws IOException {
         return parseCatalogRows(document, null);
     }
 
     private CatalogParseResult parseCatalogRows(PDDocument document, CatalogProgressListener listener) throws IOException {
-        CatalogParseResult catalog = parseGenericCatalogRows(document, listener);
-        if (!catalog.rows().isEmpty() || catalog.skippedRows() > 0) {
-            return catalog;
+        CatalogParseResult generic = parseGenericCatalogRows(document, listener);
+        // If generic matching returned no usable rows or only sparse false-positives, check tabular 7-10 digit legacy layout (e.g., FlowGuard/CPVC)
+        if (generic.rows().size() < 25 && generic.warnings().isEmpty()) {
+            CatalogParseResult legacy = parseLegacyCatalogRows(document);
+            if (legacy.rows().size() > generic.rows().size()) {
+                return legacy;
+            }
+        }
+        if (!generic.rows().isEmpty() || generic.skippedRows() > 0) {
+            return generic;
         }
         return parseLegacyCatalogRows(document);
     }
@@ -458,6 +467,35 @@ public class CatalogPdfImportService {
     }
 
     CatalogParseResult parseGenericCatalogRows(PDDocument document, CatalogProgressListener listener) throws IOException {
+        List<PositionedTextLine> lines = extractPositionedLines(document);
+
+        Set<Integer> candidatePages = lines.stream()
+                .map(PositionedTextLine::pageNumber)
+                .collect(java.util.stream.Collectors.toSet());
+
+        List<ImageCandidate> images = extractImages(document, candidatePages);
+        CatalogParseResult initialResult = CatalogLineParser.parsePositionedCandidates(lines, images, true, document, listener);
+        List<CatalogRow> updatedRows = new ArrayList<>(initialResult.rows().size());
+        Map<Integer, String> systemNameByPage = new HashMap<>();
+        for (CatalogRow row : initialResult.rows()) {
+            if (row.systemName() == null || row.systemName().equals("General Catalogue")) {
+                String sys = systemNameByPage.computeIfAbsent(row.sourcePage(), pageNo -> {
+                    try {
+                        if (document != null && pageNo <= document.getNumberOfPages()) {
+                            return detectSystemName(document.getPage(pageNo - 1));
+                        }
+                    } catch (Exception ignored) {}
+                    return "General Catalogue";
+                });
+                updatedRows.add(new CatalogRow(row.sku(), row.name(), row.mrp(), row.sourcePage(), sys, row.size(), row.description(), row.hsnCode(), row.material(), row.materialCode(), row.itemCode(), row.color(), row.imageBytes(), row.imageCandidate()));
+            } else {
+                updatedRows.add(row);
+            }
+        }
+        return new CatalogParseResult(updatedRows, initialResult.warnings(), initialResult.skippedRows());
+    }
+
+    private List<PositionedTextLine> extractPositionedLines(PDDocument document) throws IOException {
         List<PositionedTextLine> lines = new ArrayList<>();
         PDFTextStripper stripper = new PDFTextStripper() {
             @Override
@@ -485,52 +523,265 @@ public class CatalogPdfImportService {
         };
         stripper.setSortByPosition(true);
         stripper.getText(document);
+        return lines;
+    }
 
-        Set<Integer> candidatePages = lines.stream()
-                .map(PositionedTextLine::pageNumber)
-                .collect(java.util.stream.Collectors.toSet());
+    private record LegacyFamilyPlacement(int pageNumber, boolean leftColumn, String systemName,
+                                         ProductFamily family, double topY, double bottomY) { }
 
-        List<ImageCandidate> images = extractImages(document, candidatePages);
-        CatalogParseResult initialResult = CatalogLineParser.parsePositionedCandidates(lines, images, true, document, listener);
-        List<CatalogRow> updatedRows = new ArrayList<>(initialResult.rows().size());
-        Map<Integer, String> systemNameByPage = new HashMap<>();
-        for (CatalogRow row : initialResult.rows()) {
-            if (row.systemName() == null || row.systemName().equals("General Catalogue")) {
-                String sys = systemNameByPage.computeIfAbsent(row.sourcePage(), pageNo -> {
-                    try {
-                        if (document != null && pageNo <= document.getNumberOfPages()) {
-                            return detectSystemName(document.getPage(pageNo - 1));
-                        }
-                    } catch (Exception ignored) {}
-                    return "General Catalogue";
-                });
-                updatedRows.add(new CatalogRow(row.sku(), row.name(), row.mrp(), row.sourcePage(), sys, row.size(), row.description(), row.hsnCode(), row.material(), row.materialCode(), row.itemCode(), row.imageBytes(), row.imageCandidate()));
-            } else {
-                updatedRows.add(row);
+    private CatalogParseResult parseLegacyCatalogRows(PDDocument document) throws IOException {
+        List<PositionedTextLine> positionedLines = extractPositionedLines(document);
+        Map<Integer, List<PositionedTextLine>> linesByPage = new HashMap<>();
+        for (PositionedTextLine line : positionedLines) {
+            linesByPage.computeIfAbsent(line.pageNumber(), ignored -> new ArrayList<>()).add(line);
+        }
+
+        List<LegacyFamilyPlacement> placements = new ArrayList<>();
+        List<String> unsupportedRows = new ArrayList<>();
+        Set<Integer> pagesWithRows = new HashSet<>();
+        Map<Integer, Float> pageMiddleByPage = new HashMap<>();
+
+        for (int pageIndex = 0; pageIndex < document.getNumberOfPages(); pageIndex++) {
+            int pageNumber = pageIndex + 1;
+            PDPage page = document.getPage(pageIndex);
+            String systemName = detectSystemName(page);
+            org.apache.pdfbox.pdmodel.common.PDRectangle box = page.getCropBox() != null ? page.getCropBox() : page.getMediaBox();
+            float middle = box.getWidth() / 2f;
+            pageMiddleByPage.put(pageNumber, middle);
+
+            String left = extractColumn(page, "left", 0, middle);
+            String right = extractColumn(page, "right", middle, box.getWidth() - middle);
+            detectUnsupportedLegacyRows(left, pageNumber, unsupportedRows);
+            detectUnsupportedLegacyRows(right, pageNumber, unsupportedRows);
+
+            List<ProductFamily> leftFamilies = parseFamilies(left, pageNumber);
+            List<ProductFamily> rightFamilies = parseFamilies(right, pageNumber);
+            if (!leftFamilies.isEmpty() || !rightFamilies.isEmpty()) {
+                pagesWithRows.add(pageNumber);
+            }
+            List<PositionedTextLine> pageLines = linesByPage.getOrDefault(pageNumber, List.of());
+            collectLegacyPlacements(placements, leftFamilies, pageLines, pageNumber, systemName, true, middle);
+            collectLegacyPlacements(placements, rightFamilies, pageLines, pageNumber, systemName, false, middle);
+        }
+
+        List<CatalogRow> rows = new ArrayList<>();
+        if (!placements.isEmpty()) {
+            List<ImageCandidate> legacyImages = extractImages(document, pagesWithRows);
+            Map<Integer, List<ImageCandidate>> imagesByPage = new HashMap<>();
+            for (ImageCandidate img : legacyImages) {
+                imagesByPage.computeIfAbsent(img.pageNumber(), ignored -> new ArrayList<>()).add(img);
+            }
+            Map<LegacyFamilyPlacement, ImageCandidate> familyImages = assignImagesToLegacyFamilies(
+                    placements, imagesByPage, pageMiddleByPage);
+
+            for (LegacyFamilyPlacement placement : placements) {
+                ImageCandidate picked = familyImages.get(placement);
+                ProductFamily family = placement.family();
+                String resolvedCategory = classifyLegacyCategory(placement.systemName(), family.name());
+                String inferredMaterial = inferLegacyMaterial(placement.systemName(), family.name());
+                for (CatalogVariant variant : family.variants()) {
+                    if (variant.mrp() == null || variant.mrp().signum() <= 0) {
+                        continue;
+                    }
+                    rows.add(new CatalogRow(variant.sku(), family.name(), variant.mrp(), placement.pageNumber(),
+                            resolvedCategory, variant.size(), variant.description(), family.hsnCode(),
+                            inferredMaterial, null, null, variant.color(), null, picked));
+                }
             }
         }
-        return new CatalogParseResult(updatedRows, initialResult.warnings(), initialResult.skippedRows());
+
+        Map<String, CatalogRow> bySku = new LinkedHashMap<>();
+        Set<String> conflicts = new HashSet<>();
+        List<String> warnings = new ArrayList<>(unsupportedRows);
+        for (CatalogRow row : rows) {
+            String key = row.sku().toUpperCase(Locale.ROOT);
+            CatalogRow existing = bySku.putIfAbsent(key, row);
+            if (existing == null || conflicts.contains(key)) {
+                continue;
+            }
+            if (!existing.name().equalsIgnoreCase(row.name())
+                    || existing.mrp().compareTo(row.mrp()) != 0
+                    || !java.util.Objects.equals(existing.size(), row.size())
+                    || !java.util.Objects.equals(existing.hsnCode(), row.hsnCode())
+                    || !java.util.Objects.equals(existing.material(), row.material())
+                    || !java.util.Objects.equals(existing.materialCode(), row.materialCode())
+                    || !java.util.Objects.equals(existing.itemCode(), row.itemCode())) {
+                bySku.remove(key);
+                conflicts.add(key);
+                warnings.add("Conflicting catalogue SKU " + row.sku() + " on pages "
+                        + existing.sourcePage() + " and " + row.sourcePage() + ": \""
+                        + existing.name() + "\" at " + existing.mrp() + " vs \""
+                        + row.name() + "\" at " + row.mrp() + ".");
+            }
+        }
+        return new CatalogParseResult(new ArrayList<>(bySku.values()), warnings,
+                unsupportedRows.size() + conflicts.size());
+    }
+
+    private static void collectLegacyPlacements(List<LegacyFamilyPlacement> target,
+                                                List<ProductFamily> families,
+                                                List<PositionedTextLine> pageLines,
+                                                int pageNumber,
+                                                String systemName,
+                                                boolean leftColumn,
+                                                float middle) {
+        if (families.isEmpty()) {
+            return;
+        }
+        List<PositionedTextLine> columnLines = pageLines.stream()
+                .filter(l -> leftColumn ? l.startX() < middle : l.startX() >= middle)
+                .toList();
+
+        List<LegacyFamilyPlacement> columnPlacements = new ArrayList<>(families.size());
+        for (ProductFamily family : families) {
+            double minY = Double.MAX_VALUE;
+            double maxY = -Double.MAX_VALUE;
+            for (CatalogVariant variant : family.variants()) {
+                if (variant.sku() == null || variant.sku().isBlank()) continue;
+                Pattern skuPat = Pattern.compile("(?:^|\\D)" + Pattern.quote(variant.sku()) + "(?:$|\\D)");
+                for (PositionedTextLine line : columnLines) {
+                    if (skuPat.matcher(line.text()).find()) {
+                        minY = Math.min(minY, line.y());
+                        maxY = Math.max(maxY, line.y());
+                    }
+                }
+            }
+            if (minY == Double.MAX_VALUE) {
+                minY = 120.0;
+                maxY = 200.0;
+            }
+            double topY = Math.max(70.0, minY - 30.0);
+            String headingWord = family.name() != null ? family.name().split("\\s+")[0].toLowerCase(Locale.ROOT) : "";
+            for (PositionedTextLine line : columnLines) {
+                double dy = minY - line.y();
+                if (dy > 4.0 && dy <= 52.0 && !headingWord.isEmpty()
+                        && line.text().toLowerCase(Locale.ROOT).contains(headingWord)) {
+                    topY = Math.min(topY, line.y());
+                }
+            }
+            double bottomY = maxY + 14.0;
+            columnPlacements.add(new LegacyFamilyPlacement(pageNumber, leftColumn, systemName, family, topY, bottomY));
+        }
+
+        // Clamp overlapping vertical bands within the same column using natural family order
+        for (int i = 0; i < columnPlacements.size(); i++) {
+            LegacyFamilyPlacement curr = columnPlacements.get(i);
+            double bandTop = curr.topY();
+            double bandBottom = curr.bottomY();
+            if (i > 0) {
+                LegacyFamilyPlacement prev = columnPlacements.get(i - 1);
+                if (bandTop < prev.bottomY()) {
+                    bandTop = (prev.bottomY() + curr.topY()) / 2.0;
+                }
+            }
+            if (i + 1 < columnPlacements.size()) {
+                LegacyFamilyPlacement next = columnPlacements.get(i + 1);
+                if (bandBottom > next.topY()) {
+                    bandBottom = (curr.bottomY() + next.topY()) / 2.0;
+                }
+            }
+            target.add(new LegacyFamilyPlacement(
+                    curr.pageNumber(), curr.leftColumn(), curr.systemName(), curr.family(),
+                    bandTop, Math.max(bandTop + 20.0, bandBottom)));
+        }
+    }
+
+    private static Map<LegacyFamilyPlacement, ImageCandidate> assignImagesToLegacyFamilies(
+            List<LegacyFamilyPlacement> placements,
+            Map<Integer, List<ImageCandidate>> imagesByPage,
+            Map<Integer, Float> pageMiddleByPage) {
+        Map<LegacyFamilyPlacement, ImageCandidate> assigned = new HashMap<>();
+        record LegacyMatch(LegacyFamilyPlacement placement, ImageCandidate image, double score) { }
+
+        Map<Integer, List<LegacyFamilyPlacement>> byPage = new HashMap<>();
+        for (LegacyFamilyPlacement p : placements) {
+            byPage.computeIfAbsent(p.pageNumber(), ignored -> new ArrayList<>()).add(p);
+        }
+
+        for (Map.Entry<Integer, List<LegacyFamilyPlacement>> entry : byPage.entrySet()) {
+            int pageNo = entry.getKey();
+            List<ImageCandidate> pageImages = imagesByPage.get(pageNo);
+            if (pageImages == null || pageImages.isEmpty()) continue;
+            float middle = pageMiddleByPage.getOrDefault(pageNo, 297.5f);
+
+            List<LegacyMatch> pairs = new ArrayList<>();
+            for (LegacyFamilyPlacement placement : entry.getValue()) {
+                double familyCenterY = (placement.topY() + placement.bottomY()) / 2.0;
+                for (ImageCandidate img : pageImages) {
+                    boolean imgIsLeft = img.centerX() < middle;
+                    if (imgIsLeft != placement.leftColumn()) {
+                        continue; // Never cross column boundaries between left and right tables
+                    }
+                    double imgTop = img.y();
+                    double imgBottom = img.y() + img.height();
+                    double vGap = 0.0;
+                    if (imgBottom < placement.topY() - 10.0) {
+                        vGap = (placement.topY() - 10.0) - imgBottom;
+                    } else if (imgTop > placement.bottomY() + 10.0) {
+                        vGap = imgTop - (placement.bottomY() + 10.0);
+                    }
+                    if (vGap > 140.0) {
+                        continue;
+                    }
+                    double score = vGap + Math.abs(img.centerY() - familyCenterY) * 0.15;
+                    pairs.add(new LegacyMatch(placement, img, score));
+                }
+            }
+            pairs.sort(java.util.Comparator.comparingDouble(LegacyMatch::score));
+            Set<ImageCandidate> used = new HashSet<>();
+            for (LegacyMatch match : pairs) {
+                if (assigned.containsKey(match.placement()) || used.contains(match.image())) {
+                    continue;
+                }
+                assigned.put(match.placement(), match.image());
+                used.add(match.image());
+            }
+        }
+        return assigned;
     }
 
     record ImageCandidate(int pageNumber, float x, float y, float width, float height, PDImage pdImage, byte[] preloadedBytes,
-                           Supplier<BufferedImage> canvasSupplier, Rectangle cropBox,
+                           Supplier<BufferedImage> canvasSupplier, Rectangle cropBox, Rectangle secondaryCropBox,
+                           Map<Integer, BufferedImage> canvasCache, List<Rectangle> maskedTextBoxesPx,
                            java.util.concurrent.atomic.AtomicReference<byte[]> thumbCache,
                            java.util.concurrent.atomic.AtomicReference<byte[]> imgCache) {
         ImageCandidate(int pageNumber, float x, float y, float width, float height, PDImage pdImage, byte[] preloadedBytes) {
-            this(pageNumber, x, y, width, height, pdImage, preloadedBytes, null, null,
+            this(pageNumber, x, y, width, height, pdImage, preloadedBytes, null, null, null, null, List.of(),
                     new java.util.concurrent.atomic.AtomicReference<>(),
                     new java.util.concurrent.atomic.AtomicReference<>());
         }
 
         ImageCandidate(int pageNumber, float x, float y, float width, float height,
-                       Supplier<BufferedImage> canvasSupplier, Rectangle cropBox) {
-            this(pageNumber, x, y, width, height, null, null, canvasSupplier, cropBox,
+                       Supplier<BufferedImage> canvasSupplier, Rectangle cropBox,
+                       Map<Integer, BufferedImage> canvasCache) {
+            this(pageNumber, x, y, width, height, canvasSupplier, cropBox, null, canvasCache, List.of());
+        }
+
+        ImageCandidate(int pageNumber, float x, float y, float width, float height,
+                       Supplier<BufferedImage> canvasSupplier, Rectangle cropBox, Rectangle secondaryCropBox,
+                       Map<Integer, BufferedImage> canvasCache) {
+            this(pageNumber, x, y, width, height, canvasSupplier, cropBox, secondaryCropBox, canvasCache, List.of());
+        }
+
+        ImageCandidate(int pageNumber, float x, float y, float width, float height,
+                       Supplier<BufferedImage> canvasSupplier, Rectangle cropBox, Rectangle secondaryCropBox,
+                       Map<Integer, BufferedImage> canvasCache, List<Rectangle> maskedTextBoxesPx) {
+            this(pageNumber, x, y, width, height, null, null, canvasSupplier, cropBox, secondaryCropBox, canvasCache,
+                    maskedTextBoxesPx != null ? maskedTextBoxesPx : List.of(),
                     new java.util.concurrent.atomic.AtomicReference<>(),
                     new java.util.concurrent.atomic.AtomicReference<>());
         }
 
+        void evictPageCanvas(int page) {
+            if (canvasCache != null) {
+                canvasCache.remove(page);
+            }
+        }
+
         double centerX() { return x + width / 2.0; }
         double centerY() { return y + height / 2.0; }
+        double rightX() { return x + width; }
+        double bottomY() { return y + height; }
 
         byte[] getImageBytes() {
             return getImageBytes(500);
@@ -545,8 +796,9 @@ public class CatalogPdfImportService {
             }
             if (pdImage != null) {
                 try {
-                    if (pdImage.getWidth() > 2500 || pdImage.getHeight() > 2500) {
-                        return null; // Skip giant background or full page cover scans
+                    if (pdImage.getWidth() < 16 || pdImage.getHeight() < 16
+                            || pdImage.getWidth() > 2500 || pdImage.getHeight() > 2500) {
+                        return null;
                     }
                     BufferedImage bImg = pdImage.getImage();
                     byte[] bytes = compressImage(bImg, maxDim, 0.80f);
@@ -556,26 +808,11 @@ public class CatalogPdfImportService {
                     return bytes;
                 } catch (Throwable ignored) {}
             }
-            if (canvasSupplier != null && cropBox != null) {
-                try {
-                    BufferedImage canvas = canvasSupplier.get();
-                    if (canvas != null) {
-                        int cx = Math.max(0, cropBox.x);
-                        int cy = Math.max(0, cropBox.y);
-                        int cw = Math.min(cropBox.width, canvas.getWidth() - cx);
-                        int ch = Math.min(cropBox.height, canvas.getHeight() - cy);
-                        if (cw > 20 && ch > 20) {
-                            BufferedImage cropped = canvas.getSubimage(cx, cy, cw, ch);
-                            byte[] bytes = compressImage(cropped, maxDim, 0.80f);
-                            if (bytes != null) {
-                                imgCache.set(bytes);
-                            }
-                            return bytes;
-                        }
-                    }
-                } catch (Throwable ignored) {}
+            byte[] cropped = cropSubImageAndCompress(maxDim, 0.80f);
+            if (cropped != null) {
+                imgCache.set(cropped);
             }
-            return null;
+            return cropped;
         }
 
         byte[] getThumbnailBytes() {
@@ -587,8 +824,9 @@ public class CatalogPdfImportService {
             }
             if (pdImage != null) {
                 try {
-                    if (pdImage.getWidth() > 1500 || pdImage.getHeight() > 1500) {
-                        return null; // Skip decoding giant images for preview thumbnails
+                    if (pdImage.getWidth() < 16 || pdImage.getHeight() < 16
+                            || pdImage.getWidth() > 1500 || pdImage.getHeight() > 1500) {
+                        return null;
                     }
                     BufferedImage bImg = pdImage.getImage();
                     byte[] bytes = compressImage(bImg, 100, 0.65f);
@@ -598,27 +836,172 @@ public class CatalogPdfImportService {
                     return bytes;
                 } catch (Throwable ignored) {}
             }
-            if (canvasSupplier != null && cropBox != null) {
-                try {
-                    BufferedImage canvas = canvasSupplier.get();
-                    if (canvas != null) {
-                        int cx = Math.max(0, cropBox.x);
-                        int cy = Math.max(0, cropBox.y);
-                        int cw = Math.min(cropBox.width, canvas.getWidth() - cx);
-                        int ch = Math.min(cropBox.height, canvas.getHeight() - cy);
-                        if (cw > 20 && ch > 20) {
-                            BufferedImage cropped = canvas.getSubimage(cx, cy, cw, ch);
-                            byte[] bytes = compressImage(cropped, 100, 0.65f);
-                            if (bytes != null) {
-                                thumbCache.set(bytes);
-                            }
-                            return bytes;
-                        }
-                    }
-                } catch (Throwable ignored) {}
+            byte[] cropped = cropSubImageAndCompress(100, 0.65f);
+            if (cropped != null) {
+                thumbCache.set(cropped);
             }
+            return cropped;
+        }
+
+        private byte[] cropSubImageAndCompress(int maxDim, float quality) {
+            if (canvasSupplier == null || cropBox == null) {
+                return null;
+            }
+            try {
+                BufferedImage canvas = canvasSupplier.get();
+                if (canvas == null) return null;
+                BufferedImage cropped = refineAndValidatePhotoCrop(canvas, cropBox, maskedTextBoxesPx);
+                if (cropped == null && secondaryCropBox != null) {
+                    cropped = refineAndValidatePhotoCrop(canvas, secondaryCropBox, maskedTextBoxesPx);
+                }
+                if (cropped != null) {
+                    return compressImage(cropped, maxDim, quality);
+                }
+            } catch (Throwable ignored) {}
             return null;
         }
+    }
+
+    static BufferedImage refineAndValidatePhotoCrop(BufferedImage canvas, Rectangle rawBox) {
+        return refineAndValidatePhotoCrop(canvas, rawBox, List.of());
+    }
+
+    static BufferedImage refineAndValidatePhotoCrop(BufferedImage canvas, Rectangle rawBox, List<Rectangle> maskedTextBoxesPx) {
+        if (canvas == null || rawBox == null) return null;
+        int cx = Math.max(0, rawBox.x);
+        int cy = Math.max(0, rawBox.y);
+        int cw = Math.min(rawBox.width, canvas.getWidth() - cx);
+        int ch = Math.min(rawBox.height, canvas.getHeight() - cy);
+        if (cw < 24 || ch < 24) return null;
+
+        Rectangle cropBounds = new Rectangle(cx, cy, cw, ch);
+        List<Rectangle> localMasks = new ArrayList<>();
+        boolean[] maskedGrid = null;
+        if (maskedTextBoxesPx != null && !maskedTextBoxesPx.isEmpty()) {
+            for (Rectangle tb : maskedTextBoxesPx) {
+                Rectangle hit = cropBounds.intersection(tb);
+                if (!hit.isEmpty()) {
+                    localMasks.add(new Rectangle(hit.x - cx, hit.y - cy, hit.width, hit.height));
+                }
+            }
+            if (!localMasks.isEmpty()) {
+                maskedGrid = new boolean[cw * ch];
+                for (Rectangle m : localMasks) {
+                    int myStart = Math.max(0, m.y);
+                    int myEnd = Math.min(ch, m.y + m.height);
+                    int mxStart = Math.max(0, m.x);
+                    int mxEnd = Math.min(cw, m.x + m.width);
+                    for (int py = myStart; py < myEnd; py++) {
+                        int rowOffset = py * cw;
+                        for (int px = mxStart; px < mxEnd; px++) {
+                            maskedGrid[rowOffset + px] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        int minX = cw;
+        int minY = ch;
+        int maxX = -1;
+        int maxY = -1;
+        long totalCount = (long) cw * ch;
+        long darkCount = 0;
+        double sumLum = 0.0;
+        double sumLumSq = 0.0;
+        int[] rowCounts = new int[ch];
+
+        for (int py = 0; py < ch; py++) {
+            int countInRow = 0;
+            int rowOffset = py * cw;
+            for (int px = 0; px < cw; px++) {
+                boolean masked = maskedGrid != null && maskedGrid[rowOffset + px];
+                int r = 255, g = 255, b = 255;
+                if (!masked) {
+                    int rgb = canvas.getRGB(cx + px, cy + py);
+                    r = (rgb >> 16) & 0xFF;
+                    g = (rgb >> 8) & 0xFF;
+                    b = rgb & 0xFF;
+                }
+                double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                sumLum += lum;
+                sumLumSq += lum * lum;
+                if (!masked && (r < 238 || g < 238 || b < 238)) {
+                    darkCount++;
+                    countInRow++;
+                }
+            }
+            rowCounts[py] = countInRow;
+        }
+
+        if (darkCount < Math.max(40, totalCount * 0.015)) {
+            return null; // Reject solid/empty white background crops (or text-only boxes)
+        }
+        double mean = sumLum / totalCount;
+        double stdDev = Math.sqrt(Math.max(0.0, (sumLumSq / totalCount) - (mean * mean)));
+        if (stdDev < 9.0) {
+            return null; // Reject uniform flat/solid shaded rectangles
+        }
+
+        // Trim blank margins while ignoring isolated <=2px wide horizontal divider lines near top/bottom
+        for (int py = 0; py < ch; py++) {
+            if (rowCounts[py] == 0) continue;
+            boolean isThinRule = rowCounts[py] > cw * 0.65
+                    && (py == 0 || rowCounts[py - 1] < 3)
+                    && (py + 1 >= ch || rowCounts[py + 1] < 3);
+            if (isThinRule) continue;
+            int rowOffset = py * cw;
+            for (int px = 0; px < cw; px++) {
+                if (maskedGrid != null && maskedGrid[rowOffset + px]) continue;
+                int rgb = canvas.getRGB(cx + px, cy + py);
+                int r = (rgb >> 16) & 0xFF;
+                int g = (rgb >> 8) & 0xFF;
+                int b = rgb & 0xFF;
+                if (r < 238 || g < 238 || b < 238) {
+                    if (px < minX) minX = px;
+                    if (px > maxX) maxX = px;
+                    if (py < minY) minY = py;
+                    if (py > maxY) maxY = py;
+                }
+            }
+        }
+
+        if (maxX <= minX || maxY <= minY) return null;
+        int trimW = maxX - minX + 1;
+        int trimH = maxY - minY + 1;
+        if (trimW < 20 || trimH < 20) return null;
+        if ((double) trimW / trimH > 7.5 || (double) trimH / trimW > 7.5) {
+            return null; // Reject hairline borders or thin header bars
+        }
+
+        int pad = 6;
+        int finalX = Math.max(0, cx + minX - pad);
+        int finalY = Math.max(0, cy + minY - pad);
+        int finalW = Math.min(canvas.getWidth() - finalX, trimW + pad * 2);
+        int finalH = Math.min(canvas.getHeight() - finalY, trimH + pad * 2);
+        if (finalW < 24 || finalH < 24) return null;
+
+        BufferedImage sub = canvas.getSubimage(finalX, finalY, finalW, finalH);
+        if (localMasks.isEmpty()) {
+            return sub;
+        }
+        Rectangle finalRect = new Rectangle(finalX, finalY, finalW, finalH);
+        BufferedImage maskedOut = new BufferedImage(finalW, finalH, BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g2d = maskedOut.createGraphics();
+        try {
+            g2d.drawImage(sub, 0, 0, null);
+            g2d.setColor(java.awt.Color.WHITE);
+            for (Rectangle m : localMasks) {
+                Rectangle absMask = new Rectangle(cx + m.x, cy + m.y, m.width, m.height);
+                Rectangle rel = finalRect.intersection(absMask);
+                if (!rel.isEmpty()) {
+                    g2d.fillRect(rel.x - finalX, rel.y - finalY, rel.width, rel.height);
+                }
+            }
+        } finally {
+            g2d.dispose();
+        }
+        return maskedOut;
     }
 
     List<ImageCandidate> extractImages(PDDocument document, Set<Integer> candidatePages) {
@@ -635,34 +1018,12 @@ public class CatalogPdfImportService {
             if (xNames == null || !xNames.iterator().hasNext()) {
                 continue;
             }
-            float pageHeight = page.getMediaBox().getHeight();
-            ImageStreamExtractor extractor = new ImageStreamExtractor(page, pageNumber, pageHeight);
+            org.apache.pdfbox.pdmodel.common.PDRectangle cropBox = page.getCropBox() != null ? page.getCropBox() : page.getMediaBox();
+            ImageStreamExtractor extractor = new ImageStreamExtractor(page, pageNumber, cropBox);
             try {
                 extractor.processPage(page);
                 images.addAll(extractor.getImages());
             } catch (Throwable ignored) {
-            }
-
-            if (extractor.getImages().isEmpty()) {
-                try {
-                    int fallbackCount = 0;
-                    for (COSName xName : resources.getXObjectNames()) {
-                        if (fallbackCount >= 20) break;
-                        try {
-                            PDXObject xObject = resources.getXObject(xName);
-                            if (xObject instanceof PDImageXObject imgObj) {
-                                if (imgObj.getWidth() < 25 || imgObj.getHeight() < 25
-                                        || imgObj.getWidth() > 2500 || imgObj.getHeight() > 2500) {
-                                    continue;
-                                }
-                                images.add(new ImageCandidate(pageNumber, 50, 50, 150, 150, imgObj, null));
-                                fallbackCount++;
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
             }
         }
         return images;
@@ -670,14 +1031,20 @@ public class CatalogPdfImportService {
 
     private static class ImageStreamExtractor extends org.apache.pdfbox.contentstream.PDFGraphicsStreamEngine {
         private final int pageNumber;
+        private final float cropLeft;
+        private final float cropBottom;
+        private final float pageWidth;
         private final float pageHeight;
         private final List<ImageCandidate> pageImages = new ArrayList<>();
         private int formDepth = 0;
 
-        ImageStreamExtractor(PDPage page, int pageNumber, float pageHeight) {
+        ImageStreamExtractor(PDPage page, int pageNumber, org.apache.pdfbox.pdmodel.common.PDRectangle cropBox) {
             super(page);
             this.pageNumber = pageNumber;
-            this.pageHeight = pageHeight;
+            this.cropLeft = cropBox.getLowerLeftX();
+            this.cropBottom = cropBox.getLowerLeftY();
+            this.pageWidth = cropBox.getWidth();
+            this.pageHeight = cropBox.getHeight();
         }
 
         List<ImageCandidate> getImages() {
@@ -688,7 +1055,7 @@ public class CatalogPdfImportService {
         protected void processOperator(Operator operator, List<COSBase> operands) throws IOException {
             String name = operator.getName();
             if ("Do".equals(name)) {
-                if (formDepth > 2) return;
+                if (formDepth > 3) return;
                 formDepth++;
                 try {
                     super.processOperator(operator, operands);
@@ -703,27 +1070,52 @@ public class CatalogPdfImportService {
         @Override
         public void drawImage(PDImage pdImage) {
             try {
+                int rawW = pdImage.getWidth();
+                int rawH = pdImage.getHeight();
+                if (rawW < 16 || rawH < 16 || rawW > 2500 || rawH > 2500) {
+                    return; // Skip 1x1 whiteout masks, tiny icon sprites, and giant full-page scans
+                }
+
                 Matrix ctm = getGraphicsState().getCurrentTransformationMatrix();
-                float x = ctm.getTranslateX();
-                float y = ctm.getTranslateY();
-                float width = Math.abs(ctm.getScalingFactorX());
-                float height = Math.abs(ctm.getScalingFactorY());
-                float topY = pageHeight - (y + height);
+                java.awt.geom.Point2D c00 = ctm.transformPoint(0, 0);
+                java.awt.geom.Point2D c10 = ctm.transformPoint(1, 0);
+                java.awt.geom.Point2D c01 = ctm.transformPoint(0, 1);
+                java.awt.geom.Point2D c11 = ctm.transformPoint(1, 1);
 
-                if (width < 25 || height < 25) {
+                double minX = Math.min(Math.min(c00.getX(), c10.getX()), Math.min(c01.getX(), c11.getX()));
+                double maxX = Math.max(Math.max(c00.getX(), c10.getX()), Math.max(c01.getX(), c11.getX()));
+                double minY = Math.min(Math.min(c00.getY(), c10.getY()), Math.min(c01.getY(), c11.getY()));
+                double maxY = Math.max(Math.max(c00.getY(), c10.getY()), Math.max(c01.getY(), c11.getY()));
+
+                float leftX = (float) (minX - cropLeft);
+                float topY = (float) (pageHeight - (maxY - cropBottom));
+                float width = (float) (maxX - minX);
+                float height = (float) (maxY - minY);
+                float bottomY = topY + height;
+
+                if (Math.max(width, height) < 28f || Math.min(width, height) < 12f) {
+                    return; // Skip small decorative bullet icons and hairlines
+                }
+                if (width > pageWidth * 0.72f || height > pageHeight * 0.70f || width > 500f || height > 650f) {
+                    return; // Skip page-sized backgrounds, full-width charts, and banners
+                }
+                float topMargin = Math.min(72f, pageHeight * 0.09f);
+                float bottomMargin = pageHeight - Math.min(60f, pageHeight * 0.08f);
+                if (bottomY <= topMargin || topY >= bottomMargin) {
+                    return; // Skip header brand logos and footer badges in top/bottom page margins
+                }
+
+                for (ImageCandidate existing : pageImages) {
+                    if (Math.abs(existing.x() - leftX) <= 4f && Math.abs(existing.y() - topY) <= 4f
+                            && Math.abs(existing.width() - width) <= 4f && Math.abs(existing.height() - height) <= 4f) {
+                        return; // Skip duplicate image draws stacked at the exact same location
+                    }
+                }
+                if (pageImages.size() >= 80) {
                     return;
                 }
-                if (width > 500 || height > 650 || (width > pageHeight * 0.70f && height > pageHeight * 0.70f)) {
-                    return; // Skip page-sized backgrounds and banners
-                }
-                if (pdImage.getWidth() > 2500 || pdImage.getHeight() > 2500) {
-                    return; // Skip giant resolution cover or scan images
-                }
-                if (pageImages.size() >= 20) {
-                    return;
-                }
 
-                pageImages.add(new ImageCandidate(pageNumber, x, topY, width, height, pdImage, null));
+                pageImages.add(new ImageCandidate(pageNumber, leftX, topY, width, height, pdImage, null));
             } catch (Throwable ignored) {
             }
         }
@@ -848,60 +1240,17 @@ public class CatalogPdfImportService {
         }
     }
 
-    private CatalogParseResult parseLegacyCatalogRows(PDDocument document) throws IOException {
-        List<CatalogRow> rows = new ArrayList<>();
-        List<String> unsupportedRows = new ArrayList<>();
-        for (int pageIndex = 0; pageIndex < document.getNumberOfPages(); pageIndex++) {
-            PDPage page = document.getPage(pageIndex);
-            String systemName = detectSystemName(page);
-            float middle = page.getMediaBox().getWidth() / 2f;
-            List<ProductFamily> families = new ArrayList<>();
-            String left = extractColumn(page, "left", 0, middle);
-            String right = extractColumn(page, "right", middle, page.getMediaBox().getWidth() - middle);
-            detectUnsupportedLegacyRows(left, pageIndex + 1, unsupportedRows);
-            detectUnsupportedLegacyRows(right, pageIndex + 1, unsupportedRows);
-            families.addAll(parseFamilies(left, pageIndex + 1));
-            families.addAll(parseFamilies(right, pageIndex + 1));
-            for (ProductFamily family : families) {
-                for (CatalogVariant variant : family.variants()) {
-                    rows.add(new CatalogRow(variant.sku(), family.name(), variant.mrp(), pageIndex + 1,
-                            systemName, variant.size(), family.hsnCode()));
-                }
-            }
-        }
-
-        Map<String, CatalogRow> bySku = new LinkedHashMap<>();
-        Set<String> conflicts = new HashSet<>();
-        List<String> warnings = new ArrayList<>(unsupportedRows);
-        for (CatalogRow row : rows) {
-            String key = row.sku().toUpperCase(Locale.ROOT);
-            CatalogRow existing = bySku.putIfAbsent(key, row);
-            if (existing == null || conflicts.contains(key)) {
-                continue;
-            }
-            if (!existing.name().equalsIgnoreCase(row.name())
-                    || existing.mrp().compareTo(row.mrp()) != 0
-                    || !java.util.Objects.equals(existing.size(), row.size())
-                    || !java.util.Objects.equals(existing.hsnCode(), row.hsnCode())
-                    || !java.util.Objects.equals(existing.material(), row.material())
-                    || !java.util.Objects.equals(existing.materialCode(), row.materialCode())
-                    || !java.util.Objects.equals(existing.itemCode(), row.itemCode())) {
-                bySku.remove(key);
-                conflicts.add(key);
-                warnings.add("Conflicting catalogue SKU " + row.sku() + " on pages "
-                        + existing.sourcePage() + " and " + row.sourcePage() + ": \""
-                        + existing.name() + "\" at " + existing.mrp() + " vs \""
-                        + row.name() + "\" at " + row.mrp() + ".");
-            }
-        }
-        return new CatalogParseResult(new ArrayList<>(bySku.values()), warnings,
-                unsupportedRows.size() + conflicts.size());
-    }
-
     private void detectUnsupportedLegacyRows(String text, int pageNumber, List<String> unsupportedRows) {
         for (String rawLine : text.split("\\R")) {
             String line = rawLine.replace('\uFFFD', ' ').replaceAll("\\s+", " ").trim();
             if (line.isBlank() || isNoise(line) || HSN_PATTERN.matcher(line).find()) {
+                continue;
+            }
+            String lower = line.toLowerCase(Locale.ROOT);
+            if (lower.contains("tel") || lower.contains("fax") || lower.contains("toll")
+                    || lower.contains("www.") || lower.contains(".com") || lower.contains("@")
+                    || lower.contains("cin") || lower.contains("gstin")
+                    || line.matches(".*\\b[6-9]\\d{9}\\b.*")) {
                 continue;
             }
             if (LEGACY_SKU_CANDIDATE.matcher(line).find() && !ROW_PATTERN.matcher(line).matches()) {
@@ -929,7 +1278,7 @@ public class CatalogPdfImportService {
             ProductFamily family = families.computeIfAbsent(familyKey, ignored ->
                     new ProductFamily(row.name(), row.hsnCode(), new ArrayList<>()));
             family.variants().add(new CatalogVariant(row.sku(), row.size(), row.mrp(),
-                    row.material(), row.materialCode(), row.itemCode(), row.description(), row.effectiveImageBytes()));
+                    row.material(), row.materialCode(), row.itemCode(), row.color(), row.description(), row.effectiveImageBytes()));
         }
         for (Map.Entry<LegacyFamilyKey, ProductFamily> entry : families.entrySet()) {
             importFamilies(brand, entry.getKey().systemName(), entry.getKey().pageNumber(),
@@ -953,15 +1302,32 @@ public class CatalogPdfImportService {
         for (Map.Entry<Integer, List<CatalogRow>> entry : rowsByPage.entrySet()) {
             int pageNumber = entry.getKey();
             List<CatalogRow> pageRows = entry.getValue();
-            List<ProductFamily> families = new ArrayList<>();
+            Map<String, List<ProductFamily>> familiesByCategory = new LinkedHashMap<>();
+            String pageFallbackSystem = null;
             for (CatalogRow row : pageRows) {
+                String rowSystemName = row.systemName();
+                if (rowSystemName == null || rowSystemName.isBlank()) {
+                    if (pageFallbackSystem == null) {
+                        pageFallbackSystem = (document != null && pageNumber <= document.getNumberOfPages())
+                                ? detectSystemName(document.getPage(pageNumber - 1))
+                                : "General Catalogue";
+                    }
+                    rowSystemName = pageFallbackSystem;
+                }
                 ProductFamily family = new ProductFamily(row.name(), row.hsnCode(),
                         new ArrayList<>(List.of(new CatalogVariant(row.sku(), row.size(), row.mrp(),
-                                row.material(), row.materialCode(), row.itemCode(), row.description(), row.effectiveImageBytes()))));
-                families.add(family);
+                                row.material(), row.materialCode(), row.itemCode(), row.color(), row.description(), row.effectiveImageBytes()))));
+                familiesByCategory.computeIfAbsent(rowSystemName, ignored -> new ArrayList<>()).add(family);
             }
-            String systemName = detectSystemName(document.getPage(pageNumber - 1));
-            importFamilies(brand, systemName, pageNumber, families, counters, listener, rows.size(), catalogVersion);
+            for (Map.Entry<String, List<ProductFamily>> catEntry : familiesByCategory.entrySet()) {
+                importFamilies(brand, catEntry.getKey(), pageNumber, catEntry.getValue(), counters, listener, rows.size(), catalogVersion);
+            }
+            // Evict per-page rendered canvas immediately after saving this page's products to bound heap usage
+            for (CatalogRow row : pageRows) {
+                if (row.imageCandidate() != null) {
+                    row.imageCandidate().evictPageCanvas(pageNumber);
+                }
+            }
         }
     }
 
@@ -1002,14 +1368,24 @@ public class CatalogPdfImportService {
 
                 String safeName = (family.name() != null && !family.name().isBlank()) ? limit(family.name(), 200) : "--";
                 product.setName(safeName);
-                product.setDescription(variant.description() != null && !variant.description().isBlank() ? variant.description() : "--");
+                String safeDesc = variant.description() != null && !variant.description().isBlank() ? variant.description() : "--";
+                product.setDescription(safeDesc);
                 product.setSize(variant.size() != null && !variant.size().isBlank() ? limit(variant.size(), 100) : "--");
-                String specSize = variant.size() != null && !variant.size().equals("--") ? "; Size: " + variant.size() : "";
-                product.setSpecifications("Source PDF page: " + pageNumber + specSize);
+                StringBuilder specsBuilder = new StringBuilder("Source PDF page: ").append(pageNumber);
+                if (variant.size() != null && !variant.size().equals("--")) {
+                    specsBuilder.append("; Size: ").append(variant.size());
+                }
+                if (variant.color() != null && !variant.color().isBlank() && !variant.color().equals("--")) {
+                    specsBuilder.append("; Finish: ").append(variant.color());
+                }
+                if (safeDesc.startsWith("Std. Pkg:")) {
+                    specsBuilder.append("; ").append(safeDesc);
+                }
+                product.setSpecifications(specsBuilder.toString());
                 product.setBarcode(null);
                 product.setPurchasePrice(null);
-                product.setGstRate(null);
-                product.setColor(null);
+                product.setGstRate(deriveGstRate(family.hsnCode()));
+                product.setColor(variant.color() != null && !variant.color().isBlank() ? limit(variant.color(), 100) : null);
                 product.setMaterial(variant.material() != null && !variant.material().isBlank() ? variant.material() : "--");
                 product.setMaterialCode(variant.materialCode() != null && !variant.materialCode().isBlank() ? variant.materialCode() : "--");
                 product.setItemCode(variant.itemCode() != null && !variant.itemCode().isBlank() ? variant.itemCode() : "--");
@@ -1058,7 +1434,7 @@ public class CatalogPdfImportService {
                 if (created) counters.created++;
                 else counters.updated++;
 
-                if (listener != null && totalExpected > 0 && (counters.created + counters.updated) % 25 == 0) {
+                if (listener != null && totalExpected > 0 && (counters.created + counters.updated) % 10 == 0) {
                     listener.onProgress(counters.created + counters.updated, totalExpected,
                             "Saved product " + (counters.created + counters.updated) + " of " + totalExpected + " to database...",
                             counters.created + counters.updated, counters.imagesLinked);
@@ -1090,9 +1466,11 @@ public class CatalogPdfImportService {
                 }
                 try {
                     String size = extractSizeIgnoreQuantity(row.group(1));
+                    String pkgInfo = extractPkgInfo(row.group(1));
                     current.variants().add(new CatalogVariant(
                             row.group(2), size,
-                            new BigDecimal(row.group(3).replace(",", ""))));
+                            new BigDecimal(row.group(3).replace(",", "")),
+                            null, null, null, null, pkgInfo, null));
                 } catch (NumberFormatException ignored) {
                 }
                 continue;
@@ -1131,6 +1509,105 @@ public class CatalogPdfImportService {
             }
         }
         return "General Catalogue";
+    }
+
+    static String classifyLegacyCategory(String pageSystemName, String familyName) {
+        String upperFamily = familyName == null ? "" : familyName.toUpperCase(Locale.ROOT);
+        String upperSystem = pageSystemName == null ? "" : pageSystemName.toUpperCase(Locale.ROOT);
+        boolean isCpvcSystem = upperSystem.contains("CPVC") || upperSystem.contains("PLUMBING");
+
+        if (upperFamily.matches(".*\\bPIPE(?:S)?\\b.*") && !upperFamily.contains("FITMENT")) {
+            return isCpvcSystem ? "CPVC Pipes" : "Pipes";
+        }
+        if (upperFamily.contains("SOLVENT CEMENT") || upperFamily.contains("PRIMER")) {
+            return "Solvent Cement & Primer";
+        }
+        if (upperFamily.contains("BRASS") || upperFamily.contains("MABT") || upperFamily.contains("FABT")
+                || upperFamily.contains("MIXER ADAPTOR") || upperFamily.contains("TEE HOLDER")
+                || upperFamily.contains("ELBOW HOLDER")) {
+            return isCpvcSystem ? "CPVC Brass Fittings" : "Brass Fittings";
+        }
+        if (upperFamily.contains("VALVE") || upperFamily.contains("STOP COCK")) {
+            return isCpvcSystem ? "CPVC Valves" : "Valves";
+        }
+        if (upperFamily.contains("CLAMP") || upperFamily.contains("WASHER")
+                || upperFamily.contains("GASKET") || upperFamily.contains("EXPANSION LOOP")) {
+            return "Clamps & Washers";
+        }
+        if (isCpvcSystem && !upperFamily.isBlank()) {
+            return "CPVC Fittings";
+        }
+        return (pageSystemName != null && !pageSystemName.isBlank()) ? pageSystemName : "General Catalogue";
+    }
+
+    static String classifyGenericCategory(String sectionHeader, String productName, String rawText) {
+        String itemText = ((productName != null ? productName : "") + " " + (rawText != null ? rawText : ""))
+                .toUpperCase(Locale.ROOT);
+        String sectionText = (sectionHeader != null ? sectionHeader : "").toUpperCase(Locale.ROOT);
+        String combined = (sectionText + " " + itemText).trim();
+
+        // Explicit item-level disambiguation first (handles mixed cards like Cistern/Seat Cover inside Closet sections)
+        if (itemText.contains("WATER HEATER") || itemText.contains("GEYSER") || sectionText.contains("WATER HEATER")) {
+            return "Water Heaters";
+        }
+        if (sectionText.contains("KITCHEN SINK") || itemText.contains("KITCHEN SINK")) {
+            return "Kitchen Sinks";
+        }
+        if (itemText.contains("SEAT COVER") || itemText.contains("CISTERN") || itemText.contains("PUSH PLATE")
+                || sectionText.contains("SEAT COVER") || sectionText.contains("POLYMER CISTERN")
+                || sectionText.contains("PUSH PLATE")) {
+            return "Cisterns & Seat Covers";
+        }
+        if (itemText.contains("SMART TOILET") || itemText.contains("URINAL")
+                || sectionText.contains("SMART TOILET") || sectionText.contains("URINAL")
+                || sectionText.contains("SENSOR FLUSH")) {
+            return "Smart Toilets & Urinals";
+        }
+        if (itemText.contains("VANITY") || sectionText.contains("VANITY")) {
+            return "Vanity & Furniture";
+        }
+        if (itemText.contains("BOTTLE TRAP") || itemText.contains("EXTENSION NIPPLE")
+                || itemText.contains("HEALTH FAUCET")
+                || sectionText.contains("ACCESSORIES") || sectionText.contains("WELLNESS")
+                || sectionText.contains("BOTTLE TRAP") || sectionText.contains("EXTENSION NIPPLE")) {
+            return "Accessories & Fittings";
+        }
+        if (itemText.contains("SHOWER") || itemText.contains("DIVERTER")
+                || sectionText.contains("SHOWER") || sectionText.contains("THERMOSTATIC DIVERTER")
+                || sectionText.contains("DIVERTER")) {
+            return "Showers & Diverters";
+        }
+        if (itemText.contains("MIXER") || itemText.contains("PILLAR COCK") || itemText.contains("BIB COCK")
+                || itemText.contains("ANGLE VALVE") || itemText.contains("SPOUT") || itemText.contains("FAUCET")
+                || itemText.contains("FLUSH COCK") || itemText.contains("STOP COCK")
+                || sectionText.contains("FAUCET") || sectionText.contains("KITCHEN MIXER")
+                || sectionText.contains("WALL SPOUT") || sectionText.contains("ANGLE VALVE")
+                || sectionText.contains("CONCEALED BOD") || sectionText.contains("FLUSH COCK")
+                || sectionText.contains("TWISTER")
+                || (sectionText.contains("COLLECTION") && !sectionText.contains("SHOWER") && !sectionText.contains("WELLNESS"))) {
+            return "Faucets & Mixers";
+        }
+        if (sectionText.contains("ONE PIECE") || itemText.contains("ONE PIECE")) {
+            return "One Piece WC";
+        }
+        if (sectionText.contains("WALL HUNG WC") || sectionText.contains("WALL HUNG WITH DUAL FLUSH")
+                || (sectionText.contains("WALL HUNG") && !sectionText.contains("BASIN") && !sectionText.contains("VANITY"))
+                || itemText.contains("WALL HUNG CLOSET") || itemText.contains("WALL HUNG WC")) {
+            return "Wall Hung WC";
+        }
+        if (sectionText.contains("FLOOR MOUNTED") || sectionText.contains("COUPLED CLOSET")
+                || sectionText.contains("BACK TO WALL") || sectionText.contains("SQUATTING PAN")
+                || itemText.contains("CLOSET") || itemText.contains("SQUATTING PAN")) {
+            return "Floor Mounted Closets";
+        }
+        if (sectionText.contains("BASIN") || sectionText.contains("PEDESTAL")
+                || itemText.contains("BASIN") || itemText.contains("PEDESTAL")) {
+            return "Wash Basins";
+        }
+        if (sectionText.contains("FITTINGS") || combined.contains("FLUSHING")) {
+            return "Accessories & Fittings";
+        }
+        return null;
     }
 
     private Category findOrCreateCategory(String systemName) {
@@ -1174,8 +1651,96 @@ public class CatalogPdfImportService {
     }
 
     private boolean looksLikeHeading(String line) {
-        return line.length() >= 3 && line.length() <= 100 && !line.matches(".*\\d{7,10}.*")
-                && !line.matches("^[\\d.,/\\- xX]+$");
+        if (line == null || line.length() < 3 || line.length() > 100) {
+            return false;
+        }
+        if (line.matches(".*\\d{7,10}.*") || line.matches("^[\\d.,/\\- xX]+$")) {
+            return false;
+        }
+        // Reject unpriced dash table rows like "6.5 2½ - - - -" or "8 3 - - - -"
+        if (!line.matches(".*[A-Za-z]{2,}.*")
+                || line.matches(".*-\\s+-(?:\\s+-)*.*")
+                || line.matches("^\\d+(?:\\.\\d+)?\\s+[\\d½¾¼/]+\\s+.*")) {
+            return false;
+        }
+        return true;
+    }
+
+    private static String extractPkgInfo(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.replaceAll("(?i)^(size\\s*)+", "").replaceAll("\\s+", " ").trim();
+        String[] tokens = text.split("\\s+");
+        if (tokens.length < 3) {
+            return null;
+        }
+        int end = tokens.length;
+        int strippedCount = 0;
+        List<String> extracted = new ArrayList<>();
+        while (end > 0 && strippedCount < 2) {
+            String token = tokens[end - 1];
+            if (token.matches("^[-–—]+$") || token.matches("^(?i)(na|n/a)$")) {
+                extracted.add(0, "-");
+                end--;
+                strippedCount++;
+            } else if (token.matches("^\\d+$")) {
+                int val;
+                try {
+                    val = Integer.parseInt(token);
+                } catch (NumberFormatException e) {
+                    break;
+                }
+                if (val >= 5 || strippedCount == 1) {
+                    extracted.add(0, token);
+                    end--;
+                    strippedCount++;
+                } else {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+        if (extracted.isEmpty()) {
+            return null;
+        }
+        String pkg = extracted.size() >= 1 ? extracted.get(0) : "-";
+        String box = extracted.size() >= 2 ? extracted.get(1) : "-";
+        if (pkg.equals("-") && box.equals("-")) {
+            return null;
+        }
+        if (!pkg.equals("-") && !box.equals("-")) {
+            return "Std. Pkg: " + pkg + "; Box Qty: " + box;
+        }
+        return !pkg.equals("-") ? "Std. Pkg: " + pkg : "Box Qty: " + box;
+    }
+
+    private static String inferLegacyMaterial(String pageSystemName, String familyName) {
+        String upperFamily = familyName == null ? "" : familyName.toUpperCase(Locale.ROOT);
+        String upperSystem = pageSystemName == null ? "" : pageSystemName.toUpperCase(Locale.ROOT);
+        if (upperFamily.contains("SS BOLT") || upperFamily.contains("STAINLESS STEEL")) {
+            return "Stainless Steel";
+        }
+        if (upperFamily.contains("BRASS") || upperFamily.contains("MABT") || upperFamily.contains("FABT")) {
+            return upperSystem.contains("CPVC") ? "CPVC / Brass" : "Brass";
+        }
+        if (upperSystem.contains("CPVC") || upperSystem.contains("FLOWGUARD")) {
+            return "CPVC";
+        }
+        return null;
+    }
+
+    private static BigDecimal deriveGstRate(String hsnCode) {
+        if (hsnCode == null || hsnCode.isBlank() || hsnCode.equals("--")) {
+            return null;
+        }
+        String clean = hsnCode.replaceAll("[^0-9]", "");
+        if (clean.length() >= 4) {
+            // Sanitaryware, CPVC pipes/fittings, brass/SS valves & adhesives carry standard 18% GST
+            return new BigDecimal("18.00");
+        }
+        return null;
     }
 
     private String cleanHeading(String heading) {
@@ -1304,8 +1869,22 @@ public class CatalogPdfImportService {
         private static boolean isBrochureOrPrefacePage(List<PositionedTextLine> lines) {
             if (lines == null || lines.isEmpty()) return true;
             int pageNo = lines.get(0).pageNumber();
-            if (pageNo > 5) return false;
             String fullText = lines.stream().map(PositionedTextLine::text).collect(java.util.stream.Collectors.joining(" ")).toLowerCase(Locale.ROOT);
+            if (pageNo > 5) {
+                if (pageNo <= 10) return false;
+                boolean hasIndexHeader = lines.stream().anyMatch(l -> {
+                    String t = normalizeCatalogText(l.text()).toUpperCase(Locale.ROOT);
+                    return t.equals("INDEX") || t.equals("PRODUCT INDEX") || t.equals("TABLE OF CONTENTS");
+                });
+                long currencyPriceCount = lines.stream().filter(l ->
+                        l.text().matches("(?i).*(?:₹|Rs\\.?|INR)\\s*\\d+.*")
+                                || l.text().matches(".*(?<![A-Za-z0-9])t\\s*[\\d,]{3,}.*")).count();
+                long pageNumLines = lines.stream().filter(l -> l.text().trim().matches("^\\d{1,3}$")).count();
+                if (hasIndexHeader && currencyPriceCount == 0) {
+                    return true;
+                }
+                return currencyPriceCount == 0 && pageNumLines >= 10 && lines.size() >= 15;
+            }
             boolean hasBrochureTerms = fullText.contains("since 1952")
                     || fullText.contains("milestones")
                     || fullText.contains("company profile")
@@ -1329,50 +1908,78 @@ public class CatalogPdfImportService {
                 return new ExtractedDetails("--", "--", "--");
             }
             String text = (rawText != null && !rawText.isBlank()) ? rawText : rawName;
-            String name = rawName.trim();
+            String name = stripOuterNoise(rawName.trim());
             String size = null;
             String description = null;
 
-            Matcher dim3D = Pattern.compile("(?i)\\b(\\d+(?:\\.\\d+)?\\s*x\\s*\\d+(?:\\.\\d+)?(?:\\s*x\\s*\\d+(?:\\.\\d+)?)?\\s*(?:mm|cm|mtr|inch|in)?)\\b").matcher(text);
+            Matcher dim3D = Pattern.compile("(?i)(?:\\(|\\b)(\\d+(?:\\.\\d+)?\\s*[xX*]\\s*\\d+(?:\\.\\d+)?(?:\\s*[xX*]\\s*\\d+(?:\\.\\d+)?)?\\s*(?:mm|cm|mtr|inch|in)?)(?:\\)|\\b)").matcher(text);
             if (dim3D.find()) {
-                size = dim3D.group(1).replaceAll("\\s+", " ").trim();
-                // Strip compound multi-axis dimensions from name as they are pure annotations, not part of the product identity
-                String nameAfter3D = name.replace(dim3D.group(0), " ").replaceAll("\\s+", " ").trim();
-                if (!nameAfter3D.isBlank() && !nameAfter3D.equals("--") && !isPriceOnly(nameAfter3D)) {
-                    name = nameAfter3D;
-                } else {
-                    size = null; // Name would be empty after stripping — keep name intact
+                String candidateDim = dim3D.group(1).replaceAll("\\s+", " ").trim();
+                boolean has3Axes = candidateDim.split("(?i)[xX*]").length >= 3;
+                boolean hasUnit = candidateDim.matches("(?i).*\\b(?:mm|cm|mtr|inch|in)$");
+                if (has3Axes || hasUnit) {
+                    size = candidateDim;
+                    String nameAfter3D = name.replace(dim3D.group(0), " ")
+                            .replace(candidateDim, " ")
+                            .replaceAll("\\s+", " ").trim();
+                    nameAfter3D = stripOuterNoise(nameAfter3D);
+                    if (!nameAfter3D.isBlank() && !nameAfter3D.equals("--") && !isPriceOnly(nameAfter3D)
+                            && nameAfter3D.matches(".*[A-Za-z]{2,}.*")) {
+                        name = nameAfter3D;
+                    } else if (!text.equals(rawName)) {
+                        // Dimension came from card metadata below SKU; keep cleaned product name intact
+                        name = stripOuterNoise(rawName.trim());
+                    } else {
+                        size = null;
+                    }
                 }
             }
 
             if (size == null) {
-                // Extract 1D size as metadata only — do NOT strip from name, as single-unit dimensions
-                // like "1.5 inch" and "15mm" are frequently part of the product identity in plumbing fittings
+                Matcher roughInDim = Pattern.compile("(?i)\\b(RBD[-\\s]*\\(?\\d{2,3}(?:\\s*-\\s*\\d{2,3})?\\s*mm\\)?|S-?(?:110|220|230|300)\\b|(?:S/P|S|P)-Trap)\\b").matcher(text);
+                if (roughInDim.find()) {
+                    size = roughInDim.group(1).replaceAll("[()]", "").replaceAll("\\s+", " ").trim();
+                }
+            }
+
+            if (size == null) {
                 Matcher dim1D = Pattern.compile("(?i)(?:\\(|\\b)(\\d+(?:\\.\\d+)?\\s*(?:mm|cm|mtr|meter|inch|in|ft|feet|ltr|l|bar|\"|''))(?:\\)|\\b)").matcher(text);
                 if (dim1D.find()) {
                     size = dim1D.group(1).trim();
                 }
-            }            Matcher specMatcher = Pattern.compile("(?i)\\b(To be f[i]tted with concealed body|With UF Seat Cover|Soft close Seat Cover|Concealed (?:S|P|SIP|S/P)[- ]?Trap|Floor Mounted|Wall Hung|Table Top|Slim Seat Cover|Single Lever (?:Concealed Diverter|Wall Mixer)|Bath Tub Spout (?:with [^,]+)?|Thermostat Diverter(?: - (?:Two|Three) Way)?)\\b").matcher(text);
-            if (specMatcher.find()) {
-                description = specMatcher.group(1).trim();
+            }
+
+            List<String> descParts = new ArrayList<>();
+            Matcher specMatcher = Pattern.compile("(?i)\\b(To be f[i]tted with concealed body|With UF Seat Cover|With In\\s*built Jet|With Hi-Jet|Soft close Seat(?:\\s+and)? Cover|Concealed Trap|Floor Mounted|Wall Hung|Table Top|Slim Seat Cover|Cistern Set(?:\\s+including)?\\s+Dual Flush Fittings|Single Lever (?:Concealed Diverter|Wall Mixer)|Bath Tub Spout (?:with [^,]+)?|Thermostat Diverter(?: - (?:Two|Three) Way)?)\\b").matcher(text);
+            while (specMatcher.find()) {
+                String match = specMatcher.group(1).replaceAll("\\s+", " ").trim();
+                if (descParts.stream().noneMatch(p -> p.equalsIgnoreCase(match))) {
+                    descParts.add(match);
+                }
+            }
+
+            Matcher compatMatcher = Pattern.compile("(?i)(Compatible\\s+with\\s+[A-Za-z0-9& ,/-]{3,40})(?:\\)|\\b|$)").matcher(text);
+            if (compatMatcher.find()) {
+                String compat = compatMatcher.group(1)
+                        .replaceFirst("(?i)^compatible\\s+with\\b", "Compatible with")
+                        .replaceAll("\\s+", " ").trim();
+                if (descParts.stream().noneMatch(p -> p.equalsIgnoreCase(compat))) {
+                    descParts.add(compat);
+                }
             }
 
             Matcher parenSpec = Pattern.compile("\\((Trim \\+ Body|Trim Only|Body|Upper Trim|Diverter Body)\\)", Pattern.CASE_INSENSITIVE).matcher(text);
             if (parenSpec.find()) {
                 String pDesc = parenSpec.group(1).trim();
-                description = description == null ? pDesc : description + "; " + pDesc;
+                if (descParts.stream().noneMatch(p -> p.equalsIgnoreCase(pDesc))) {
+                    descParts.add(pDesc);
+                }
+            }
+            if (!descParts.isEmpty()) {
+                description = String.join("; ", descParts);
             }
 
-            name = name.replaceAll("(?i)\\bDimensions\\s*[:#]?", " ")
-                       .replaceAll("(?i)\\b(?:White|Moon\\s*Ivory|Color)\\b", " ")
-                       .replaceAll("\\(\\s*(?:\\d+(?:[.,]\\d+)?\\s*(?:mm|cm|mtr|inch|in|ft|ltr|l|bar)(?:\\s*x\\s*\\d+(?:[.,]\\d+)?\\s*(?:mm|cm|mtr|inch|in|ft|ltr|l|bar)?)*)\\s*\\)", " ")
-                       .replaceAll("\\s+", " ").trim();
-            while (name.startsWith("-") || name.startsWith("–") || name.startsWith(":")) {
-                name = name.substring(1).trim();
-            }
-            if (name.isBlank() || isPriceOnly(name) || name.matches("^[\\d.,/\\- xX]+$")) {
-                name = "--";
-            }
+            name = cleanProductDisplayName(name);
 
             return new ExtractedDetails(
                     name,
@@ -1431,6 +2038,7 @@ public class CatalogPdfImportService {
             List<String> allWarnings = new ArrayList<>();
             int totalSkipped = 0;
             Map<Integer, BufferedImage> pageCanvasCache = new java.util.concurrent.ConcurrentHashMap<>();
+            PDFRenderer sharedRenderer = document != null ? new PDFRenderer(document) : null;
 
             int totalPages = linesByPage.size();
             int pageIdx = 0;
@@ -1439,7 +2047,7 @@ public class CatalogPdfImportService {
                 int pageNo = entry.getKey();
                 List<PositionedTextLine> pageLines = entry.getValue();
                 List<ImageCandidate> pageImages = imagesByPage.getOrDefault(pageNo, List.of());
-                PageParseResult pageResult = parsePage(pageLines, pageImages, exhaustive, document, pageCanvasCache);
+                PageParseResult pageResult = parsePage(pageLines, pageImages, exhaustive, document, sharedRenderer, pageCanvasCache);
                 allRows.addAll(pageResult.rows());
                 allWarnings.addAll(pageResult.warnings());
                 totalSkipped += pageResult.skippedRows();
@@ -1459,13 +2067,14 @@ public class CatalogPdfImportService {
         private static PageParseResult parsePage(List<PositionedTextLine> lines,
                                                   List<ImageCandidate> images,
                                                   boolean exhaustive) {
-            return parsePage(lines, images, exhaustive, null, null);
+            return parsePage(lines, images, exhaustive, null, null, null);
         }
 
         private static PageParseResult parsePage(List<PositionedTextLine> lines,
                                                   List<ImageCandidate> images,
                                                   boolean exhaustive,
                                                   PDDocument document,
+                                                  PDFRenderer sharedRenderer,
                                                   Map<Integer, BufferedImage> pageCanvasCache) {
             if (isBrochureOrPrefacePage(lines)) {
                 return new PageParseResult(List.of(), List.of(), 0);
@@ -1476,12 +2085,18 @@ public class CatalogPdfImportService {
             List<PositionedMrpPrice> mrpPrices = findMrpPrices(lines);
             List<PositionedPrice> malformedPrices = new ArrayList<>();
             List<PositionedTextLine> possibleNameContinuations = new ArrayList<>();
+            List<PositionedTextLine> compatibilityNotes = new ArrayList<>();
+            Set<PositionedTextLine> compatibilityLineSet = exhaustive ? identifyCompatibilityLines(lines) : Set.of();
             List<String> warnings = new ArrayList<>();
             int skippedRows = 0;
 
             for (PositionedTextLine line : lines) {
                 String text = normalizeCatalogText(line.text());
                 if (text.isBlank()) {
+                    continue;
+                }
+                if (exhaustive && compatibilityLineSet.contains(line)) {
+                    compatibilityNotes.add(line);
                     continue;
                 }
                 if (isMrpLabel(text) || (exhaustive && isHeaderOrNoise(text))) {
@@ -1541,7 +2156,10 @@ public class CatalogPdfImportService {
                     malformedPrices.add(new PositionedPrice(line.pageNumber(), line.y(),
                             line.startX(), line.endX(), null, text));
                 }
-                if (!exhaustive && priceTokens.isEmpty() && isExplanatoryText(text)) {
+                if (priceTokens.isEmpty() && isExplanatoryText(text)) {
+                    continue;
+                }
+                if (exhaustive && text.length() > 140 && priceTokens.isEmpty()) {
                     continue;
                 }
                 ParsedCatalogText parsedText = extractLabeledFields(text);
@@ -1588,6 +2206,7 @@ public class CatalogPdfImportService {
                     skippedRows++;
                 } else if (markers.isEmpty() && priceTokens.isEmpty()
                         && !isPriceOnly(text) && !isDimensionOrNoiseSku(text)
+                        && !isPureDimensionLine(text) && !isCompatibilityText(text)
                         && !isHeaderOrNoise(text) && !text.matches("^[\\d.,/\\-\\s₹$€£RsINR]+$")) {
                     possibleNameContinuations.add(line);
                 }
@@ -1613,41 +2232,63 @@ public class CatalogPdfImportService {
                 products = attachProductHeadings(products, lines);
             }
             products = attachWrappedNames(products, possibleNameContinuations);
+            if (exhaustive) {
+                products = propagateSiblingFamilyNames(products);
+                products = attachCardMetadata(products, lines, compatibilityNotes);
+            }
             addPositionallySupportedRupeePrices(products, mappedRupeePrices, prices);
             Map<Integer, PositionedPrice> assignedPrices = assignPrices(products, prices);
             assignMrpPrices(products, mrpPrices, assignedPrices, prices, malformedPrices, exhaustive);
 
             Map<Integer, ImageCandidate> assignedImages = assignImagesToProducts(products, images);
 
-            if (exhaustive && document != null && pageCanvasCache != null) {
+            if (exhaustive && document != null && sharedRenderer != null && pageCanvasCache != null) {
+                final double renderDpi = 96.0;
+                final double ptToPx = renderDpi / 72.0;
+                List<Rectangle> pageTextMasksPx = new ArrayList<>(lines.size());
+                for (PositionedTextLine tl : lines) {
+                    int rx = Math.max(0, (int) Math.floor((tl.startX() - 2.0) * ptToPx));
+                    int ry = Math.max(0, (int) Math.floor((tl.y() - 10.0) * ptToPx));
+                    int rw = Math.max(4, (int) Math.ceil((tl.endX() - tl.startX() + 4.0) * ptToPx));
+                    int rh = Math.max(10, (int) Math.ceil(13.0 * ptToPx));
+                    pageTextMasksPx.add(new Rectangle(rx, ry, rw, rh));
+                }
                 for (int pIdx = 0; pIdx < products.size(); pIdx++) {
                     if (assignedImages.containsKey(pIdx)) continue;
                     PositionedProduct product = products.get(pIdx);
                     int pageNo = product.pageNumber();
-                    float ptTop = (float) Math.max(15, product.y() - 130);
-                    float ptHeight = (float) Math.min(130, product.y() - ptTop - 2);
-                    float ptLeft = (float) Math.max(10, product.startX() - 20);
-                    float ptWidth = (float) Math.max(130, (product.endX() - product.startX()) + 40);
+                    PDPage pdPage = (pageNo >= 1 && pageNo <= document.getNumberOfPages())
+                            ? document.getPage(pageNo - 1) : null;
+                    org.apache.pdfbox.pdmodel.common.PDRectangle cropArea = pdPage != null
+                            ? (pdPage.getCropBox() != null ? pdPage.getCropBox() : pdPage.getMediaBox())
+                            : null;
+                    double pageW = cropArea != null ? cropArea.getWidth() : 595.0;
+                    double pageH = cropArea != null ? cropArea.getHeight() : 842.0;
 
-                    float scale = 100.0f / 72.0f;
-                    int cx = (int) (ptLeft * scale);
-                    int cy = (int) (ptTop * scale);
-                    int cw = (int) (ptWidth * scale);
-                    int ch = (int) (ptHeight * scale);
-                    Rectangle cropBox = new Rectangle(cx, cy, cw, ch);
+                    FallbackCropRegion region = computeFallbackCropRegion(
+                            pIdx, products, assignedPrices, pageW, pageH);
+                    if (region == null || region.primaryRect() == null) {
+                        continue;
+                    }
 
-                    Supplier<BufferedImage> canvasSupplier = () -> {
-                        return pageCanvasCache.computeIfAbsent(pageNo, p -> {
-                            try {
-                                PDFRenderer renderer = new PDFRenderer(document);
-                                return renderer.renderImageWithDPI(p - 1, 100);
-                            } catch (Throwable t) {
-                                return null;
+                    Rectangle primaryPx = scaleRect(region.primaryRect(), ptToPx);
+                    Rectangle secondaryPx = region.secondaryRect() != null
+                            ? scaleRect(region.secondaryRect(), ptToPx) : null;
+
+                    Supplier<BufferedImage> canvasSupplier = () -> pageCanvasCache.computeIfAbsent(pageNo, p -> {
+                        try {
+                            synchronized (sharedRenderer) {
+                                return sharedRenderer.renderImageWithDPI(p - 1, (float) renderDpi);
                             }
-                        });
-                    };
+                        } catch (Throwable t) {
+                            return null;
+                        }
+                    });
 
-                    ImageCandidate croppedCandidate = new ImageCandidate(pageNo, ptLeft, ptTop, ptWidth, ptHeight, canvasSupplier, cropBox);
+                    Rectangle ptBounds = region.primaryRect();
+                    ImageCandidate croppedCandidate = new ImageCandidate(
+                            pageNo, ptBounds.x, ptBounds.y, ptBounds.width, ptBounds.height,
+                            canvasSupplier, primaryPx, secondaryPx, pageCanvasCache, pageTextMasksPx);
                     assignedImages.put(pIdx, croppedCandidate);
                 }
             }
@@ -1656,18 +2297,15 @@ public class CatalogPdfImportService {
             for (int index = 0; index < products.size(); index++) {
                 PositionedProduct product = products.get(index);
                 PositionedPrice price = assignedPrices.get(index);
-                if (price == null) {
+                if (price == null || price.value() == null || price.value().signum() <= 0) {
+                    PositionedPrice malformed = nearestPrice(product, malformedPrices, 25, 55);
                     if (exhaustive) {
-                        PositionedPrice malformed = nearestPrice(product, malformedPrices, 25, 55);
                         if (malformed != null) {
                             warnings.add(skippedRowWarning(product.pageNumber(), product.raw(), "the associated price was malformed"));
-                            skippedRows++;
-                            continue;
                         }
-                        price = new PositionedPrice(product.pageNumber(), product.y(),
-                                product.startX(), product.endX(), BigDecimal.ZERO, "0.00");
+                        skippedRows++;
+                        continue;
                     } else {
-                        PositionedPrice malformed = nearestPrice(product, malformedPrices, 25, 55);
                         String reason = malformed == null
                                 ? "no unambiguous price was found in the same row or aligned cell"
                                 : "the associated price was malformed";
@@ -1678,39 +2316,41 @@ public class CatalogPdfImportService {
                 }
                 ImageCandidate candidate = assignedImages.get(index);
                 byte[] imgBytes = (candidate != null && candidate.preloadedBytes() != null) ? candidate.preloadedBytes() : null;
-                String safeName = (product.name() != null && !product.name().isBlank()
-                        && !product.name().equals("--")
-                        && !isPriceOnly(product.name())
-                        && !containsCurrencyAmount(product.name())
-                        && !product.name().matches("^[\\d.,/\\- xX₹$€£RsINR]+$")) ? product.name() : "--";
-                BigDecimal safeMrp = price.value() != null ? price.value() : BigDecimal.ZERO;
+                String safeName = cleanProductDisplayName(product.name());
+                BigDecimal safeMrp = price.value();
 
                 ExtractedDetails details = extractDetails(safeName, product.raw());
                 String finalName = details.cleanName().equals("--") ? safeName : details.cleanName();
+                if (isUnusableNameFragment(finalName)) {
+                    finalName = "--";
+                }
                 String finalSize = details.size();
                 String finalDesc = details.description();
+                String resolvedCategory = resolveProductCategory(lines, product.y(), finalName, product.raw());
+                String finalColor = exhaustive ? extractFinishColor(lines, product.y(), finalName, product.raw()) : null;
 
                 rows.add(new CatalogRow(product.sku().toUpperCase(Locale.ROOT), finalName,
-                        safeMrp, product.pageNumber(), null, finalSize, finalDesc,
-                        product.fields().hsnCode(), product.fields().material(), product.fields().materialCode(), product.fields().itemCode(), imgBytes, candidate));
+                        safeMrp, product.pageNumber(), resolvedCategory, finalSize, finalDesc,
+                        product.fields().hsnCode(), product.fields().material(), product.fields().materialCode(), product.fields().itemCode(), finalColor, imgBytes, candidate));
             }
 
             return new PageParseResult(rows, warnings, skippedRows);
         }
 
         private static String cleanFallbackName(String text, String sku) {
-            String cleaned = text.replace(sku, "").replaceAll("(?i)\\b(?:HSN|MATERIAL|CODE|MRP|PRICE)\\b.*", "").replaceAll("\\s+", " ").trim();
-            while (cleaned.startsWith("--") || cleaned.startsWith("-")) {
-                cleaned = cleaned.replaceFirst("^[-–—]+\\s*", "").trim();
-            }
-            if (cleaned.isBlank() || isPriceOnly(cleaned) || containsCurrencyAmount(cleaned)
-                    || cleaned.matches("^[\\d.,/\\- xX₹$€£RsINR]+$")
-                    || cleaned.toLowerCase(Locale.ROOT).startsWith("dimensions")
-                    || isDimensionOrNoiseSku(cleaned)) {
+            if (isCompatibilityText(text)) {
                 return "--";
             }
+            String cleaned = text.replace(sku, "")
+                    .replaceAll("(?i)\\b(?:HSN|MATERIAL|CODE|MRP|PRICE)\\b.*", "")
+                    .replaceAll("(?i)\\(?\\s*Compatible\\s+with\\b.*", "")
+                    .replaceAll("\\s+", " ").trim();
+            cleaned = stripOuterNoise(cleaned);
             String withoutTrailingPrice = cleaned.replaceAll("(?i)\\s*(?:Rs\\.?|INR|[₹<$€£?]|t)?\\s*[\\d,]+(?:\\.\\d{1,2})?\\s*$", "").trim();
-            if (withoutTrailingPrice.isBlank() || isPriceOnly(withoutTrailingPrice) || withoutTrailingPrice.matches("^[\\d.,/\\- xX₹$€£RsINR]+$")) {
+            withoutTrailingPrice = cleanProductDisplayName(withoutTrailingPrice);
+            if (isUnusableNameFragment(withoutTrailingPrice)
+                    || withoutTrailingPrice.toLowerCase(Locale.ROOT).startsWith("dimensions")
+                    || isPureDimensionLine(withoutTrailingPrice)) {
                 return "--";
             }
             return limit(withoutTrailingPrice, 200);
@@ -1766,8 +2406,15 @@ public class CatalogPdfImportService {
 
         private static boolean isDimensionOrNoiseSku(String token) {
             if (token == null || token.isBlank()) return true;
-            String upper = token.trim().replaceAll("^[-–—./]+|[-–—./]+$", "").toUpperCase(Locale.ROOT);
-            if (upper.isBlank() || BLACKLISTED_SKUS.contains(upper)) {
+            String rawTrimmed = token.trim().replaceAll("[#*]+$", "");
+            if (rawTrimmed.isBlank()
+                    || rawTrimmed.startsWith("-") || rawTrimmed.endsWith("-")
+                    || rawTrimmed.startsWith(".") || rawTrimmed.endsWith(".")
+                    || rawTrimmed.startsWith("/") || rawTrimmed.endsWith("/")) {
+                return true;
+            }
+            String upper = rawTrimmed.toUpperCase(Locale.ROOT);
+            if (BLACKLISTED_SKUS.contains(upper)) {
                 return true;
             }
             if (upper.matches("^\\d+-IN-\\d+$")) {
@@ -1776,18 +2423,23 @@ public class CatalogPdfImportService {
             if (upper.matches("^\\d+\\.\\d+$")) {
                 return true;
             }
-            // Units: 45MM, 15MM, 20MM, 50MM, 350MM, 1.5MT, 1MTR, 10LTR, 80MM, etc.
-            if (upper.matches("^\\d+(?:\\.\\d+)?\\s*(?:MM|CM|MTR|MT|INCH|INCHES|LTR|LTS|LITRE|LITRES|GM|KG|PCS|PC)$")) {
+            // Year ranges like 2006-2008, 2022-2023, 2024-25
+            if (upper.matches("^(?:19|20)\\d{2}[-–/](?:19|20)?\\d{2}$")) {
                 return true;
             }
-            // Compound dimensions: 680X365X760MM, 545X350X390MM, 510X410X190MM, 600X455X230, X16, X18, 3/6, 2.5X, etc.
+            // Units and dimension ranges: 45MM, 180-230MM, RBD-180MM, etc.
+            if (upper.matches("^\\d+(?:\\.\\d+)?\\s*(?:MM|CM|MTR|MT|INCH|INCHES|LTR|LTS|LITRE|LITRES|GM|KG|PCS|PC)$")
+                    || upper.matches("^(?:[A-Z]{2,6}-)?\\d+(?:-\\d+)+(?:MM|CM|MTR|IN)?$")) {
+                return true;
+            }
+            // Compound dimensions: 680X365X760MM, 545X350X390MM, X16, 3/6, etc.
             if (upper.matches("^(?:X\\d+|\\d+(?:\\.\\d+)?\\s*[Xx*].*)$")) {
                 return true;
             }
             if (upper.matches("^\\d+/\\d+$")) {
                 return true;
             }
-            // Bare 1-5 digit numbers: 15, 20, 25, 360, 500, 650, 860, 950, 840, 304, 3000
+            // Bare 1-5 digit numbers: 15, 20, 25, 360, 500, 3000
             if (upper.matches("^\\d{1,5}$")) {
                 return true;
             }
@@ -1795,8 +2447,23 @@ public class CatalogPdfImportService {
             if (upper.matches("^[6-9]\\d{9}$")) {
                 return true;
             }
-            // Hyphenated or slash words with NO digits (e.g. EVOLVE-WHERE, HIGH-QUALITY, INLET/OUTLET)
-            if (!upper.matches(".*\\d.*") && upper.matches("^[A-Z]+[-/][A-Z]+$")) {
+            // Hyphenated or slash words with NO digits (e.g. EVOLVE-WHERE, HIGH-QUALITY, STATE-OF-THE-ART)
+            if (!upper.matches(".*\\d.*") && upper.matches("^[A-Z]+(?:[-/][A-Z]+)+$")) {
+                return true;
+            }
+            // Pipe standards/schedules/threads, brochure badges, trap/rough-in dimensions, marketing campaign labels, short section tokens
+            if (upper.matches("^(?:SDR|SCH)\\d+(?:\\.\\d+)?$")
+                    || upper.matches("^M\\d{1,2}$")
+                    || upper.matches("^IS\\d{4,5}$")
+                    || upper.matches("^ASTM[A-Z0-9-]*$")
+                    || upper.matches("^BYWEP-\\d+$")
+                    || upper.matches("^(?:RBD|S|P)-?\\d{2,4}(?:/[SP]-?\\d{2,4})?(?:MM)?$")
+                    || upper.matches("^\\d+-(?:YEAR|YEARS|YR|INLET|LNLET|WAY|OFFICES)$")
+                    || upper.matches("^\\d+OFFICES$")
+                    || upper.matches("^(?:LCONS|LN|IN)20\\d{2}$")
+                    || upper.matches("^\\d+\\.[A-Z]{1,4}$")
+                    || upper.matches("^(?:LNSLIM|INSLIM)\\d*$")
+                    || upper.matches("^T\\d{1,2}$")) {
                 return true;
             }
             // Common noise labels / words
@@ -1814,7 +2481,142 @@ public class CatalogPdfImportService {
             return new CatalogAttributes(hsn, mat, matCode, itemCode);
         }
 
-        private static Map<Integer, ImageCandidate> assignImagesToProducts(
+        private record FallbackCropRegion(Rectangle primaryRect, Rectangle secondaryRect) { }
+
+        private static Rectangle scaleRect(Rectangle r, double scale) {
+            return new Rectangle(
+                    (int) Math.max(0, Math.floor(r.x * scale)),
+                    (int) Math.max(0, Math.floor(r.y * scale)),
+                    (int) Math.max(1, Math.ceil(r.width * scale)),
+                    (int) Math.max(1, Math.ceil(r.height * scale)));
+        }
+
+        static FallbackCropRegion computeFallbackCropRegion(int pIdx,
+                                                            List<PositionedProduct> products,
+                                                            Map<Integer, PositionedPrice> assignedPrices,
+                                                            double pageWidth,
+                                                            double pageHeight) {
+            PositionedProduct product = products.get(pIdx);
+            double headerFloor = Math.min(72.0, pageHeight * 0.10);
+            double footerCeiling = pageHeight - Math.min(48.0, pageHeight * 0.07);
+
+            double colLeft = Math.max(8.0, Math.min(20.0, product.startX() - 120.0));
+            double colRight = pageWidth - 14.0;
+            for (PositionedProduct other : products) {
+                if (other.pageNumber() != product.pageNumber()) continue;
+                if (other.endX() < product.startX() - 45.0) {
+                    colLeft = Math.max(colLeft, other.endX() + 6.0);
+                }
+                if (other.startX() > product.endX() + 45.0) {
+                    colRight = Math.min(colRight, Math.max(product.endX() + 8.0, other.startX() - 110.0));
+                }
+            }
+            if (colRight <= colLeft + 40.0) {
+                colRight = Math.min(pageWidth - 12.0, Math.max(product.endX() + 12.0, colLeft + 140.0));
+            }
+
+            double prevBottom = headerFloor;
+            double nextTop = footerCeiling;
+            double groupMinY = product.y();
+            double groupMaxPriceY = product.y() + 115.0;
+            PositionedPrice ownPrice = assignedPrices != null ? assignedPrices.get(pIdx) : null;
+            if (ownPrice != null && ownPrice.y() >= product.y() && ownPrice.y() - product.y() <= 145.0) {
+                groupMaxPriceY = ownPrice.y() + 10.0;
+            }
+
+            List<Integer> sameColIndices = new ArrayList<>();
+            for (int otherIdx = 0; otherIdx < products.size(); otherIdx++) {
+                PositionedProduct other = products.get(otherIdx);
+                if (other.pageNumber() != product.pageNumber()) continue;
+                if (other.endX() >= colLeft - 10.0 && other.startX() <= colRight + 10.0) {
+                    sameColIndices.add(otherIdx);
+                }
+            }
+            sameColIndices.sort(java.util.Comparator.comparingDouble(idx -> products.get(idx).y()));
+
+            int posInCol = sameColIndices.indexOf(pIdx);
+            if (posInCol >= 0) {
+                // Walk upward while consecutive rows belong to the same stacked multi-SKU card (< 85pt vertical gap)
+                int topIdx = posInCol;
+                while (topIdx > 0) {
+                    PositionedProduct upper = products.get(sameColIndices.get(topIdx - 1));
+                    PositionedProduct curr = products.get(sameColIndices.get(topIdx));
+                    if (curr.y() - upper.y() < 85.0) {
+                        topIdx--;
+                    } else {
+                        break;
+                    }
+                }
+                groupMinY = products.get(sameColIndices.get(topIdx)).y();
+                if (topIdx > 0) {
+                    int aboveCardIdx = sameColIndices.get(topIdx - 1);
+                    PositionedProduct aboveCard = products.get(aboveCardIdx);
+                    double candBottom = aboveCard.y() + 8.0;
+                    PositionedPrice abovePrice = assignedPrices != null ? assignedPrices.get(aboveCardIdx) : null;
+                    if (abovePrice != null && abovePrice.y() > aboveCard.y() && abovePrice.y() < groupMinY - 16.0) {
+                        candBottom = Math.max(candBottom, abovePrice.y() + 6.0);
+                    }
+                    prevBottom = Math.max(prevBottom, candBottom);
+                }
+
+                // Walk downward while consecutive rows belong to the same stacked multi-SKU card (< 85pt vertical gap)
+                int bottomIdx = posInCol;
+                while (bottomIdx + 1 < sameColIndices.size()) {
+                    PositionedProduct curr = products.get(sameColIndices.get(bottomIdx));
+                    PositionedProduct lower = products.get(sameColIndices.get(bottomIdx + 1));
+                    if (lower.y() - curr.y() < 85.0) {
+                        bottomIdx++;
+                        PositionedPrice lowerPrice = assignedPrices != null ? assignedPrices.get(sameColIndices.get(bottomIdx)) : null;
+                        if (lowerPrice != null && lowerPrice.y() >= lower.y() && lowerPrice.y() - lower.y() <= 145.0) {
+                            groupMaxPriceY = Math.max(groupMaxPriceY, lowerPrice.y() + 10.0);
+                        } else {
+                            groupMaxPriceY = Math.max(groupMaxPriceY, lower.y() + 85.0);
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                if (bottomIdx + 1 < sameColIndices.size()) {
+                    PositionedProduct nextCard = products.get(sameColIndices.get(bottomIdx + 1));
+                    nextTop = Math.min(nextTop, nextCard.y() - 24.0);
+                }
+            }
+
+            Rectangle leftOfSku = null;
+            if (product.startX() - colLeft >= 52.0) {
+                double rx1 = colLeft;
+                double rx2 = Math.max(rx1 + 44.0, product.startX() - 6.0);
+                double ry1 = Math.max(prevBottom + 6.0, groupMinY - 26.0);
+                double ry2 = Math.min(nextTop, groupMaxPriceY);
+                if (rx2 - rx1 >= 36.0 && ry2 - ry1 >= 36.0) {
+                    leftOfSku = new Rectangle(
+                            (int) Math.floor(rx1),
+                            (int) Math.floor(ry1),
+                            (int) Math.ceil(rx2 - rx1),
+                            (int) Math.ceil(ry2 - ry1));
+                }
+            }
+
+            Rectangle aboveSku = null;
+            double ax1 = colLeft;
+            double ax2 = Math.max(ax1 + 80.0, Math.min(colRight, Math.max(product.endX() + 24.0, colLeft + 150.0)));
+            double ay1 = Math.max(prevBottom + 6.0, product.y() - 190.0);
+            double ay2 = Math.max(ay1 + 36.0, product.y() - 14.0);
+            if (ax2 - ax1 >= 40.0 && ay2 - ay1 >= 36.0) {
+                aboveSku = new Rectangle(
+                        (int) Math.floor(ax1),
+                        (int) Math.floor(ay1),
+                        (int) Math.ceil(ax2 - ax1),
+                        (int) Math.ceil(ay2 - ay1));
+            }
+
+            if (leftOfSku != null) {
+                return new FallbackCropRegion(leftOfSku, aboveSku);
+            }
+            return aboveSku != null ? new FallbackCropRegion(aboveSku, null) : null;
+        }
+
+        static Map<Integer, ImageCandidate> assignImagesToProducts(
                 List<PositionedProduct> products, List<ImageCandidate> images) {
             Map<Integer, ImageCandidate> assigned = new HashMap<>();
             if (images == null || images.isEmpty() || products.isEmpty()) {
@@ -1824,48 +2626,84 @@ public class CatalogPdfImportService {
             for (ImageCandidate img : images) {
                 imagesByPage.computeIfAbsent(img.pageNumber(), k -> new ArrayList<>()).add(img);
             }
-            Set<ImageCandidate> usedImages = new HashSet<>();
+
+            record SpatialPair(int productIndex, ImageCandidate image, double score) { }
+            List<SpatialPair> candidates = new ArrayList<>();
+
             for (int pIdx = 0; pIdx < products.size(); pIdx++) {
                 PositionedProduct product = products.get(pIdx);
                 List<ImageCandidate> pageImages = imagesByPage.get(product.pageNumber());
                 if (pageImages == null || pageImages.isEmpty()) continue;
+
                 double prodCenterX = (product.startX() + product.endX()) / 2.0;
-                ImageCandidate bestImg = null;
-                double bestDist = Double.MAX_VALUE;
                 for (ImageCandidate img : pageImages) {
-                    if (usedImages.contains(img)) continue;
-                    double dx = prodCenterX - img.centerX();
-                    double dy = product.y() - img.centerY();
-                    double dist = Math.sqrt(dx * dx + dy * dy);
-                    if (dist < 450.0 && dist < bestDist) {
-                        bestDist = dist;
-                        bestImg = img;
+                    double imgRight = img.x() + img.width();
+                    double imgBottom = img.y() + img.height();
+                    double centerDx = Math.abs(prodCenterX - img.centerX());
+
+                    // Strongly enforce column boundaries on multi-column catalogue pages
+                    if (centerDx > 210.0) {
+                        continue;
                     }
-                }
-                if (bestImg != null) {
-                    assigned.put(pIdx, bestImg);
-                    usedImages.add(bestImg);
+
+                    double horizGap = horizontalDistance(img.x(), imgRight, product.startX(), product.endX());
+                    boolean isLeftOfCard = img.centerX() <= product.startX() + 14.0
+                            && (product.startX() - imgRight) <= 175.0
+                            && img.y() <= product.y() + 40.0
+                            && imgBottom >= product.y() - 95.0;
+                    boolean isAboveCard = img.centerY() <= product.y() + 8.0
+                            && (product.y() - imgBottom) <= 155.0
+                            && (horizGap <= 95.0 || centerDx <= 115.0);
+                    boolean isAlignedRight = !isLeftOfCard && !isAboveCard
+                            && Math.abs(img.centerY() - product.y()) <= 45.0
+                            && horizGap <= 100.0;
+
+                    if (!isLeftOfCard && !isAboveCard && !isAlignedRight) {
+                        continue; // Reject images strictly below row or across column dividers
+                    }
+
+                    double score;
+                    if (isLeftOfCard) {
+                        double gapLeft = Math.max(0.0, product.startX() - imgRight);
+                        score = gapLeft * 0.6 + Math.abs(img.centerY() - (product.y() + 15.0)) * 1.1;
+                    } else if (isAboveCard) {
+                        double gapAbove = Math.max(0.0, product.y() - imgBottom);
+                        score = gapAbove * 0.8 + horizGap * 1.4;
+                    } else {
+                        score = 75.0 + Math.abs(img.centerY() - product.y()) * 1.3 + horizGap * 1.5;
+                    }
+
+                    if (centerDx > 160.0) {
+                        score += 180.0;
+                    }
+                    candidates.add(new SpatialPair(pIdx, img, score));
                 }
             }
 
-            // Pass 2: Vertical column image inheritance for multi-size variants under a shared illustration
+            candidates.sort(java.util.Comparator.comparingDouble(SpatialPair::score));
+            Set<ImageCandidate> usedImages = new HashSet<>();
+            for (SpatialPair pair : candidates) {
+                if (assigned.containsKey(pair.productIndex()) || usedImages.contains(pair.image())) {
+                    continue;
+                }
+                assigned.put(pair.productIndex(), pair.image());
+                usedImages.add(pair.image());
+            }
+
+            // Pass 2: Share an assigned photo ONLY within the same product family / stacked card group
             for (int pIdx = 0; pIdx < products.size(); pIdx++) {
                 if (assigned.containsKey(pIdx)) continue;
                 PositionedProduct p = products.get(pIdx);
-                double pCenterX = (p.startX() + p.endX()) / 2.0;
                 ImageCandidate inherited = null;
                 double minDist = Double.MAX_VALUE;
                 for (int priorIdx = 0; priorIdx < products.size(); priorIdx++) {
                     if (priorIdx == pIdx || !assigned.containsKey(priorIdx)) continue;
                     PositionedProduct prior = products.get(priorIdx);
-                    if (prior.pageNumber() != p.pageNumber()) continue;
-                    double priorCenterX = (prior.startX() + prior.endX()) / 2.0;
-                    if (Math.abs(priorCenterX - pCenterX) <= 80.0 && p.y() >= prior.y() && (p.y() - prior.y()) <= 380.0) {
-                        double dy = p.y() - prior.y();
-                        if (dy < minDist) {
-                            minDist = dy;
-                            inherited = assigned.get(priorIdx);
-                        }
+                    if (!isSameProductFamilyGroup(prior, p)) continue;
+                    double dist = Math.abs(p.y() - prior.y()) + Math.abs(prior.startX() - p.startX()) * 0.5;
+                    if (dist < minDist) {
+                        minDist = dist;
+                        inherited = assigned.get(priorIdx);
                     }
                 }
                 if (inherited != null) {
@@ -1874,6 +2712,77 @@ public class CatalogPdfImportService {
             }
 
             return assigned;
+        }
+
+        private static boolean isSameProductFamilyGroup(PositionedProduct a, PositionedProduct b) {
+            if (a.pageNumber() != b.pageNumber()) {
+                return false;
+            }
+            double centerA = (a.startX() + a.endX()) / 2.0;
+            double centerB = (b.startX() + b.endX()) / 2.0;
+            if (Math.abs(a.startX() - b.startX()) > 55.0 || Math.abs(centerA - centerB) > 95.0) {
+                return false;
+            }
+            double dy = Math.abs(a.y() - b.y());
+            if (dy > 95.0) {
+                return false;
+            }
+            if (hasText(a.name()) && hasText(b.name())) {
+                if (a.name().equalsIgnoreCase(b.name())) {
+                    return true;
+                }
+                String[] wordsA = a.name().toLowerCase(Locale.ROOT).trim().split("\\s+");
+                String[] wordsB = b.name().toLowerCase(Locale.ROOT).trim().split("\\s+");
+                return wordsA.length >= 2 && wordsB.length >= 2
+                        && wordsA[0].equals(wordsB[0]) && wordsA[1].equals(wordsB[1]);
+            }
+            // Stacked sub-item directly under a parent card with no conflicting title
+            return b.y() > a.y() && b.y() - a.y() <= 75.0 && !hasText(b.name());
+        }
+
+        static String resolveProductCategory(List<PositionedTextLine> pageLines,
+                                             double productY,
+                                             String productName,
+                                             String rawText) {
+            List<PositionedTextLine> aboveHeaders = new ArrayList<>();
+            if (pageLines != null) {
+                for (PositionedTextLine line : pageLines) {
+                    if (line.y() > productY + 2.0) continue;
+                    String t = normalizeCatalogText(line.text())
+                            .replaceAll("(?i)\\b(?:Parryware|always[-\\s.]*in[-\\s.]*fashion)\\b.*", "")
+                            .replaceAll("^[\\-*=~#\\s]+|[\\-*=~#\\s]+$", "")
+                            .trim();
+                    if (t.length() < 4 || t.length() > 80) continue;
+                    if (isHeaderOrNoise(t) || isPriceOnly(t) || containsCurrencyAmount(t)) continue;
+                    if (!findSkuCandidates(t, true).isEmpty()) continue;
+
+                    String upper = t.toUpperCase(Locale.ROOT);
+                    boolean isTopBanner = line.y() <= 92.0;
+                    boolean isSectionBreak = line.y() < productY - 8.0
+                            && (upper.equals(t) || upper.contains("COLLECTION")
+                            || upper.contains("WALL HUNG") || upper.contains("ONE PIECE")
+                            || upper.contains("FLOOR MOUNTED") || upper.contains("BASIN")
+                            || upper.contains("SHOWER") || upper.contains("DIVERTER")
+                            || upper.contains("MIXER") || upper.contains("FAUCET")
+                            || upper.contains("CISTERN") || upper.contains("SEAT COVER")
+                            || upper.contains("VANITY") || upper.contains("WATER HEATER")
+                            || upper.contains("KITCHEN SINK") || upper.contains("ACCESSORIES")
+                            || upper.contains("PLUMBING SYSTEM"));
+                    if (isTopBanner || isSectionBreak) {
+                        aboveHeaders.add(new PositionedTextLine(line.pageNumber(), line.y(), line.startX(), line.endX(), t));
+                    }
+                }
+            }
+            // Prefer nearest section header above productY, falling back up to top banner
+            aboveHeaders.sort((a, b) -> Double.compare(b.y(), a.y()));
+            for (PositionedTextLine hdr : aboveHeaders) {
+                String classified = classifyGenericCategory(hdr.text(), productName, rawText);
+                if (classified != null) {
+                    return classified;
+                }
+            }
+            String fromItem = classifyGenericCategory("", productName, rawText);
+            return fromItem;
         }
 
         private static void addPositionallySupportedRupeePrices(
@@ -1989,25 +2898,68 @@ public class CatalogPdfImportService {
             }
 
             if (exhaustive) {
+                Set<Integer> usedPrices = new HashSet<>();
+                for (PositionedPrice assigned : assignedPrices.values()) {
+                    for (int idx = 0; idx < prices.size(); idx++) {
+                        if (prices.get(idx) == assigned) {
+                            usedPrices.add(idx);
+                        }
+                    }
+                }
                 for (int pIdx = 0; pIdx < products.size(); pIdx++) {
                     if (assignedPrices.containsKey(pIdx)) continue;
                     PositionedProduct p = products.get(pIdx);
                     if (nearestPrice(p, malformedPrices, 25, 55) != null) {
                         continue;
                     }
-                    PositionedPrice best = null;
-                    double bestDist = Double.MAX_VALUE;
-                    for (PositionedPrice pr : prices) {
-                        if (pr.pageNumber() == p.pageNumber() && Math.abs(p.y() - pr.y()) <= 65.0) {
-                            double dist = Math.abs(p.y() - pr.y()) * 1.5 + Math.abs(p.startX() - pr.startX());
-                            if (dist < bestDist) {
-                                bestDist = dist;
-                                best = pr;
+                    double nextInColY = p.y() + 130.0;
+                    for (int otherIdx = 0; otherIdx < products.size(); otherIdx++) {
+                        if (otherIdx == pIdx) continue;
+                        PositionedProduct other = products.get(otherIdx);
+                        if (other.pageNumber() != p.pageNumber()) continue;
+                        double hDist = horizontalDistance(p.startX(), p.endX(), other.startX(), other.endX());
+                        if (hDist <= 45.0 && other.y() > p.y() + 8.0 && other.y() < nextInColY) {
+                            nextInColY = other.y() - 4.0;
+                        }
+                    }
+
+                    int bestIdx = -1;
+                    double bestScore = Double.MAX_VALUE;
+                    for (int prIdx = 0; prIdx < prices.size(); prIdx++) {
+                        if (usedPrices.contains(prIdx)) continue;
+                        PositionedPrice pr = prices.get(prIdx);
+                        if (pr.pageNumber() != p.pageNumber()) continue;
+                        double dx = horizontalDistance(p.startX(), p.endX(), pr.startX(), pr.endX());
+                        double dyDown = pr.y() - p.y();
+                        // Prefer prices aligned vertically in the same card column (below SKU, above next card)
+                        if (dyDown >= -6.0 && pr.y() <= nextInColY && dyDown <= 125.0 && dx <= 75.0) {
+                            double score = dyDown * 1.0 + dx * 2.5;
+                            if (score < bestScore) {
+                                bestScore = score;
+                                bestIdx = prIdx;
                             }
                         }
                     }
-                    if (best != null) {
-                        assignedPrices.put(pIdx, best);
+                    // Fallback: allow shared-row/slight-above price only within tight card band if no downward price matched
+                    if (bestIdx < 0) {
+                        for (int prIdx = 0; prIdx < prices.size(); prIdx++) {
+                            if (usedPrices.contains(prIdx)) continue;
+                            PositionedPrice pr = prices.get(prIdx);
+                            if (pr.pageNumber() != p.pageNumber()) continue;
+                            double absDy = Math.abs(pr.y() - p.y());
+                            double dx = horizontalDistance(p.startX(), p.endX(), pr.startX(), pr.endX());
+                            if (absDy <= 45.0 && dx <= 65.0) {
+                                double score = absDy * 1.5 + dx * 2.0;
+                                if (score < bestScore) {
+                                    bestScore = score;
+                                    bestIdx = prIdx;
+                                }
+                            }
+                        }
+                    }
+                    if (bestIdx >= 0) {
+                        assignedPrices.put(pIdx, prices.get(bestIdx));
+                        usedPrices.add(bestIdx);
                     }
                 }
             }
@@ -2143,28 +3095,33 @@ public class CatalogPdfImportService {
                 return new ProductText(sku, cleanName, fields);
             }
 
-            if (isDimensionOrNoiseSku(sku)) {
+            String cleanSku = sku.trim().replaceAll("[#*]+$", "");
+            if (isDimensionOrNoiseSku(cleanSku)) {
                 return null;
             }
 
-            String upperSku = sku.toUpperCase(Locale.ROOT);
+            String upperSku = cleanSku.toUpperCase(Locale.ROOT);
             if (COMMON_WORDS.contains(upperSku)) {
                 return null;
             }
-            if (!sku.matches("(?i)[A-Z0-9./-]{3,30}")) {
+            if (!cleanSku.matches("(?i)[A-Z0-9./-]{3,30}")) {
                 return null;
             }
-            boolean hasDigit = sku.matches(".*\\d.*");
-            boolean hasHyphenOrSlash = sku.contains("-") || sku.contains("/");
+            boolean hasDigit = cleanSku.matches(".*\\d.*");
+            boolean hasHyphenOrSlash = cleanSku.contains("-") || cleanSku.contains("/");
             if (!hasDigit && (!hasHyphenOrSlash || upperSku.matches("^[A-Z]+[-/][A-Z]+$"))) {
                 return null;
             }
 
-            String cleanName = normalizeCatalogText(name);
-            if (cleanName.isBlank() || containsCurrencyAmount(cleanName) || isPriceOnly(cleanName)) {
+            String cleanName = exhaustive
+                    ? cleanProductDisplayName(name)
+                    : stripOuterNoise(normalizeCatalogText(name));
+            if (cleanName.isBlank() || containsCurrencyAmount(cleanName) || isPriceOnly(cleanName)
+                    || !cleanName.matches(".*[A-Za-z]{2,}.*")
+                    || (exhaustive && isUnusableNameFragment(cleanName))) {
                 cleanName = "--";
             }
-            return new ProductText(sku, limit(cleanName, 200), fields);
+            return new ProductText(cleanSku, limit(cleanName, 200), fields);
         }
 
         private static List<PositionedProduct> attachProductHeadings(
@@ -2176,14 +3133,18 @@ public class CatalogPdfImportService {
                         String t = normalizeCatalogText(line.text());
                         return !t.isBlank() && !isHeaderOrNoise(t) && !isPriceOnly(t)
                                 && !containsCurrencyAmount(t) && !t.matches("^[\\d.,/\\- xX₹$€£RsINR]+$")
-                                && !isDimensionOrNoiseSku(t)
-                                && t.matches(".*[A-Za-z].*") && !t.toLowerCase(Locale.ROOT).startsWith("dimensions");
+                                && !isPureDimensionLine(t) && !isCompatibilityText(t)
+                                && !isUnusableNameFragment(cleanProductDisplayName(t))
+                                && !(findSkuCandidates(t, true).size() == 1 && t.matches("(?i)^[A-Z0-9#*./-]{4,18}$"))
+                                && t.matches(".*[A-Za-z]{3,}.*")
+                                && !t.toLowerCase(Locale.ROOT).startsWith("dimensions");
                     })
                     .toList();
 
             for (int i = 0; i < result.size(); i++) {
                 PositionedProduct p = result.get(i);
-                if (p.name() != null && !p.name().isBlank() && !p.name().equals("--") && !isPriceOnly(p.name())) {
+                if (p.name() != null && !p.name().isBlank() && !p.name().equals("--")
+                        && !isPriceOnly(p.name()) && !isUnusableNameFragment(p.name())) {
                     continue;
                 }
 
@@ -2222,9 +3183,9 @@ public class CatalogPdfImportService {
                         }
                     }
                     cleanHeading = cleanHeading.replaceAll("(?i)\\b(?:HSN|MATERIAL|CODE|MRP|PRICE)\\b.*", "").trim();
-                    if (!cleanHeading.isBlank() && !isPriceOnly(cleanHeading)
-                            && !containsCurrencyAmount(cleanHeading)
-                            && !cleanHeading.matches("^[\\d.,/\\- xX₹$€£RsINR]+$")) {
+                    cleanHeading = cleanProductDisplayName(cleanHeading);
+                    if (!cleanHeading.isBlank() && !cleanHeading.equals("--")
+                            && !isUnusableNameFragment(cleanHeading)) {
                         result.set(i, new PositionedProduct(p.pageNumber(), p.y(),
                                 p.startX(), p.endX(), p.sku(), limit(cleanHeading, 200),
                                 p.raw() + " " + cleanHeading, p.fields()));
@@ -2272,9 +3233,12 @@ public class CatalogPdfImportService {
             List<PositionedProduct> result = new ArrayList<>(products);
             for (PositionedTextLine continuation : continuations) {
                 String text = normalizeCatalogText(continuation.text());
-                if (!text.matches("(?i)^[A-Za-z][A-Za-z0-9 ,()./'&-]{1,100}$")
+                if (!text.matches("(?i)^[A-Za-z(][A-Za-z0-9 ,()./'&\"-]{1,100}$")
                         || isPriceOnly(text) || containsCurrencyAmount(text)
-                        || text.matches("^[\\d.,/\\- xX₹$€£RsINR]+$") || isDimensionOrNoiseSku(text)) {
+                        || text.matches("^[\\d.,/\\- xX₹$€£RsINR]+$")
+                        || isPureDimensionLine(text) || isCompatibilityText(text)
+                        || text.matches("(?i)^with\\b.*")
+                        || text.matches("(?i)^(?:x\\s*\\d+.*|\\d+.*mm\\)?)$")) {
                     continue;
                 }
                 int match = -1;
@@ -2303,17 +3267,223 @@ public class CatalogPdfImportService {
                     PositionedProduct product = result.get(match);
                     String baseName = isPriceOnly(product.name()) || product.name().equals("--") ? "" : product.name();
                     String name = baseName.isBlank() ? text : normalizeCatalogText(baseName + " " + text);
-                    if (isPriceOnly(name) || containsCurrencyAmount(name) || name.matches("^[\\d.,/\\- xX₹$€£RsINR]+$")) {
+                    String cleaned = cleanProductDisplayName(name);
+                    if (cleaned.equals("--") || isUnusableNameFragment(cleaned)) {
                         continue;
                     }
-                    if (name.length() <= 200) {
+                    if (cleaned.length() <= 200) {
                         result.set(match, new PositionedProduct(product.pageNumber(), product.y(),
-                                product.startX(), product.endX(), product.sku(), name,
+                                product.startX(), product.endX(), product.sku(), cleaned,
                                 product.raw() + " " + text, product.fields()));
                     }
                 }
             }
             return result;
+        }
+
+        private static Set<PositionedTextLine> identifyCompatibilityLines(List<PositionedTextLine> lines) {
+            Set<PositionedTextLine> result = new HashSet<>();
+            if (lines == null || lines.isEmpty()) {
+                return result;
+            }
+            List<PositionedTextLine> unclosedCompatStarts = new ArrayList<>();
+            for (PositionedTextLine line : lines) {
+                String text = normalizeCatalogText(line.text());
+                if (isCompatibilityText(text)) {
+                    result.add(line);
+                    // Only extend lines that opened a parenthetical compatibility note without closing it
+                    if (countChar(text, '(') > countChar(text, ')')) {
+                        unclosedCompatStarts.add(line);
+                    }
+                }
+            }
+            for (PositionedTextLine line : lines) {
+                if (result.contains(line)) continue;
+                String text = normalizeCatalogText(line.text());
+                if (text.isBlank() || containsCurrencyAmount(text) || isPriceOnly(text)) continue;
+                if (text.matches("^(?:\\(?[CETG]\\d{3,}[A-Z0-9*#&\\s/-]{0,24}\\)?|(?i)[CETG]\\d{3,}[A-Z0-9*#/-]*\\s+and\\s+[CETG]\\d{3,}.*|(?i)with)$")) {
+                    for (PositionedTextLine start : unclosedCompatStarts) {
+                        if (start.pageNumber() != line.pageNumber()) continue;
+                        double dy = line.y() - start.y();
+                        double dx = horizontalDistance(start.startX(), start.endX(), line.startX(), line.endX());
+                        if (dy > 0 && dy <= 34.0 && dx <= 45.0) {
+                            result.add(line);
+                            break;
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
+        private static boolean isCompatibilityText(String text) {
+            if (text == null || text.isBlank()) return false;
+            String trimmed = text.trim();
+            return trimmed.matches("(?i)^\\(?\\s*compatible(?:\\s+with\\b.*)?$")
+                    || trimmed.matches("(?i)^with\\s+[CETG]\\d{3,}.*\\)?$")
+                    || trimmed.matches("(?i)^compatible\\s+with\\b.*");
+        }
+
+        private static boolean isPureDimensionLine(String text) {
+            if (text == null || text.isBlank()) return false;
+            String trimmed = text.trim();
+            return trimmed.matches("(?i)^\\(?\\s*\\d+(?:\\.\\d+)?\\s*[xX*]\\s*\\d+(?:\\.\\d+)?(?:\\s*[xX*]\\s*\\d+(?:\\.\\d+)?)?\\s*(?:mm|cm|mtr|inch|in)?\\s*\\)?$")
+                    || trimmed.matches("(?i)^(?:RBD[-\\s]*\\(?\\d{2,3}(?:\\s*-\\s*\\d{2,3})?\\s*mm\\)?|\\(?S-?(?:110|220|230|300)\\)?|\\(?(?:S/P|S|P)-Trap\\)?|x\\s*\\d+.*mm\\)?)$");
+        }
+
+        private static List<PositionedProduct> propagateSiblingFamilyNames(List<PositionedProduct> products) {
+            if (products == null || products.size() < 2) {
+                return products;
+            }
+            Map<String, List<String>> namesByPrefix = new HashMap<>();
+            for (PositionedProduct p : products) {
+                String name = cleanProductDisplayName(p.name());
+                if (!name.equals("--") && !isUnusableNameFragment(name) && p.sku().length() >= 5) {
+                    String prefix5 = p.sku().substring(0, 5).toUpperCase(Locale.ROOT);
+                    namesByPrefix.computeIfAbsent(prefix5, k -> new ArrayList<>()).add(name);
+                }
+            }
+            List<PositionedProduct> updated = new ArrayList<>(products);
+            for (int i = 0; i < updated.size(); i++) {
+                PositionedProduct p = updated.get(i);
+                String currentClean = cleanProductDisplayName(p.name());
+                if (!currentClean.equals("--") && !isUnusableNameFragment(currentClean)) {
+                    continue;
+                }
+                String inheritedName = null;
+                if (p.sku().length() >= 5) {
+                    String prefix5 = p.sku().substring(0, 5).toUpperCase(Locale.ROOT);
+                    List<String> siblingNames = namesByPrefix.get(prefix5);
+                    if (siblingNames != null && !siblingNames.isEmpty()) {
+                        inheritedName = siblingNames.get(0);
+                    }
+                }
+                // Fallback: inherit card series heading from nearest named product directly above in the same column (< 115pt)
+                if (inheritedName == null) {
+                    double bestDy = Double.MAX_VALUE;
+                    for (PositionedProduct other : updated) {
+                        if (other.pageNumber() != p.pageNumber()) continue;
+                        double dy = p.y() - other.y();
+                        double dx = horizontalDistance(p.startX(), p.endX(), other.startX(), other.endX());
+                        if (dy > 5.0 && dy <= 115.0 && dx <= 55.0) {
+                            String cand = cleanProductDisplayName(other.name());
+                            if (!cand.equals("--") && !isUnusableNameFragment(cand) && dy < bestDy) {
+                                bestDy = dy;
+                                inheritedName = cand;
+                            }
+                        }
+                    }
+                }
+                if (inheritedName != null) {
+                    updated.set(i, new PositionedProduct(p.pageNumber(), p.y(), p.startX(), p.endX(),
+                            p.sku(), inheritedName, p.raw() + " " + inheritedName, p.fields()));
+                }
+            }
+            return updated;
+        }
+
+        private static List<PositionedProduct> attachCardMetadata(
+                List<PositionedProduct> products,
+                List<PositionedTextLine> pageLines,
+                List<PositionedTextLine> compatibilityNotes) {
+            if (products == null || products.isEmpty() || pageLines == null || pageLines.isEmpty()) {
+                return products;
+            }
+            List<PositionedProduct> result = new ArrayList<>(products);
+            for (int i = 0; i < result.size(); i++) {
+                PositionedProduct p = result.get(i);
+                double colLeft = p.startX() - 60.0;
+                double colRight = p.endX() + 75.0;
+                double nextInColY = p.y() + 62.0;
+
+                for (int j = 0; j < result.size(); j++) {
+                    if (i == j) continue;
+                    PositionedProduct other = result.get(j);
+                    if (other.pageNumber() != p.pageNumber()) continue;
+                    if (other.endX() < p.startX() - 45.0) {
+                        colLeft = Math.max(colLeft, other.endX() + 4.0);
+                    }
+                    if (other.startX() > p.endX() + 45.0) {
+                        colRight = Math.min(colRight, other.startX() - 4.0);
+                    }
+                    boolean sameCol = horizontalDistance(colLeft, colRight, other.startX(), other.endX()) <= 20.0;
+                    if (sameCol && other.y() > p.y() + 3.0 && other.y() < nextInColY) {
+                        nextInColY = other.y() - 2.0;
+                    }
+                }
+
+                StringBuilder extra = new StringBuilder();
+                for (PositionedTextLine line : pageLines) {
+                    if (line.pageNumber() != p.pageNumber()) continue;
+                    if (line.y() < p.y() - 4.0 || line.y() > nextInColY) continue;
+                    if (line.endX() < colLeft || line.startX() > colRight) continue;
+                    String text = normalizeCatalogText(line.text());
+                    if (text.isBlank() || isPriceOnly(text)) continue;
+                    if (text.matches(".*(?:Color\\s*:|MRP|Rs\\.?|INR|[₹$€£]).*\\d+.*") && !isPureDimensionLine(text)) {
+                        continue;
+                    }
+                    if (isPureDimensionLine(text)
+                            || text.matches("(?i).*\\b(?:With UF Seat|Soft close|Concealed|Inbuilt Jet|Hi-Jet|Seat Cover|Dual Flush|RBD|S-?(?:110|220|230|300)|S/P-Trap)\\b.*")) {
+                        if (extra.length() > 0) extra.append(" ");
+                        extra.append(text);
+                    }
+                }
+                if (compatibilityNotes != null && !compatibilityNotes.isEmpty()) {
+                    StringBuilder compatJoined = new StringBuilder();
+                    for (PositionedTextLine note : compatibilityNotes) {
+                        if (note.pageNumber() != p.pageNumber()) continue;
+                        if (note.y() < p.y() - 18.0 || note.y() > nextInColY) continue;
+                        if (note.endX() < colLeft || note.startX() > colRight) continue;
+                        if (compatJoined.length() > 0) compatJoined.append(" ");
+                        compatJoined.append(normalizeCatalogText(note.text()));
+                    }
+                    if (compatJoined.length() > 0) {
+                        if (extra.length() > 0) extra.append(" ");
+                        extra.append(compatJoined);
+                    }
+                }
+                if (extra.length() > 0) {
+                    result.set(i, new PositionedProduct(p.pageNumber(), p.y(), p.startX(), p.endX(),
+                            p.sku(), p.name(), p.raw() + " " + extra, p.fields()));
+                }
+            }
+            return result;
+        }
+
+        private static String extractFinishColor(List<PositionedTextLine> pageLines,
+                                                 double productY,
+                                                 String productName,
+                                                 String rawText) {
+            StringBuilder context = new StringBuilder();
+            if (pageLines != null) {
+                for (PositionedTextLine line : pageLines) {
+                    if (line.y() <= Math.max(95.0, productY - 4.0)) {
+                        String t = normalizeCatalogText(line.text());
+                        if (line.y() <= 95.0 || t.toUpperCase(Locale.ROOT).contains("COLLECTION") || t.contains("(")) {
+                            context.append(' ').append(t);
+                        }
+                    }
+                }
+            }
+            if (productName != null) context.append(' ').append(productName);
+            if (rawText != null) context.append(' ').append(rawText);
+            String combined = context.toString();
+
+            Matcher finishBanner = Pattern.compile(
+                    "(?i)\\b(Matte Black|Shiny Black|Deep Rose Gold|Rose Gold|Brushed Gold|Brushed Nickel|Gun Metal|Champagne Gold|Antique Bronze|Star White|Silky Off[-\\s]*White|Moon Ivory)\\b")
+                    .matcher(combined);
+            if (finishBanner.find()) {
+                String rawColor = finishBanner.group(1).replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+                String[] words = rawColor.split(" ");
+                StringBuilder title = new StringBuilder();
+                for (int w = 0; w < words.length; w++) {
+                    if (words[w].isEmpty()) continue;
+                    if (w > 0) title.append(' ');
+                    title.append(Character.toUpperCase(words[w].charAt(0))).append(words[w].substring(1));
+                }
+                return title.toString();
+            }
+            return null;
         }
 
         private static List<String> findSkuCandidates(String text, boolean exhaustive) {
@@ -2327,15 +3497,17 @@ public class CatalogPdfImportService {
                         candidates.add(candidate);
                     }
                 } else {
-                    String upper = candidate.toUpperCase(Locale.ROOT);
-                    if (candidate.matches("^[\\d,]+\\.\\d{1,2}$") || candidate.matches("^(?:19|20)\\d{2}$") || isDimensionOrNoiseSku(candidate)) {
+                    String sanitized = candidate.replaceAll("[#*]+$", "");
+                    String upper = sanitized.toUpperCase(Locale.ROOT);
+                    if (sanitized.isBlank() || sanitized.matches("^[\\d,]+\\.\\d{1,2}$")
+                            || sanitized.matches("^(?:19|20)\\d{2}$") || isDimensionOrNoiseSku(sanitized)) {
                         continue;
                     }
                     if (!COMMON_WORDS.contains(upper)) {
-                        boolean hasDigit = candidate.matches(".*\\d.*");
-                        boolean hasHyphenOrSlash = candidate.contains("-") || candidate.contains("/");
+                        boolean hasDigit = sanitized.matches(".*\\d.*");
+                        boolean hasHyphenOrSlash = sanitized.contains("-") || sanitized.contains("/");
                         if (hasDigit || (hasHyphenOrSlash && !upper.matches("^[A-Z]+[-/][A-Z]+$"))) {
-                            candidates.add(candidate);
+                            candidates.add(sanitized);
                         }
                     }
                 }
@@ -2627,7 +3799,9 @@ public class CatalogPdfImportService {
             }
 
             int page = Math.min(a.sourcePage(), b.sourcePage());
-            String systemName = a.systemName() != null ? a.systemName() : b.systemName();
+            String systemName = (hasText(a.systemName()) && !"General Catalogue".equalsIgnoreCase(a.systemName()))
+                    ? a.systemName()
+                    : (hasText(b.systemName()) ? b.systemName() : a.systemName());
             String size = a.size() != null ? a.size() : b.size();
             String description = hasText(a.description()) ? a.description() : b.description();
 
@@ -2659,7 +3833,104 @@ public class CatalogPdfImportService {
         }
 
         private static String normalizeCatalogText(String value) {
-            return value.replace('\uFFFD', ' ').replaceAll("\\s+", " ").trim();
+            if (value == null) return "";
+            String cleaned = value
+                    .replace('\uFFFD', ' ')
+                    // Remove decorative OCR bullet blocks like •=t4fflll• or •=•=•
+                    .replaceAll("•[^\\s]*•", " ")
+                    // Normalize OCR currency/code confusions (Code: £8120991 -> Code: E8120991, 5,2501- -> 5,250/-)
+                    .replaceAll("(?i)(Code\\s*:\\s*)[£€]([0-9]{5,8})", "$1E$2")
+                    .replaceAll("(\\d{1,3}(?:,\\d{3})+|\\d{3,})1-(?!\\d)", "$1/-")
+                    // Normalize OCR typos on Parryware model names and specs
+                    .replaceAll("(?i)\\blnslim(?=(\\d|\\b))", "Inslim")
+                    .replaceAll("(?i)\\bInslim(\\d)", "Inslim $1")
+                    .replaceAll("(?i)\\blntellectra\\b", "Intellectra")
+                    .replaceAll("(?i)\\b3-lnlet\\b", "3-Inlet")
+                    .replaceAll("(?i)\\bSIP-?Trap\\b", "S/P-Trap")
+                    .replaceAll("\\b([CETG]\\d{3,4}[A-Z0-9]{0,2})I([CETG]\\d{3,4}[A-Z0-9]{0,2})\\b", "$1 / $2")
+                    .replaceAll("\\b([CETG]\\d{3,4}[A-Z0-9]{0,2})([A-Z][a-z]{2,})\\b", "$1 $2")
+                    .replaceAll("\\(([^()\\n]{1,60})\\}", "($1)")
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            return cleaned;
+        }
+
+        private static String stripOuterNoise(String value) {
+            if (value == null) return "";
+            String s = value.replaceAll("^[#*•=~\\[\\]]+|[#*•=~\\[\\]]+$", "").trim();
+            while (s.startsWith("-") || s.startsWith("–") || s.startsWith(":")) {
+                s = s.substring(1).trim();
+            }
+            s = s.replaceAll("\\s*[-–—]+$", "").trim();
+            while (s.startsWith("(") && s.endsWith(")") && s.length() > 2) {
+                String inner = s.substring(1, s.length() - 1).trim();
+                if (countChar(inner, '(') == countChar(inner, ')')) {
+                    s = inner;
+                } else {
+                    break;
+                }
+            }
+            if (s.startsWith(")") && countChar(s, ')') > countChar(s, '(')) {
+                s = s.substring(1).trim();
+            }
+            if (s.endsWith("(")) {
+                s = s.substring(0, s.length() - 1).trim();
+            }
+            // Strip truncated trailing open paren like "(S-" or close unmatched valid spec "(S-230" -> "(S-230)"
+            if (countChar(s, '(') > countChar(s, ')')) {
+                int lastOpen = s.lastIndexOf('(');
+                String tail = lastOpen >= 0 ? s.substring(lastOpen + 1).trim() : "";
+                if (tail.matches("[A-Za-z0-9][A-Za-z0-9/\\s-]{1,25}") && !tail.endsWith("-")) {
+                    s = s + ")";
+                } else if (lastOpen >= 0) {
+                    s = s.substring(0, lastOpen).trim();
+                }
+            }
+            return s.trim();
+        }
+
+        private static int countChar(String s, char ch) {
+            int c = 0;
+            for (int i = 0; i < s.length(); i++) {
+                if (s.charAt(i) == ch) c++;
+            }
+            return c;
+        }
+
+        private static String cleanProductDisplayName(String value) {
+            if (value == null) return "--";
+            String name = value.replaceAll("(?i)\\bDimensions\\s*[:#]?", " ")
+                    .replaceAll("(?i)\\b(?:White|Moon\\s*Ivory|Color)\\b", " ")
+                    .replaceAll("(?i)\\(?\\s*Compatible(?:\\s+with\\b.*|\\))?$", "")
+                    .replaceAll("\\(\\s*(?:\\d+(?:[.,]\\d+)?\\s*(?:mm|cm|mtr|inch|in|ft|ltr|l|bar)(?:\\s*x\\s*\\d+(?:[.,]\\d+)?\\s*(?:mm|cm|mtr|inch|in|ft|ltr|l|bar)?)*)\\s*\\)", " ")
+                    // Strip OCR badge artifacts like "Jll:Of'llr" or trailing braces "{"
+                    .replaceAll("\\b[A-Za-z]{2,4}[:!'][A-Za-z']{2,}\\b", " ")
+                    .replaceAll("^(?i)(?:CTH|SP)\\)\\s*/\\s*[CETG]\\d{3,}[A-Z0-9]*\\s*(?:\\([A-Z]{2,4}(?:\\))?)?\\s*", "")
+                    .replaceAll("[{}]+", " ")
+                    .replaceAll("\\s+", " ").trim();
+            name = stripOuterNoise(name);
+            if (isUnusableNameFragment(name)) {
+                return "--";
+            }
+            return limit(name, 200);
+        }
+
+        private static boolean isUnusableNameFragment(String name) {
+            if (name == null || name.isBlank() || name.equals("--")) {
+                return true;
+            }
+            String trimmed = name.trim();
+            if (isPriceOnly(trimmed) || containsCurrencyAmount(trimmed)
+                    || trimmed.matches("^[\\d.,/\\- xX#*()•=~₹$€£RsINR]+$")
+                    || trimmed.matches("(?i)^(?:compatible(?:\\s+with)?|with|also\\s+available|color|dimensions?)$")
+                    || trimmed.matches("(?i)^(?:with|from|compatible)\\b.*")
+                    || trimmed.matches("(?i)^[CETG]\\d{3,}[A-Z0-9]*\\s*(?:and|&)\\s*[CETG]\\d{3,}.*")
+                    || trimmed.matches("(?i)^\\(?\\s*compatible\\b.*")
+                    || trimmed.matches("(?i).*(?:^|\\s)x\\s*\\d+.*mm\\)?$")
+                    || !trimmed.matches(".*[A-Za-z]{3,}.*")) {
+                return true;
+            }
+            return false;
         }
 
     }
@@ -2692,39 +3963,45 @@ public class CatalogPdfImportService {
 
     record CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                       String systemName, String size, String description, String hsnCode,
-                      String material, String materialCode, String itemCode,
+                      String material, String materialCode, String itemCode, String color,
                       byte[] imageBytes, ImageCandidate imageCandidate) {
         CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                    String systemName, String size, String description, String hsnCode,
                    String material, String materialCode, String itemCode,
+                   byte[] imageBytes, ImageCandidate imageCandidate) {
+            this(sku, name, mrp, sourcePage, systemName, size, description, hsnCode, material, materialCode, itemCode, null, imageBytes, imageCandidate);
+        }
+        CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
+                   String systemName, String size, String description, String hsnCode,
+                   String material, String materialCode, String itemCode,
                    byte[] imageBytes) {
-            this(sku, name, mrp, sourcePage, systemName, size, description, hsnCode, material, materialCode, itemCode, imageBytes, null);
+            this(sku, name, mrp, sourcePage, systemName, size, description, hsnCode, material, materialCode, itemCode, null, imageBytes, null);
         }
         CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                    String systemName, String size, String description, String hsnCode,
                    String material, String materialCode, String itemCode) {
-            this(sku, name, mrp, sourcePage, systemName, size, description, hsnCode, material, materialCode, itemCode, null, null);
+            this(sku, name, mrp, sourcePage, systemName, size, description, hsnCode, material, materialCode, itemCode, null, null, null);
         }
         CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                    String systemName, String size, String hsnCode) {
-            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, null, null, null, null, null);
+            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, null, null, null, null, null, null);
         }
         CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                    String systemName, String size, String hsnCode,
                    String material, String materialCode, String itemCode,
                    byte[] imageBytes, ImageCandidate imageCandidate) {
-            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, material, materialCode, itemCode, imageBytes, imageCandidate);
+            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, material, materialCode, itemCode, null, imageBytes, imageCandidate);
         }
         CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                    String systemName, String size, String hsnCode,
                    String material, String materialCode, String itemCode,
                    byte[] imageBytes) {
-            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, material, materialCode, itemCode, imageBytes, null);
+            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, material, materialCode, itemCode, null, imageBytes, null);
         }
         CatalogRow(String sku, String name, BigDecimal mrp, int sourcePage,
                    String systemName, String size, String hsnCode,
                    String material, String materialCode, String itemCode) {
-            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, material, materialCode, itemCode, null, null);
+            this(sku, name, mrp, sourcePage, systemName, size, null, hsnCode, material, materialCode, itemCode, null, null, null);
         }
 
         public byte[] effectiveImageBytes() {
@@ -2753,23 +4030,28 @@ public class CatalogPdfImportService {
 
     private record CatalogVariant(String sku, String size, BigDecimal mrp,
                                   String material, String materialCode, String itemCode,
-                                  String description, byte[] imageBytes) {
+                                  String color, String description, byte[] imageBytes) {
+        private CatalogVariant(String sku, String size, BigDecimal mrp,
+                               String material, String materialCode, String itemCode,
+                               String description, byte[] imageBytes) {
+            this(sku, size, mrp, material, materialCode, itemCode, null, description, imageBytes);
+        }
         private CatalogVariant(String sku, String size, BigDecimal mrp,
                                String material, String materialCode, String itemCode,
                                String description) {
-            this(sku, size, mrp, material, materialCode, itemCode, description, null);
+            this(sku, size, mrp, material, materialCode, itemCode, null, description, null);
         }
         private CatalogVariant(String sku, String size, BigDecimal mrp,
                                String material, String materialCode, String itemCode,
                                byte[] imageBytes) {
-            this(sku, size, mrp, material, materialCode, itemCode, null, imageBytes);
+            this(sku, size, mrp, material, materialCode, itemCode, null, null, imageBytes);
         }
         private CatalogVariant(String sku, String size, BigDecimal mrp,
                                String material, String materialCode, String itemCode) {
-            this(sku, size, mrp, material, materialCode, itemCode, null, null);
+            this(sku, size, mrp, material, materialCode, itemCode, null, null, null);
         }
         private CatalogVariant(String sku, String size, BigDecimal mrp) {
-            this(sku, size, mrp, null, null, null, null, null);
+            this(sku, size, mrp, null, null, null, null, null, null);
         }
     }
 

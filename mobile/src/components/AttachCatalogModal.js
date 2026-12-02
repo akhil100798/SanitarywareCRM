@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +10,7 @@ import {
   View
 } from 'react-native';
 import { FileText, UploadCloud, X, CheckCircle2 } from 'lucide-react-native';
-import { brandService } from '../api/services';
+import { brandService, createCatalogPdfFormData } from '../api/services';
 import { getErrorMessage } from '../api/client';
 import { colors } from '../theme/colors';
 
@@ -49,20 +48,8 @@ const AttachCatalogModal = ({ visible, brandId, brandName, onClose, onSuccess })
       setLoading(true);
       setProgressMsg('Uploading & attaching catalog PDF to ' + brandName + '...');
 
-      // Build formData
-      const formData = new FormData();
-      if (Platform.OS === 'web') {
-        // Mock blob or file
-        const blob = new Blob(['%PDF-1.4 Mock catalog content'], { type: 'application/pdf' });
-        formData.append('file', blob, selectedCatalog.fileName);
-      } else {
-        // Native Android: use the file from app external files storage
-        formData.append('file', {
-          uri: 'file:///sdcard/Android/data/com.sanitarywarecrm/files/catalog_ashirwad.pdf',
-          name: selectedCatalog.fileName.replace(/[^\x00-\x7F]/g, '') || 'catalog.pdf',
-          type: 'application/pdf'
-        });
-      }
+      // Build FormData backed by an existing cache PDF on native or Blob on web
+      const formData = await createCatalogPdfFormData(selectedCatalog.fileName, selectedCatalog.name);
 
       const res = await brandService.attachCatalog(brandId, formData);
       Alert.alert(

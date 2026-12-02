@@ -85,9 +85,25 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<CategoryDTO> getAllCategoriesByBrand(Long brandId) {
+        return categoryRepository.findAllCategoriesByBrandId(brandId).stream()
+                .map(CategoryMapper::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CategoryDTO> getActiveCategories() {
         return categoryRepository.findAll().stream()
                 .filter(Category::getIsActive)
+                .map(CategoryMapper::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CategoryDTO> getActiveCategoriesByBrand(Long brandId) {
+        return categoryRepository.findActiveCategoriesByBrandId(brandId).stream()
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }

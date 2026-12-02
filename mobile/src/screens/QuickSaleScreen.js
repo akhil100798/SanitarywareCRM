@@ -1,0 +1,990 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import {
+  AlertTriangle,
+  Barcode,
+  Check,
+  Minus,
+  Plus,
+  Receipt,
+  Search,
+  Trash2,
+  User,
+  UserPlus,
+  Zap
+} from 'lucide-react-native';
+import { getErrorMessage } from '../api/client';
+import { customerService, orderService, paymentService, productService } from '../api/services';
+import { AnimatedBottomSheet, ScalePressable, StaggeredFadeSlide } from '../components/AnimatedPrimitives';
+import AppHeader from '../components/AppHeader';
+import GstInvoiceModal from '../components/GstInvoiceModal';
+import Screen from '../components/Screen';
+import { EmptyView } from '../components/StateViews';
+import StatusPill from '../components/StatusPill';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { typography } from '../theme/tokens';
+import { formatMoney, todayIso } from '../utils/formatters';
+import { offlineSyncManager } from '../utils/offlineSyncManager';
+import {
+  calculateQuickSaleLine,
+  calculateQuickSaleTotals,
+  mapQuickSalePaymentMethod,
+  QUICK_SALE_PAYMENT_METHODS,
+  quickSaleCart
+} from '../utils/quickSale';
+import { canAccessQuickSale } from '../utils/roleAccess';
+
+const QuickSaleScreen = ({ navigation }) => {
+  const { user } = useAuth();
+  const { colors } = useTheme();
+  const isAuthorized = canAccessQuickSale(user?.role);
+
+  const [cartItems, setCartItems] = useState(() => quickSaleCart.getItems());
+  const [products, setProducts] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [lookingUpBarcode, setLookingUpBarcode] = useState(false);
+
+  const [customerMode, setCustomerMode] = useState('WALK_IN'); // 'WALK_IN' | 'EXISTING'
+  const [walkInName, setWalkInName] = useState('Walk-in Customer');
+  const [walkInPhone, setWalkInPhone] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+
+  const [retailDiscount, setRetailDiscount] = useState('0');
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [submitting, setSubmitting] = useState(false);
+  const [receipt, setReceipt] = useState(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+
+  useEffect(() => {
+    const unsub = quickSaleCart.subscribe((next) => setCartItems([...next]));
+    return () => unsub();
+  }, []);
+
+  const loadCatalogAndCustomers = useCallback(async () => {
+    if (!isAuthorized) return;
+    try {
+      const [prods, custs] = await Promise.all([
+        productService.getProducts({ size: 80 }),
+        customerService.getActive()
+      ]);
+      setProducts(Array.isArray(prods) ? prods : []);
+      setCustomers(Array.isArray(custs) ? custs : []);
+    } catch {
+      const [cachedProds, cachedCusts] = await Promise.all([
+        offlineSyncManager.getCachedProducts(),
+        offlineSyncManager.getCachedCustomers()
+      ]);
+      if (cachedProds?.length) setProducts(cachedProds);
+      if (cachedCusts?.length) setCustomers(cachedCusts);
+    }
+  }, [isAuthorized]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCatalogAndCustomers();
+    }, [loadCatalogAndCustomers])
+  );
+
+  const totals = useMemo(
+    () => calculateQuickSaleTotals(cartItems, retailDiscount),
+    [cartItems, retailDiscount]
+  );
+
+  const matchingProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return products.slice(0, 8);
+    return products
+      .filter((p) => {
+        const name = String(p.name || '').toLowerCase();
+        const sku = String(p.sku || '').toLowerCase();
+        const barcode = String(p.barcode || '').toLowerCase();
+        const brand = String(p.brandName || '').toLowerCase();
+        return name.includes(q) || sku.includes(q) || barcode.includes(q) || brand.includes(q);
+      })
+      .slice(0, 10);
+  }, [products, searchQuery]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.phoneNumber || '').includes(q) ||
+        String(c.company || '').toLowerCase().includes(q)
+    );
+  }, [customers, customerSearch]);
+
+  const handleBarcodeQuickAdd = async () => {
+    const code = barcodeInput.trim();
+    if (!code || lookingUpBarcode) return;
+
+    const localMatch = products.find(
+      (p) =>
+        String(p.barcode || '').toLowerCase() === code.toLowerCase() ||
+        String(p.sku || '').toLowerCase() === code.toLowerCase()
+    );
+    if (localMatch) {
+      quickSaleCart.addProduct(localMatch, 1);
+      setBarcodeInput('');
+      return;
+    }
+
+    try {
+      setLookingUpBarcode(true);
+      const found = await productService.getByBarcode(code);
+      if (found?.id) {
+        quickSaleCart.addProduct(found, 1);
+        setBarcodeInput('');
+      }
+    } catch {
+      Alert.alert('Not Found', `No product matches barcode or SKU "${code}".`);
+    } finally {
+      setLookingUpBarcode(false);
+    }
+  };
+
+  const resolveCustomerForSale = async () => {
+    if (customerMode === 'EXISTING') {
+      if (!selectedCustomer?.id) {
+        throw new Error('Please choose an existing customer or switch to Walk-in.');
+      }
+      return {
+        customerId: selectedCustomer.id,
+        customerName: selectedCustomer.name,
+        customerPhone: selectedCustomer.phoneNumber || ''
+      };
+    }
+
+    const cleanName = walkInName.trim() || 'Walk-in Customer';
+    const cleanPhone = walkInPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+      throw new Error('Enter a valid 10-digit WhatsApp mobile number for the Walk-in customer.');
+    }
+
+    const existing = customers.find((c) => String(c.phoneNumber || '').replace(/\D/g, '').endsWith(cleanPhone.slice(-10)));
+    if (existing) {
+      return {
+        customerId: existing.id,
+        customerName: existing.name,
+        customerPhone: existing.phoneNumber
+      };
+    }
+
+    const created = await customerService.create({
+      name: cleanName,
+      phoneNumber: cleanPhone.slice(-10),
+      customerType: 'RETAIL',
+      isActive: true
+    });
+    return {
+      customerId: created.id,
+      customerName: created.name,
+      customerPhone: created.phoneNumber
+    };
+  };
+
+  const handleCompleteSale = async () => {
+    if (!cartItems.length) {
+      Alert.alert('Empty Cart', 'Add at least one product before completing the sale.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const snapshotItems = [...cartItems];
+      const snapshotTotals = { ...totals };
+      const forcedOffline = await offlineSyncManager.isForcedOffline();
+
+      const customerPhoneDisplay =
+        customerMode === 'EXISTING' ? selectedCustomer?.phoneNumber : walkInPhone.trim();
+      const customerNameDisplay =
+        customerMode === 'EXISTING' ? selectedCustomer?.name : walkInName.trim() || 'Walk-in Customer';
+
+      if (forcedOffline) {
+        await offlineSyncManager.enqueueQuotation({
+          customerId: selectedCustomer?.id || null,
+          customerName: customerNameDisplay,
+          customerPhone: customerPhoneDisplay,
+          taxPercentage: snapshotTotals.effectiveTaxPercentage,
+          discount: snapshotTotals.discountAmount,
+          subtotal: snapshotTotals.subtotal,
+          taxAmount: snapshotTotals.totalTax,
+          total: snapshotTotals.grandTotal,
+          notes: `POS Quick Sale (${paymentMethod})`,
+          items: snapshotItems.map((item) => ({
+            productId: item.id,
+            productName: item.name,
+            productSku: item.sku,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            discountPercentage: item.discountPercentage || 0,
+            lineTotal: calculateQuickSaleLine(item).lineTotal
+          }))
+        });
+        quickSaleCart.clear();
+        setRetailDiscount('0');
+        setReceipt({
+          order: { orderNumber: `POS-OFFLINE-${Date.now().toString().slice(-5)}` },
+          items: snapshotItems,
+          totals: snapshotTotals,
+          customerName: customerNameDisplay,
+          customerPhone: customerPhoneDisplay,
+          paymentMethod,
+          isOfflineDraft: true
+        });
+        setShowReceipt(true);
+        return;
+      }
+
+      const resolvedCustomer = await resolveCustomerForSale();
+
+      const orderPayload = {
+        customerId: resolvedCustomer.customerId,
+        orderDate: todayIso(),
+        deliveryDate: todayIso(),
+        status: 'CONFIRMED',
+        taxPercentage: snapshotTotals.effectiveTaxPercentage,
+        discount: snapshotTotals.discountAmount,
+        shippingCharge: 0,
+        notes: `Quick Sale POS (${paymentMethod})`,
+        items: snapshotItems.map((item) => ({
+          productId: item.id,
+          quantity: Number(item.quantity) || 1,
+          unitPrice: Number(item.unitPrice) || 0,
+          discountPercentage: Number(item.discountPercentage) || 0
+        }))
+      };
+
+      const createdOrder = await orderService.create(orderPayload);
+      const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
+
+      if (apiPaymentMethod && createdOrder?.id) {
+        const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? snapshotTotals.grandTotal);
+        if (payAmount > 0) {
+          await paymentService.create(
+            {
+              orderId: createdOrder.id,
+              paymentDate: todayIso(),
+              amount: payAmount,
+              paymentMethod: apiPaymentMethod,
+              notes: 'Counter Quick Sale immediate settlement'
+            },
+            `pos-${createdOrder.id}-${Date.now()}`
+          );
+        }
+      }
+
+      quickSaleCart.clear();
+      setRetailDiscount('0');
+      await loadCatalogAndCustomers();
+
+      setReceipt({
+        order: createdOrder,
+        items: snapshotItems,
+        totals: snapshotTotals,
+        customerName: resolvedCustomer.customerName,
+        customerPhone: resolvedCustomer.customerPhone,
+        paymentMethod,
+        isOfflineDraft: false
+      });
+      setShowReceipt(true);
+    } catch (err) {
+      Alert.alert('Checkout Failed', getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!isAuthorized) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title="Quick Sale POS" subtitle="Counter Billing" />
+        <EmptyView
+          icon={AlertTriangle}
+          title="Access Restricted"
+          message="Retail billing and POS checkout are restricted to ADMIN, MANAGER, and SALES roles."
+        />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen padded={false}>
+      <AppHeader
+        title="Quick Sale"
+        subtitle="Counter POS & GST Billing"
+        showThemeToggle
+        rightAction={
+          cartItems.length > 0 ? (
+            <TouchableOpacity
+              onPress={() => quickSaleCart.clear()}
+              style={styles.clearAction}
+              accessibilityLabel="Clear cart"
+            >
+              <Trash2 size={16} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : null
+        }
+      />
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Barcode / SKU Quick Add + Search */}
+        <StaggeredFadeSlide index={0}>
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.barcodeRow}>
+              <View style={[styles.inputBox, { backgroundColor: colors.background, borderColor: colors.border, flex: 1 }]}>
+                <Barcode size={16} color={colors.primary} />
+                <TextInput
+                  placeholder="Scan or type Barcode / SKU..."
+                  placeholderTextColor={colors.muted}
+                  value={barcodeInput}
+                  onChangeText={setBarcodeInput}
+                  onSubmitEditing={handleBarcodeQuickAdd}
+                  autoCapitalize="characters"
+                  style={[styles.inputField, typography.mono, { color: colors.text }]}
+                />
+              </View>
+              <ScalePressable
+                onPress={handleBarcodeQuickAdd}
+                disabled={lookingUpBarcode}
+                style={[styles.quickAddBtn, { backgroundColor: colors.primary }]}
+              >
+                {lookingUpBarcode ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Plus size={15} color="#FFFFFF" />
+                    <Text style={styles.quickAddBtnText}>Add</Text>
+                  </>
+                )}
+              </ScalePressable>
+            </View>
+
+            <View style={[styles.inputBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 8 }]}>
+              <Search size={15} color={colors.muted} />
+              <TextInput
+                placeholder="Search catalog fixtures by name, SKU, brand..."
+                placeholderTextColor={colors.muted}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                style={[styles.inputField, { color: colors.text }]}
+              />
+            </View>
+
+            {/* Quick Pick Horizontal Catalog Strip */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catalogStrip}>
+              {matchingProducts.map((prod) => (
+                <ScalePressable
+                  key={prod.id}
+                  onPress={() => quickSaleCart.addProduct(prod, 1)}
+                  style={[
+                    styles.catalogChip,
+                    { backgroundColor: colors.background, borderColor: colors.border }
+                  ]}
+                >
+                  <Text style={[styles.catalogChipName, { color: colors.text }]} numberOfLines={1}>
+                    {prod.name}
+                  </Text>
+                  <Text style={[styles.catalogChipMeta, typography.mono, { color: colors.primary }]}>
+                    {formatMoney(prod.sellingPrice)}
+                  </Text>
+                  <Text style={[styles.catalogChipStock, { color: colors.muted }]}>
+                    {prod.sku} • Stock {prod.stockQuantity ?? 0}
+                  </Text>
+                </ScalePressable>
+              ))}
+            </ScrollView>
+          </View>
+        </StaggeredFadeSlide>
+
+        {/* Cart Items */}
+        <StaggeredFadeSlide index={1}>
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.titleIconRow}>
+                <Zap size={16} color={colors.primary} />
+                <Text style={[styles.cardTitle, { color: colors.text }]}>
+                  Billing Cart ({totals.itemCount})
+                </Text>
+              </View>
+              <StatusPill label={`${cartItems.length} SKUs`} type="info" size="sm" />
+            </View>
+
+            {cartItems.length === 0 ? (
+              <View style={styles.emptyCart}>
+                <Text style={[styles.emptyCartText, { color: colors.muted }]}>
+                  Tap any product above or enter a SKU/barcode to start billing.
+                </Text>
+              </View>
+            ) : (
+              cartItems.map((item) => {
+                const line = calculateQuickSaleLine(item);
+                return (
+                  <View key={item.id} style={[styles.cartRow, { borderTopColor: colors.borderLight }]}>
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={[styles.cartItemName, { color: colors.text }]} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <Text style={[styles.cartItemMeta, typography.mono, { color: colors.muted }]}>
+                        {item.sku} • {formatMoney(item.unitPrice)} + {line.gstRate}% GST
+                      </Text>
+                    </View>
+
+                    <View style={[styles.stepper, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                      <TouchableOpacity
+                        onPress={() => quickSaleCart.updateQuantity(item.id, -1)}
+                        style={styles.stepBtn}
+                        accessibilityLabel="Decrease quantity"
+                      >
+                        <Minus size={14} color={colors.text} />
+                      </TouchableOpacity>
+                      <Text style={[styles.stepVal, typography.tabularNumber, { color: colors.text }]}>
+                        {item.quantity}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => quickSaleCart.updateQuantity(item.id, 1)}
+                        style={styles.stepBtn}
+                        accessibilityLabel="Increase quantity"
+                      >
+                        <Plus size={14} color={colors.primary} />
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={[styles.cartLineTotal, typography.tabularNumber, { color: colors.text }]}>
+                      {formatMoney(line.lineTotal)}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
+          </View>
+        </StaggeredFadeSlide>
+
+        {/* Customer & Payment Selector */}
+        <StaggeredFadeSlide index={2}>
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.cardTitle, { color: colors.text, marginBottom: 10 }]}>Customer & Billing</Text>
+
+            <View style={styles.segmentRow}>
+              <TouchableOpacity
+                onPress={() => setCustomerMode('WALK_IN')}
+                style={[
+                  styles.segmentBtn,
+                  {
+                    backgroundColor: customerMode === 'WALK_IN' ? colors.primary : colors.background,
+                    borderColor: customerMode === 'WALK_IN' ? colors.primary : colors.border
+                  }
+                ]}
+              >
+                <UserPlus size={14} color={customerMode === 'WALK_IN' ? '#FFFFFF' : colors.text} />
+                <Text style={[styles.segmentText, { color: customerMode === 'WALK_IN' ? '#FFFFFF' : colors.text }]}>
+                  Walk-in Customer
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  setCustomerMode('EXISTING');
+                  setShowCustomerModal(true);
+                }}
+                style={[
+                  styles.segmentBtn,
+                  {
+                    backgroundColor: customerMode === 'EXISTING' ? colors.primary : colors.background,
+                    borderColor: customerMode === 'EXISTING' ? colors.primary : colors.border
+                  }
+                ]}
+              >
+                <User size={14} color={customerMode === 'EXISTING' ? '#FFFFFF' : colors.text} />
+                <Text style={[styles.segmentText, { color: customerMode === 'EXISTING' ? '#FFFFFF' : colors.text }]}>
+                  Existing Account
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {customerMode === 'WALK_IN' ? (
+              <View style={styles.walkInGrid}>
+                <TextInput
+                  placeholder="Customer Name"
+                  placeholderTextColor={colors.muted}
+                  value={walkInName}
+                  onChangeText={setWalkInName}
+                  style={[styles.smallInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                />
+                <TextInput
+                  placeholder="10-digit WhatsApp Mobile *"
+                  placeholderTextColor={colors.muted}
+                  keyboardType="phone-pad"
+                  maxLength={13}
+                  value={walkInPhone}
+                  onChangeText={setWalkInPhone}
+                  style={[styles.smallInput, typography.mono, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                />
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={() => setShowCustomerModal(true)}
+                style={[styles.selectedCustBox, { backgroundColor: colors.background, borderColor: colors.border }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.selectedCustName, { color: colors.text }]}>
+                    {selectedCustomer?.name || 'Tap to choose customer'}
+                  </Text>
+                  <Text style={[styles.selectedCustMeta, typography.mono, { color: colors.muted }]}>
+                    {selectedCustomer?.phoneNumber || 'Search CRM customers'}
+                  </Text>
+                </View>
+                <Text style={[styles.changeLink, { color: colors.primary }]}>Change</Text>
+              </TouchableOpacity>
+            )}
+
+            <Text style={[styles.fieldLabel, { color: colors.muted, marginTop: 12 }]}>Payment Mode</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.payChipsRow}>
+              {QUICK_SALE_PAYMENT_METHODS.map((pm) => {
+                const active = paymentMethod === pm.key;
+                return (
+                  <TouchableOpacity
+                    key={pm.key}
+                    onPress={() => setPaymentMethod(pm.key)}
+                    style={[
+                      styles.payChip,
+                      {
+                        backgroundColor: active ? colors.primarySubtle : colors.background,
+                        borderColor: active ? colors.primary : colors.border
+                      }
+                    ]}
+                  >
+                    <Text style={[styles.payChipText, { color: active ? colors.primary : colors.textSecondary }]}>
+                      {pm.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <View style={[styles.discountRow, { borderTopColor: colors.borderLight }]}>
+              <Text style={[styles.fieldLabel, { color: colors.muted }]}>Retail Discount (INR)</Text>
+              <TextInput
+                value={retailDiscount}
+                onChangeText={setRetailDiscount}
+                keyboardType="numeric"
+                style={[
+                  styles.discountInput,
+                  typography.mono,
+                  { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }
+                ]}
+              />
+            </View>
+          </View>
+        </StaggeredFadeSlide>
+
+        {/* GST Summary + Complete Sale CTA */}
+        <StaggeredFadeSlide index={3}>
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.summaryLine}>
+              <Text style={[styles.summaryLabel, { color: colors.muted }]}>Taxable Subtotal</Text>
+              <Text style={[styles.summaryVal, typography.tabularNumber, { color: colors.text }]}>
+                {formatMoney(totals.subtotal)}
+              </Text>
+            </View>
+            <View style={styles.summaryLine}>
+              <Text style={[styles.summaryLabel, { color: colors.muted }]}>CGST + SGST</Text>
+              <Text style={[styles.summaryVal, typography.tabularNumber, { color: colors.text }]}>
+                {formatMoney(totals.totalTax)}
+              </Text>
+            </View>
+            <View style={[styles.grandTotalLine, { borderTopColor: colors.border }]}>
+              <Text style={[styles.grandLabel, { color: colors.text }]}>Net Payable</Text>
+              <Text style={[styles.grandVal, typography.tabularNumber, { color: colors.primary }]}>
+                {formatMoney(totals.grandTotal)}
+              </Text>
+            </View>
+
+            <ScalePressable
+              onPress={handleCompleteSale}
+              disabled={submitting || cartItems.length === 0}
+              style={[
+                styles.checkoutBtn,
+                {
+                  backgroundColor: colors.primary,
+                  opacity: submitting || cartItems.length === 0 ? 0.55 : 1
+                }
+              ]}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Receipt size={18} color="#FFFFFF" />
+                  <Text style={styles.checkoutBtnText}>Complete Sale & Generate Bill</Text>
+                </>
+              )}
+            </ScalePressable>
+          </View>
+        </StaggeredFadeSlide>
+      </ScrollView>
+
+      {/* Customer Picker Bottom Sheet */}
+      <AnimatedBottomSheet visible={showCustomerModal} onClose={() => setShowCustomerModal(false)} maxHeight="80%">
+        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+          <Text style={[styles.modalTitle, { color: colors.text }]}>Select Customer</Text>
+          <View style={[styles.inputBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 8 }]}>
+            <Search size={15} color={colors.muted} />
+            <TextInput
+              placeholder="Search name, phone, company..."
+              placeholderTextColor={colors.muted}
+              value={customerSearch}
+              onChangeText={setCustomerSearch}
+              style={[styles.inputField, { color: colors.text }]}
+            />
+          </View>
+        </View>
+        <FlatList
+          data={filteredCustomers}
+          keyExtractor={(c) => String(c.id)}
+          contentContainerStyle={{ padding: 12 }}
+          renderItem={({ item }) => {
+            const isPicked = selectedCustomer?.id === item.id;
+            return (
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedCustomer(item);
+                  setShowCustomerModal(false);
+                }}
+                style={[
+                  styles.custPickRow,
+                  { borderColor: isPicked ? colors.primary : colors.border, backgroundColor: colors.background }
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.custPickName, { color: colors.text }]}>{item.name}</Text>
+                  <Text style={[styles.custPickSub, typography.mono, { color: colors.muted }]}>
+                    {item.phoneNumber} {item.city ? `• ${item.city}` : ''}
+                  </Text>
+                </View>
+                {isPicked ? <Check size={16} color={colors.primary} /> : null}
+              </TouchableOpacity>
+            );
+          }}
+        />
+      </AnimatedBottomSheet>
+
+      <GstInvoiceModal
+        visible={showReceipt}
+        receipt={receipt}
+        onClose={() => {
+          setShowReceipt(false);
+          navigation?.setParams?.({});
+        }}
+      />
+    </Screen>
+  );
+};
+
+const styles = StyleSheet.create({
+  scrollContent: {
+    padding: 12,
+    paddingBottom: 32,
+    gap: 10
+  },
+  clearAction: {
+    padding: 6
+  },
+  card: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12
+  },
+  barcodeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center'
+  },
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7
+  },
+  inputField: {
+    flex: 1,
+    fontSize: 13,
+    paddingVertical: 2
+  },
+  quickAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10
+  },
+  quickAddBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  catalogStrip: {
+    marginTop: 10
+  },
+  catalogChip: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    marginRight: 8,
+    width: 158
+  },
+  catalogChipName: {
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  catalogChipMeta: {
+    fontSize: 13,
+    fontWeight: '900',
+    marginTop: 4
+  },
+  catalogChipStock: {
+    fontSize: 10,
+    marginTop: 2
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6
+  },
+  titleIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontWeight: '900'
+  },
+  emptyCart: {
+    paddingVertical: 18,
+    alignItems: 'center'
+  },
+  emptyCartText: {
+    fontSize: 12,
+    textAlign: 'center'
+  },
+  cartRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    gap: 8
+  },
+  cartItemName: {
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  cartItemMeta: {
+    fontSize: 11,
+    marginTop: 2
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 8
+  },
+  stepBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6
+  },
+  stepVal: {
+    fontSize: 13,
+    fontWeight: '800',
+    minWidth: 22,
+    textAlign: 'center'
+  },
+  cartLineTotal: {
+    fontSize: 13,
+    fontWeight: '800',
+    minWidth: 74,
+    textAlign: 'right'
+  },
+  segmentRow: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 9
+  },
+  segmentText: {
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  walkInGrid: {
+    gap: 8,
+    marginTop: 10
+  },
+  smallInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13
+  },
+  selectedCustBox: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  selectedCustName: {
+    fontSize: 13,
+    fontWeight: '800'
+  },
+  selectedCustMeta: {
+    fontSize: 11,
+    marginTop: 2
+  },
+  changeLink: {
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  fieldLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4
+  },
+  payChipsRow: {
+    gap: 8,
+    marginTop: 8
+  },
+  payChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6
+  },
+  payChipText: {
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  discountRow: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  discountInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    width: 110,
+    textAlign: 'right',
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  summaryLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4
+  },
+  summaryLabel: {
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  summaryVal: {
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  grandTotalLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: 1
+  },
+  grandLabel: {
+    fontSize: 15,
+    fontWeight: '900'
+  },
+  grandVal: {
+    fontSize: 22,
+    fontWeight: '900'
+  },
+  checkoutBtn: {
+    marginTop: 12,
+    borderRadius: 10,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8
+  },
+  checkoutBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '900'
+  },
+  modalHeader: {
+    padding: 14,
+    borderBottomWidth: 1
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '900'
+  },
+  custPickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+    marginBottom: 8
+  },
+  custPickName: {
+    fontSize: 14,
+    fontWeight: '800'
+  },
+  custPickSub: {
+    fontSize: 11,
+    marginTop: 2
+  }
+});
+
+export default QuickSaleScreen;

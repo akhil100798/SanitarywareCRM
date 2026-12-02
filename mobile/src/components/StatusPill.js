@@ -1,8 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
 
-const resolveTheme = (status, type) => {
+const resolveTheme = (status, type, colors) => {
   if (type) {
     switch (type) {
       case 'success':
@@ -20,23 +20,24 @@ const resolveTheme = (status, type) => {
   }
 
   const s = String(status || '').toUpperCase();
-  if (['PAID', 'DELIVERED', 'ACCEPTED', 'ACTIVE', 'IN STOCK', 'RESOLVED', 'SUCCESS', 'CONFIRMED'].includes(s)) {
+  if (['PAID', 'DELIVERED', 'ACCEPTED', 'ACTIVE', 'IN STOCK', 'RESOLVED', 'SUCCESS', 'CONFIRMED', 'SYNCED'].includes(s)) {
     return { bg: colors.successBg, fg: colors.success, border: colors.successBorder };
   }
-  if (['PENDING', 'PARTIAL', 'PROCESSING', 'SENT', 'LOW STOCK', 'DISPATCHED', 'QUEUED'].includes(s)) {
+  if (['PENDING', 'PENDING_SYNC', 'SYNCING', 'PARTIAL', 'PROCESSING', 'SENT', 'LOW STOCK', 'DISPATCHED', 'QUEUED', 'READY_TO_SHIP', 'SHIPPED'].includes(s)) {
     return { bg: colors.warningBg, fg: colors.warning, border: colors.warningBorder };
   }
-  if (['UNPAID', 'CANCELLED', 'REJECTED', 'INACTIVE', 'EXPIRED', 'OUT OF STOCK', 'OVERDUE', 'FAILED', 'HIGH'].includes(s)) {
+  if (['UNPAID', 'CANCELLED', 'REJECTED', 'INACTIVE', 'EXPIRED', 'OUT OF STOCK', 'OVERDUE', 'FAILED', 'HIGH', 'SYNC_ERROR', 'CONFLICT', 'MAX_RETRIES_EXCEEDED'].includes(s)) {
     return { bg: colors.dangerBg, fg: colors.danger, border: colors.dangerBorder };
   }
   return { bg: colors.infoBg, fg: colors.info, border: colors.infoBorder };
 };
 
 const StatusPill = ({ label, status, type, size = 'sm', style }) => {
+  const { colors } = useTheme();
   const displayLabel = label || status || '';
   if (!displayLabel) return null;
 
-  const theme = resolveTheme(displayLabel, type);
+  const theme = resolveTheme(displayLabel, type, colors);
   const isSm = size === 'sm';
 
   return (
