@@ -461,4 +461,33 @@ class OrderServiceImplTest {
         verify(quotationRepository).save(quotation);
         verify(orderRepository).deleteById(209L);
     }
+
+    @Test
+    void createOrder_NullOrderDate_DefaultsToToday() {
+        OrderDTO dto = new OrderDTO();
+        dto.setItems(List.of(new OrderDTO.OrderItemDTO()));
+
+        Product product = product(1L, "SKU-1", 10);
+        OrderItem item = new OrderItem();
+        item.setProduct(product);
+        item.setQuantity(1);
+        item.setUnitPrice(BigDecimal.valueOf(500));
+        item.calculateLineTotal();
+
+        Order mapped = new Order();
+        mapped.setOrderDate(null);
+
+        when(orderMapper.toEntity(dto)).thenReturn(mapped);
+        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(accessControlService.currentUser()).thenReturn(new User());
+        when(orderMapper.toItemEntity(any(OrderDTO.OrderItemDTO.class), any(Order.class))).thenReturn(item);
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderMapper.toDTO(any(Order.class))).thenReturn(new OrderDTO());
+
+        orderService.createOrder(dto);
+
+        verify(orderRepository).save(org.mockito.ArgumentMatchers.argThat(saved ->
+                java.time.LocalDate.now().equals(saved.getOrderDate())
+        ));
+    }
 }

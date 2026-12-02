@@ -64,6 +64,9 @@ public class OrderServiceImpl implements OrderService {
         if (order.getOrderNumber() == null || order.getOrderNumber().isEmpty()) {
             order.setOrderNumber(generateOrderNumber());
         }
+        if (order.getOrderDate() == null) {
+            order.setOrderDate(LocalDate.now());
+        }
         if (orderDTO.getStatus() != null && !orderDTO.getStatus().isBlank()) {
             order.setStatus(parseOrderStatus(orderDTO.getStatus()));
         }

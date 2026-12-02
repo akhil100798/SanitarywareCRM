@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -54,6 +55,9 @@ public class QuotationServiceImpl implements QuotationService {
         // Set quotation number if not provided
         if (quotation.getQuotationNumber() == null || quotation.getQuotationNumber().isEmpty()) {
             quotation.setQuotationNumber(generateQuotationNumber());
+        }
+        if (quotation.getQuotationDate() == null) {
+            quotation.setQuotationDate(LocalDate.now());
         }
 
         if (quotation.getShareToken() == null || quotation.getShareToken().isBlank()) {

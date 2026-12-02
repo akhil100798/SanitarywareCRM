@@ -205,4 +205,41 @@ class QuotationServiceImplTest {
         assertEquals("Cannot accept an expired quotation", ex.getMessage());
         verify(quotationRepository, never()).save(any());
     }
+
+    @Test
+    void createQuotation_NullQuotationDate_DefaultsToToday() {
+        QuotationDTO dto = new QuotationDTO();
+        dto.setCustomerId(1L);
+        dto.setValidUntil(LocalDate.now().plusDays(7));
+        QuotationDTO.QuotationItemDTO itemDTO = new QuotationDTO.QuotationItemDTO();
+        itemDTO.setProductId(10L);
+        itemDTO.setQuantity(1);
+        itemDTO.setUnitPrice(BigDecimal.valueOf(500));
+        dto.setItems(List.of(itemDTO));
+
+        Quotation quotation = new Quotation();
+        quotation.setCustomer(new Customer());
+        quotation.setQuotationDate(null);
+        quotation.setTaxPercentage(BigDecimal.ZERO);
+        quotation.setDiscount(BigDecimal.ZERO);
+
+        QuotationItem item = new QuotationItem();
+        item.setProduct(new Product());
+        item.setQuantity(1);
+        item.setUnitPrice(BigDecimal.valueOf(500));
+        item.calculateLineTotal();
+
+        when(quotationMapper.toEntity(dto)).thenReturn(quotation);
+        when(accessControlService.currentUser()).thenReturn(new User());
+        when(quotationMapper.toItemEntity(any(), any())).thenReturn(item);
+        when(quotationRepository.findByQuotationNumber(anyString())).thenReturn(Optional.empty());
+        when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(quotationMapper.toDTO(any(Quotation.class))).thenReturn(new QuotationDTO());
+
+        quotationService.createQuotation(dto);
+
+        verify(quotationRepository).save(argThat(saved ->
+                LocalDate.now().equals(saved.getQuotationDate())
+        ));
+    }
 }

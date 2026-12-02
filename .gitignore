@@ -87,5 +87,6 @@ Thumbs.db
 .antigravity/
 scratch/
 audit-artifacts/
+MANUAL_E2E_AND_CONFIDENCE_REPORT.md
 replay_pid*.log
 hs_err_pid*.log

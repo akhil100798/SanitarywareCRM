@@ -15,6 +15,7 @@ import { getErrorMessage } from '../api/client';
 import { brandService, categoryService, productService } from '../api/services';
 import { useTheme } from '../context/ThemeContext';
 import { typography } from '../theme/tokens';
+import { isCatalogPdfImportDisabled } from '../utils/catalogImport';
 import { AnimatedBottomSheet, ScalePressable } from './AnimatedPrimitives';
 import FormErrorBanner from './FormErrorBanner';
 
@@ -608,30 +609,36 @@ const AddCatalogModal = ({ visible, onClose, onSuccess }) => {
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
-        <ScalePressable
-          onPress={
-            activeTab === 'PDF'
-              ? (pdfPreview ? handleConfirmBrandPdfImport : handlePreviewBrandPdf)
-              : handleCreateProduct
-          }
-          disabled={saving}
-          style={[styles.submitBtn, { backgroundColor: colors.primary, opacity: saving ? 0.6 : 1 }]}
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              {activeTab === 'PDF' ? <UploadCloud size={17} color="#FFFFFF" /> : <PackagePlus size={17} color="#FFFFFF" />}
-              <Text style={styles.submitText}>
-                {activeTab === 'PDF'
-                  ? (pdfPreview
-                      ? `Import ${(pdfPreview.createCount || 0) + (pdfPreview.updateCount || 0)} Products`
-                      : 'Scan & Preview PDF')
-                  : 'Save Product to Catalog'}
-              </Text>
-            </>
-          )}
-        </ScalePressable>
+        {(() => {
+          const pdfImportDisabled = activeTab === 'PDF' && isCatalogPdfImportDisabled(pdfPreview);
+          const submitDisabled = saving || pdfImportDisabled;
+          return (
+            <ScalePressable
+              onPress={
+                activeTab === 'PDF'
+                  ? (pdfPreview ? handleConfirmBrandPdfImport : handlePreviewBrandPdf)
+                  : handleCreateProduct
+              }
+              disabled={submitDisabled}
+              style={[styles.submitBtn, { backgroundColor: colors.primary, opacity: submitDisabled ? 0.6 : 1 }]}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  {activeTab === 'PDF' ? <UploadCloud size={17} color="#FFFFFF" /> : <PackagePlus size={17} color="#FFFFFF" />}
+                  <Text style={styles.submitText}>
+                    {activeTab === 'PDF'
+                      ? (pdfPreview
+                          ? `Import ${(pdfPreview.createCount || 0) + (pdfPreview.updateCount || 0)} Products`
+                          : 'Scan & Preview PDF')
+                      : 'Save Product to Catalog'}
+                  </Text>
+                </>
+              )}
+            </ScalePressable>
+          );
+        })()}
       </View>
     </AnimatedBottomSheet>
   );
