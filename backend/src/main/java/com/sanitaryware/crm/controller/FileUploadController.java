@@ -72,9 +72,13 @@ public class FileUploadController {
     }
 
     private ResponseEntity<Resource> serveFile(String type, String fileName, HttpServletRequest request) {
+        validateDownloadFileName(fileName);
         fileDownloadAuthorizationService.authorizeDownload(type, fileName);
         // Load file as Resource
         Resource resource = fileUploadService.loadFileAsResource(type + "/" + fileName);
+        if (resource == null || !resource.exists() || !resource.isReadable()) {
+            throw new com.sanitaryware.crm.exception.ResourceNotFoundException("File not found");
+        }
 
         // Try to determine file's content type
         String contentType = null;
@@ -108,6 +112,14 @@ public class FileUploadController {
                 .contentType(MediaType.parseMediaType(contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition + "; filename=\"" + resource.getFilename() + "\"")
                 .body(resource);
+    }
+
+    private void validateDownloadFileName(String fileName) {
+        if (fileName == null || fileName.isBlank() || fileName.startsWith(".")
+                || fileName.contains("..") || fileName.contains("/") || fileName.contains("\\")
+                || fileName.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Invalid file name");
+        }
     }
 
     private String normalizeAndValidateType(String type) {

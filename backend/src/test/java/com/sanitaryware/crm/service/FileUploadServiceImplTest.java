@@ -191,7 +191,16 @@ class FileUploadServiceImplTest {
 
         when(mockS3.getObject(any(GetObjectRequest.class)))
                 .thenThrow(NoSuchKeyException.builder().message("Missing").build());
-        assertThrows(RuntimeException.class, () -> service.loadFileAsResource("products/missing.png"));
+        assertThrows(com.sanitaryware.crm.exception.ResourceNotFoundException.class,
+                () -> service.loadFileAsResource("products/missing.png"));
+    }
+
+    @Test
+    void localLoadFileAsResourceRejectsMissingFileAsNotFound() {
+        FileUploadServiceImpl service = new FileUploadServiceImpl(directory.toString());
+
+        assertThrows(com.sanitaryware.crm.exception.ResourceNotFoundException.class,
+                () -> service.loadFileAsResource("products/missing.png"));
     }
 
     @Test

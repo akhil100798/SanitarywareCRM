@@ -99,6 +99,27 @@ class GlobalExceptionHandlerTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
+    void unsupportedContentTypeReturns415JsonError() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("not-json"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(415))
+                .andExpect(jsonPath("$.message").value("Content-Type is not supported"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void whitespaceNumericPathIdReturnsSanitizedBadRequest() throws Exception {
+        mockMvc.perform(get("/api/products/{id}", " "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request"))
+                .andExpect(this::assertSanitized);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
     void nonexistentApiRouteReturnsSanitizedNotFound() throws Exception {
         mockMvc.perform(get("/api/does-not-exist"))
                 .andExpect(status().isNotFound())
@@ -147,7 +168,17 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.error").value("Unauthorized"))
                 .andExpect(jsonPath("$.message").value("Authentication is required"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(this::assertSanitized);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void unsupportedMethodReturns405() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/products/search"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.message").value("HTTP method not allowed"));
     }
 
     @Test

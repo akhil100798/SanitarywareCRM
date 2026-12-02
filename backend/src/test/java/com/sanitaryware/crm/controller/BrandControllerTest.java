@@ -15,6 +15,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import org.springframework.http.MediaType;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 @ExtendWith(MockitoExtension.class)
 class BrandControllerTest {
@@ -51,5 +54,22 @@ class BrandControllerTest {
                 .andExpect(jsonPath("$.validationErrors.name").value("Brand name is required"));
 
         verifyNoInteractions(brandService);
+    }
+
+    @Test
+    void createBrandWithUnsupportedContentTypeReturns415() throws Exception {
+        mockMvc.perform(post("/api/brands")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("not-json"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(415));
+    }
+
+    @Test
+    void getBrandWithWhitespaceIdReturns400() throws Exception {
+        mockMvc.perform(get("/api/brands/{id}", " "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request"));
     }
 }

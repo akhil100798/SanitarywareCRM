@@ -7,6 +7,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -258,21 +259,24 @@ public class FileUploadServiceImpl implements FileUploadService {
                 Long length = objectStream.response() != null ? objectStream.response().contentLength() : null;
                 return new NamedInputStreamResource(objectStream, extractLeafFileName(normalizedKey), length);
             } catch (NoSuchKeyException ex) {
-                throw new RuntimeException("File not found " + fileName, ex);
+                throw new ResourceNotFoundException("File not found");
             } catch (S3Exception ex) {
-                throw new RuntimeException("File not found " + fileName, ex);
+                if (ex.statusCode() == 404) {
+                    throw new ResourceNotFoundException("File not found");
+                }
+                throw ex;
             }
         }
 
         try {
             Path filePath = resolveLocalPath(normalizedKey);
             Resource resource = new UrlResource(filePath.toUri());
-            if (resource.exists()) {
+            if (resource.exists() && resource.isReadable()) {
                 return resource;
             }
-            throw new RuntimeException("File not found " + fileName);
+            throw new ResourceNotFoundException("File not found");
         } catch (MalformedURLException ex) {
-            throw new RuntimeException("File not found " + fileName, ex);
+            throw new ResourceNotFoundException("File not found");
         }
     }
 
