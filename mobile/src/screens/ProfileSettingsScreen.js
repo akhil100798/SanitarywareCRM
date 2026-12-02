@@ -4,6 +4,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View
@@ -17,8 +18,10 @@ import {
   Info,
   LogOut,
   Mail,
+  Moon,
   Shield,
   Smartphone,
+  Sun,
   User
 } from 'lucide-react-native';
 import { API_BASE_URL } from '../api/config';
@@ -26,13 +29,15 @@ import AppHeader from '../components/AppHeader';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { colors, spacing } from '../theme/colors';
 import { offlineSyncManager } from '../utils/offlineSyncManager';
 
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v2.0.0-swiss';
 
 const ProfileSettingsScreen = ({ navigation }) => {
   const { user, logout } = useAuth();
+  const { colors: themeColors, isDark, toggleTheme } = useTheme();
   const [pendingQueueCount, setPendingQueueCount] = useState(0);
 
   useEffect(() => {
@@ -101,6 +106,34 @@ const ProfileSettingsScreen = ({ navigation }) => {
                 <StatusPill label={role} status={role} type="info" size="sm" />
               </View>
             </View>
+          </View>
+        </View>
+
+        {/* Appearance / Dark Mode Toggle Card */}
+        <View style={[styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
+          <View style={styles.cardHeaderRow}>
+            <View style={[styles.iconWrap, { backgroundColor: themeColors.primarySubtle, borderColor: themeColors.primaryBorder }]}>
+              {isDark ? (
+                <Moon color={themeColors.primary} size={20} />
+              ) : (
+                <Sun color={themeColors.primary} size={20} />
+              )}
+            </View>
+            <View style={styles.cardHeaderTextWrap}>
+              <Text style={[styles.cardSectionTitle, { color: themeColors.text }]}>
+                Swiss Ceramic Appearance
+              </Text>
+              <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>
+                {isDark ? 'Obsidian Slate Dark Mode active' : 'Porcelain & Ceramic Light Mode active'}
+              </Text>
+            </View>
+            <Switch
+              value={isDark}
+              onValueChange={toggleTheme}
+              thumbColor={isDark ? themeColors.primary : '#FFFFFF'}
+              trackColor={{ false: themeColors.border, true: themeColors.primarySubtle }}
+              accessibilityLabel="Toggle dark theme"
+            />
           </View>
         </View>
 

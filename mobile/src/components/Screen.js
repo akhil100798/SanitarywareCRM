@@ -2,9 +2,10 @@ import React, { useContext } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
 
 const Screen = ({ children, padded = true, safeTop = true }) => {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useContext(BottomTabBarHeightContext);
 
@@ -13,6 +14,7 @@ const Screen = ({ children, padded = true, safeTop = true }) => {
       style={[
         styles.safeArea,
         {
+          backgroundColor: colors.background,
           paddingTop: safeTop ? insets.top : 0,
           paddingBottom: tabBarHeight == null ? insets.bottom : 0,
           paddingLeft: insets.left,
@@ -27,8 +29,7 @@ const Screen = ({ children, padded = true, safeTop = true }) => {
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1,
-    backgroundColor: colors.background
+    flex: 1
   },
   content: {
     flex: 1

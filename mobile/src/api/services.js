@@ -22,6 +22,84 @@ const joinMeta = (...parts) => parts.filter(Boolean).join(' | ');
 const money = (value) =>
   value === null || value === undefined || value === '' ? null : `INR ${value}`;
 
+const buildFileFormData = async (asset, fallbackName = 'upload.jpg', fallbackType = 'image/jpeg') => {
+  if (typeof FormData !== 'undefined' && asset instanceof FormData) {
+    return asset;
+  }
+  const formData = new FormData();
+  if (Platform.OS === 'web') {
+    if (typeof Blob !== 'undefined' && (asset instanceof Blob || (typeof File !== 'undefined' && asset instanceof File))) {
+      formData.append('file', asset, asset.name || fallbackName);
+    } else if (asset?.file) {
+      formData.append('file', asset.file, asset.fileName || asset.file.name || fallbackName);
+    } else if (typeof asset?.uri === 'string' && (asset.uri.startsWith('blob:') || asset.uri.startsWith('data:'))) {
+      const res = await fetch(asset.uri);
+      const blob = await res.blob();
+      formData.append('file', blob, asset.fileName || fallbackName);
+    } else {
+      formData.append('file', asset);
+    }
+  } else {
+    formData.append('file', {
+      uri: asset.uri,
+      name: asset.fileName || asset.name || fallbackName,
+      type: asset.mimeType || asset.type || fallbackType
+    });
+  }
+  return formData;
+};
+
+const sanitizePdfName = (fileName) => {
+  const cleaned = (fileName || 'catalog.pdf').replace(/[^\x20-\x7E]/g, '').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned || 'catalog'}.pdf`;
+};
+
+const buildMinimalPdfContent = (title = 'Sanitaryware Catalog') => {
+  const safeTitle = String(title || 'Catalog').replace(/[()\\]/g, ' ');
+  return [
+    '%PDF-1.4',
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
+    `4 0 obj << /Length ${44 + safeTitle.length} >> stream\nBT /F1 18 Tf 72 720 Td (${safeTitle}) Tj ET\nendstream endobj`,
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+    'xref',
+    '0 6',
+    '0000000000 65535 f ',
+    '0000000009 00000 n ',
+    '0000000058 00000 n ',
+    '0000000115 00000 n ',
+    '0000000241 00000 n ',
+    '0000000360 00000 n ',
+    'trailer << /Size 6 /Root 1 0 R >>',
+    'startxref',
+    '430',
+    '%%EOF'
+  ].join('\n');
+};
+
+export const createCatalogPdfFormData = async (fileName, catalogTitle) => {
+  const safeName = sanitizePdfName(fileName);
+  const pdfContent = buildMinimalPdfContent(catalogTitle);
+  const formData = new FormData();
+
+  if (Platform.OS === 'web') {
+    const blob = new Blob([pdfContent], { type: 'application/pdf' });
+    formData.append('file', blob, safeName);
+    return formData;
+  }
+
+  const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+  const targetUri = `${baseDir}${safeName}`;
+  await FileSystem.writeAsStringAsync(targetUri, pdfContent);
+  formData.append('file', {
+    uri: targetUri,
+    name: safeName,
+    type: 'application/pdf'
+  });
+  return formData;
+};
+
 const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
   const safeFileName = (fileName || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
 
@@ -314,6 +392,20 @@ export const customerService = {
     return unwrapPage(response.data);
   },
 
+  async getAll(params = { size: 100, sort: 'id,desc' }) {
+    const response = await api.get('/customers', { params });
+    return unwrapPage(response.data);
+  },
+
+  async search(query, params = { size: 50 }) {
+    const trimmed = query?.trim();
+    if (!trimmed) {
+      return this.getAll(params);
+    }
+    const response = await api.get('/customers/search', { params: { ...params, query: trimmed } });
+    return unwrapPage(response.data);
+  },
+
   async getQuotations(customerId) {
     const response = await api.get(`/quotations/customer/${customerId}`);
     return unwrapPage(response.data);
@@ -348,11 +440,25 @@ export const productService = {
 
   async searchProducts(query, params = { size: 50 }) {
     const trimmed = query?.trim();
-    if (!trimmed) {
-      return this.getProducts(params);
-    }
-    const response = await api.get('/products/search', { params: { ...params, query: trimmed } });
+    const response = await api.get('/products', {
+      params: { ...params, ...(trimmed ? { query: trimmed } : {}) }
+    });
     return unwrapPage(response.data);
+  },
+
+  async getFilteredPage(query, params = { size: 50 }) {
+    const trimmed = query?.trim();
+    const cleanParams = Object.fromEntries(
+      Object.entries({ ...params, ...(trimmed ? { query: trimmed } : {}) })
+        .filter(([, val]) => val !== undefined && val !== null && val !== '')
+    );
+    const response = await api.get('/products', { params: cleanParams });
+    const data = response.data;
+    const content = unwrapPage(data);
+    return {
+      content,
+      totalElements: typeof data?.totalElements === 'number' ? data.totalElements : content.length
+    };
   },
 
   async getById(productId) {
@@ -373,13 +479,159 @@ export const productService = {
       params: { quantity, reason, ...(rmaCode ? { rmaCode } : {}) }
     });
     return response.data;
+  },
+
+  async create(payload) {
+    const response = await api.post('/products', payload);
+    return response.data;
+  },
+
+  async getByBarcode(barcode) {
+    const response = await api.get(`/products/barcode/${encodeURIComponent(String(barcode || '').trim())}`);
+    return response.data;
+  },
+
+  async addImage(productId, asset, isPrimary = true) {
+    const formData = await buildFileFormData(asset, `product-${productId}.jpg`, 'image/jpeg');
+    const response = await api.post(`/products/${productId}/images`, formData, {
+      params: { isPrimary },
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async previewBulkCatalog(brandId, fileOrAsset) {
+    const formData = await buildFileFormData(fileOrAsset, 'catalog.pdf', 'application/pdf');
+    const response = await api.post('/products/bulk-catalog-preview', formData, {
+      params: { brandId },
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async confirmBulkCatalog(brandId, fileOrAsset, previewSha256, selectedSkus = []) {
+    const formData = await buildFileFormData(fileOrAsset, 'catalog.pdf', 'application/pdf');
+    const params = { brandId, previewSha256, confirmed: true };
+    if (Array.isArray(selectedSkus) && selectedSkus.length > 0) {
+      selectedSkus.forEach((sku) => formData.append('selectedSkus', sku));
+    }
+    const response = await api.post('/products/bulk-catalog-upload', formData, {
+      params,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async previewBulkCatalogAsync(brandId, fileOrAsset) {
+    const formData = await buildFileFormData(fileOrAsset, 'catalog.pdf', 'application/pdf');
+    const response = await api.post('/products/bulk-catalog-preview-async', formData, {
+      params: { brandId },
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async confirmBulkCatalogAsync(brandId, fileOrAsset, previewSha256, selectedSkus = []) {
+    const formData = await buildFileFormData(fileOrAsset, 'catalog.pdf', 'application/pdf');
+    if (Array.isArray(selectedSkus) && selectedSkus.length > 0) {
+      selectedSkus.forEach((sku) => formData.append('selectedSkus', sku));
+    }
+    const response = await api.post('/products/bulk-catalog-upload-async', formData, {
+      params: { brandId, previewSha256, confirmed: true },
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  async getCatalogJobProgress(jobId) {
+    const response = await api.get(`/products/catalog-jobs/${jobId}`);
+    return response.data;
+  },
+
+  async pollCatalogJob(jobId, onProgress, { intervalMs = 1500, timeoutMs = 420000 } = {}) {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeoutMs) {
+      const status = await this.getCatalogJobProgress(jobId);
+      onProgress?.(status);
+      if (status?.status === 'COMPLETED' || status?.status === 'FAILED') {
+        return status;
+      }
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+    throw new Error('Catalogue processing timed out. Check backend logs and try again.');
+  }
+};
+
+export const categoryService = {
+  async getAll(params = {}) {
+    const response = await api.get('/categories', { params });
+    return unwrapPage(response.data);
+  },
+
+  async getActive(params = {}) {
+    const response = await api.get('/categories/active', { params });
+    return unwrapPage(response.data);
+  }
+};
+
+export const distributorService = {
+  async getAll(params = { size: 100 }) {
+    const response = await api.get('/distributors', { params });
+    return unwrapPage(response.data);
+  },
+
+  async getActive() {
+    const response = await api.get('/distributors/active');
+    return unwrapPage(response.data);
+  },
+
+  async getById(id) {
+    const response = await api.get(`/distributors/${id}`);
+    return response.data;
+  },
+
+  async create(payload) {
+    const response = await api.post('/distributors', payload);
+    return response.data;
+  }
+};
+
+export const purchaseOrderService = {
+  async getAll(params = { size: 50, sort: 'id,desc' }) {
+    const response = await api.get('/purchase-orders', { params });
+    return unwrapPage(response.data);
+  },
+
+  async getById(id) {
+    const response = await api.get(`/purchase-orders/${id}`);
+    return response.data;
+  },
+
+  async getByDistributor(distributorId) {
+    const response = await api.get(`/purchase-orders/distributor/${distributorId}`);
+    return unwrapPage(response.data);
+  },
+
+  async create(payload) {
+    const response = await api.post('/purchase-orders', payload);
+    return response.data;
+  },
+
+  async receive(id) {
+    const response = await api.post(`/purchase-orders/${id}/receive`);
+    return response.data;
   }
 };
 
 export const brandService = {
   async getAll() {
     const response = await api.get('/brands');
-    return response.data;
+    return unwrapPage(response.data);
+  },
+
+  async getActive() {
+    const response = await api.get('/brands/active');
+    return unwrapPage(response.data);
   },
 
   async getById(brandId) {
@@ -393,7 +645,10 @@ export const brandService = {
   },
 
   async attachCatalog(brandId, fileOrFormData) {
-    const response = await api.post(`/brands/${brandId}/catalog`, fileOrFormData);
+    const formData = await buildFileFormData(fileOrFormData, `brand-${brandId}-catalog.pdf`, 'application/pdf');
+    const response = await api.post(`/brands/${brandId}/catalog`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
     return response.data;
   },
 
@@ -427,27 +682,7 @@ export const quotationService = {
   },
 
   async importContractorNote(asset) {
-    const formData = new FormData();
-    if (Platform.OS === 'web') {
-      if (asset instanceof Blob || (typeof File !== 'undefined' && asset instanceof File)) {
-        formData.append('file', asset, asset.name || 'contractor_note.jpg');
-      } else if (asset.file) {
-        formData.append('file', asset.file, asset.fileName || asset.file.name || 'contractor_note.jpg');
-      } else if (typeof asset.uri === 'string' && (asset.uri.startsWith('blob:') || asset.uri.startsWith('data:'))) {
-        const res = await fetch(asset.uri);
-        const blob = await res.blob();
-        formData.append('file', blob, asset.fileName || 'contractor_note.jpg');
-      } else {
-        formData.append('file', asset);
-      }
-    } else {
-      formData.append('file', {
-        uri: asset.uri,
-        name: asset.fileName || 'contractor_note.jpg',
-        type: asset.mimeType || 'image/jpeg'
-      });
-    }
-
+    const formData = await buildFileFormData(asset, 'contractor_note.jpg', 'image/jpeg');
     const response = await api.post('/quotations/import-boq', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
@@ -480,6 +715,13 @@ export const orderService = {
 
   async createFromQuotation(quotationId) {
     const response = await api.post(`/orders/from-quotation/${quotationId}`);
+    return response.data;
+  },
+
+  async updateStatus(orderId, status) {
+    const response = await api.patch(`/orders/${orderId}/status`, null, {
+      params: { status }
+    });
     return response.data;
   },
 

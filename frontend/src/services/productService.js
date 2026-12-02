@@ -110,8 +110,8 @@ export const catalogVersionService = {
 };
 
 export const categoryService = {
-    getAll: () => api.get('/categories'),
-    getActive: () => api.get('/categories/active'),
+    getAll: (params) => api.get('/categories', { params }),
+    getActive: (params) => api.get('/categories/active', { params }),
     getRoots: () => api.get('/categories/roots'),
     getSubs: (parentId) => api.get(`/categories/${parentId}/subs`),
     getById: (id) => api.get(`/categories/${id}`),

@@ -72,22 +72,27 @@ const ProductListPage = () => {
         return Array.from(map.values());
     }, [products]);
 
-    useEffect(() => {
-        fetchMetadata();
-    }, []);
-
-    const fetchMetadata = async () => {
+    const fetchMetadata = useCallback(async (brandIdParam = '') => {
         try {
+            const catParams = brandIdParam ? { brandId: brandIdParam } : undefined;
             const [brandsRes, categoriesRes] = await Promise.all([
                 brandService.getActive().catch(() => brandService.getAll()),
-                categoryService.getActive().catch(() => categoryService.getAll())
+                categoryService.getActive(catParams).catch(() => categoryService.getAll(catParams))
             ]);
             setBrands(brandsRes.data || []);
-            setCategories(categoriesRes.data || []);
+            const nextCats = categoriesRes.data || [];
+            setCategories(nextCats);
+            setSelectedCategory((curr) =>
+                curr && !nextCats.some((c) => String(c.id) === String(curr)) ? '' : curr
+            );
         } catch (error) {
             console.error('Failed to load filter metadata', error);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        fetchMetadata(selectedBrand);
+    }, [selectedBrand, fetchMetadata]);
 
     const validatePriceRange = (min, max) => {
         const numMin = min !== '' ? Number(min) : null;

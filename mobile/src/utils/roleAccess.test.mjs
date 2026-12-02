@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canAccessPaymentLedger,
+  canAccessQuickSale,
+  canAddDistributorInvoice,
   canAddToQuotation,
   canCreateListResource,
   canDownloadOrderInvoice,
@@ -41,8 +43,8 @@ test('canManageBrandCatalog and canViewFinancialReports allow only ADMIN and MAN
   }
 });
 
-test('payment ledger, invoice download, and quotation add allow ADMIN, MANAGER, SALES and deny WAREHOUSE', () => {
-  for (const fn of [canAccessPaymentLedger, canDownloadOrderInvoice, canAddToQuotation]) {
+test('payment ledger, invoice download, quotation add, and Quick Sale allow ADMIN, MANAGER, SALES and deny WAREHOUSE', () => {
+  for (const fn of [canAccessPaymentLedger, canDownloadOrderInvoice, canAddToQuotation, canAccessQuickSale]) {
     assert.equal(fn('ADMIN'), true);
     assert.equal(fn('MANAGER'), true);
     assert.equal(fn('SALES'), true);
@@ -50,4 +52,12 @@ test('payment ledger, invoice download, and quotation add allow ADMIN, MANAGER, 
     assert.equal(fn('warehouse'), false);
     assert.equal(fn(''), false);
   }
+});
+
+test('canAddDistributorInvoice allows ADMIN, MANAGER, WAREHOUSE and denies SALES', () => {
+  assert.equal(canAddDistributorInvoice('ADMIN'), true);
+  assert.equal(canAddDistributorInvoice('MANAGER'), true);
+  assert.equal(canAddDistributorInvoice('WAREHOUSE'), true);
+  assert.equal(canAddDistributorInvoice('SALES'), false);
+  assert.equal(canAddDistributorInvoice(null), false);
 });

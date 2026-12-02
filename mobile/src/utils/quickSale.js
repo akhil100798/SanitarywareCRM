@@ -1,0 +1,204 @@
+/**
+ * Quick Sale POS calculation, WhatsApp GST bill formatting, and in-memory cart store.
+ */
+
+export const QUICK_SALE_PAYMENT_METHODS = [
+  { key: 'UPI', label: 'UPI', apiMethod: 'UPI' },
+  { key: 'CASH', label: 'Cash', apiMethod: 'CASH' },
+  { key: 'CARD', label: 'Card', apiMethod: 'CREDIT_CARD' },
+  { key: 'BANK_TRANSFER', label: 'Bank', apiMethod: 'BANK_TRANSFER' },
+  { key: 'CREDIT', label: 'Credit', apiMethod: null }
+];
+
+export const mapQuickSalePaymentMethod = (chipKey) => {
+  const normalized = String(chipKey || '').trim().toUpperCase();
+  const match = QUICK_SALE_PAYMENT_METHODS.find((m) => m.key === normalized);
+  return match ? match.apiMethod : null;
+};
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export const calculateQuickSaleLine = (item) => {
+  const quantity = Math.max(0, Number(item?.quantity) || 0);
+  const unitPrice = Math.max(0, Number(item?.unitPrice ?? item?.sellingPrice) || 0);
+  const gstRate = Math.min(100, Math.max(0, Number(item?.gstRate ?? 18) || 0));
+  const discountPercentage = Math.min(100, Math.max(0, Number(item?.discountPercentage) || 0));
+
+  const gross = quantity * unitPrice;
+  const discAmount = gross * (discountPercentage / 100);
+  const taxableAmount = round2(gross - discAmount);
+  const taxAmount = round2(taxableAmount * (gstRate / 100));
+  const lineTotal = round2(taxableAmount + taxAmount);
+
+  return {
+    taxableAmount,
+    taxAmount,
+    gstRate,
+    lineTotal
+  };
+};
+
+export const calculateQuickSaleTotals = (items = [], retailDiscount = 0) => {
+  const safeItems = Array.isArray(items) ? items : [];
+  let itemCount = 0;
+  let subtotal = 0;
+  let lineTaxTotal = 0;
+
+  for (const item of safeItems) {
+    const qty = Math.max(0, Number(item?.quantity) || 0);
+    if (qty <= 0) continue;
+    const line = calculateQuickSaleLine(item);
+    itemCount += qty;
+    subtotal = round2(subtotal + line.taxableAmount);
+    lineTaxTotal = round2(lineTaxTotal + line.taxAmount);
+  }
+
+  const discountAmount = Math.min(subtotal, Math.max(0, Number(retailDiscount) || 0));
+  const discountRatio = subtotal > 0 ? (subtotal - discountAmount) / subtotal : 0;
+  const totalTax = round2(lineTaxTotal * discountRatio);
+  const cgstAmount = round2(totalTax / 2);
+  const sgstAmount = round2(totalTax - cgstAmount);
+  const taxableAfterDiscount = round2(subtotal - discountAmount);
+  const grandTotal = round2(Math.max(0, taxableAfterDiscount + totalTax));
+
+  // Weighted effective GST % for OrderDTO.taxPercentage header parity
+  const effectiveTaxPercentage = taxableAfterDiscount > 0
+    ? round2((totalTax / taxableAfterDiscount) * 100)
+    : 18;
+
+  return {
+    itemCount,
+    subtotal,
+    discountAmount: round2(discountAmount),
+    taxableAmount: taxableAfterDiscount,
+    totalTax,
+    cgstAmount,
+    sgstAmount,
+    effectiveTaxPercentage,
+    grandTotal
+  };
+};
+
+export const normalizeIndianWhatsAppDigits = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return digits;
+  return digits;
+};
+
+export const formatWhatsAppBillMessage = ({
+  orderNumber,
+  customerName,
+  items = [],
+  totals,
+  paymentMethod,
+  storeName = 'HydroSleek Sanitaryware'
+}) => {
+  const computed = totals || calculateQuickSaleTotals(items, 0);
+  const lines = (items || []).map((item, idx) => {
+    const line = calculateQuickSaleLine(item);
+    return `${idx + 1}. ${item.name || item.productName} (${item.quantity} x INR ${Number(item.unitPrice ?? item.sellingPrice ?? 0).toFixed(2)}, GST ${line.gstRate}%): INR ${line.lineTotal.toFixed(2)}`;
+  });
+
+  const payLabel = paymentMethod === 'CREDIT' ? 'CREDIT (Balance Due)' : `PAID via ${paymentMethod || 'CASH'}`;
+
+  return [
+    `*${storeName} — GST Tax Invoice*`,
+    `Bill No: ${orderNumber || 'POS-BILL'}`,
+    `Customer: ${customerName || 'Walk-in Customer'}`,
+    '',
+    '*Items:*',
+    ...lines,
+    '',
+    `Subtotal: INR ${computed.subtotal.toFixed(2)}`,
+    computed.discountAmount > 0 ? `Discount: -INR ${computed.discountAmount.toFixed(2)}` : null,
+    `CGST: INR ${computed.cgstAmount.toFixed(2)} | SGST: INR ${computed.sgstAmount.toFixed(2)}`,
+    `*Grand Total: INR ${computed.grandTotal.toFixed(2)}*`,
+    `Payment Status: ${payLabel}`,
+    '',
+    'Thank you for your business!'
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+};
+
+export const buildWhatsAppBillUrl = (phone, message) => {
+  const digits = normalizeIndianWhatsAppDigits(phone);
+  const encoded = encodeURIComponent(message || '');
+  return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+};
+
+export const createQuickSaleCartStore = () => {
+  let items = [];
+  const listeners = new Set();
+
+  const notify = () => {
+    listeners.forEach((listener) => {
+      try {
+        listener(items);
+      } catch {
+        // ignore listener errors
+      }
+    });
+  };
+
+  return {
+    getItems: () => items,
+    getItemCount: () => items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0),
+    addProduct(product, qty = 1) {
+      if (!product?.id) return items;
+      const existingIdx = items.findIndex((i) => i.id === product.id);
+      if (existingIdx >= 0) {
+        const next = [...items];
+        next[existingIdx] = {
+          ...next[existingIdx],
+          quantity: (Number(next[existingIdx].quantity) || 0) + qty
+        };
+        items = next;
+      } else {
+        items = [
+          ...items,
+          {
+            id: product.id,
+            sku: product.sku || '',
+            name: product.name || 'Product',
+            brandName: product.brandName || '',
+            unitPrice: Number(product.sellingPrice ?? product.unitPrice ?? 0),
+            gstRate: Number(product.gstRate ?? 18),
+            hsnCode: product.hsnCode || '',
+            stockQuantity: product.stockQuantity,
+            unit: product.unit || 'Piece',
+            quantity: qty,
+            discountPercentage: 0
+          }
+        ];
+      }
+      notify();
+      return items;
+    },
+    updateQuantity(productId, delta) {
+      items = items
+        .map((i) => (i.id === productId ? { ...i, quantity: (Number(i.quantity) || 0) + delta } : i))
+        .filter((i) => i.quantity > 0);
+      notify();
+      return items;
+    },
+    removeProduct(productId) {
+      items = items.filter((i) => i.id !== productId);
+      notify();
+      return items;
+    },
+    clear() {
+      items = [];
+      notify();
+      return items;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+  };
+};
+
+export const quickSaleCart = createQuickSaleCartStore();

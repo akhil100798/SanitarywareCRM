@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   BarChart3,
   Bell,
   Boxes,
-  Building2,
   ChevronRight,
   CloudOff,
   CreditCard,
@@ -12,91 +11,167 @@ import {
   FolderTree,
   ReceiptIndianRupee,
   Settings,
+  ShoppingCart,
   Tags,
   Truck,
-  UserCheck
+  UserCheck,
+  Zap
 } from 'lucide-react-native';
+import { ScalePressable, StaggeredFadeSlide } from '../components/AnimatedPrimitives';
 import AppHeader from '../components/AppHeader';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
-import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { offlineSyncManager } from '../utils/offlineSyncManager';
 
-const modules = [
+const SECTIONS = [
   {
-    resource: 'offlineSync',
-    title: 'Offline Outbox & Sync',
-    subtitle: 'Manage offline quotations and catalog cache',
-    icon: CloudOff,
-    isDirectScreen: true,
-    screen: 'OfflineSync',
-    roles: ['ADMIN', 'MANAGER', 'SALES']
+    title: 'Sales & Billing',
+    items: [
+      {
+        key: 'quickSale',
+        title: 'Quick Sale POS',
+        subtitle: 'Counter GST billing & WhatsApp receipts',
+        icon: Zap,
+        isTab: true,
+        screen: 'QuickSale',
+        roles: ['ADMIN', 'MANAGER', 'SALES']
+      },
+      {
+        key: 'orders',
+        resource: 'orders',
+        title: 'Orders & Fulfillment',
+        subtitle: 'Strict state tracking & GST tax invoices',
+        icon: ShoppingCart,
+        roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
+      },
+      {
+        key: 'quotations',
+        resource: 'quotations',
+        title: 'Quotations & BOQ Scanner',
+        subtitle: 'Estimates, OCR contractor note matching',
+        icon: FileText,
+        roles: ['ADMIN', 'MANAGER', 'SALES']
+      },
+      {
+        key: 'paymentLedger',
+        title: 'Payment Ledger',
+        subtitle: 'Collections, UTR receipts & aging buckets',
+        icon: CreditCard,
+        isDirectScreen: true,
+        screen: 'PaymentLedger',
+        roles: ['ADMIN', 'MANAGER', 'SALES']
+      }
+    ]
   },
   {
-    resource: 'stockReceive',
-    title: 'Stock Receiving',
-    subtitle: 'Warehouse PO receiving & stock-in',
-    icon: Boxes,
-    isDirectScreen: true,
-    screen: 'StockReceive',
-    roles: ['ADMIN', 'MANAGER', 'WAREHOUSE']
+    title: 'Supply Chain & Catalog',
+    items: [
+      {
+        key: 'distributors',
+        title: 'Distributors & Invoices',
+        subtitle: 'Supplier directory, POs & stock-in invoices',
+        icon: Truck,
+        isDirectScreen: true,
+        screen: 'Distributors',
+        roles: ['ADMIN', 'MANAGER', 'WAREHOUSE']
+      },
+      {
+        key: 'stockReceive',
+        title: 'Stock Receiving',
+        subtitle: 'Warehouse PO receiving & manual adjustments',
+        icon: Boxes,
+        isDirectScreen: true,
+        screen: 'StockReceive',
+        roles: ['ADMIN', 'MANAGER', 'WAREHOUSE']
+      },
+      {
+        key: 'brands',
+        resource: 'brands',
+        title: 'Brands & PDF Catalogs',
+        subtitle: 'Showroom brand portfolio & pricelists',
+        icon: Tags,
+        roles: ['ADMIN', 'MANAGER', 'SALES']
+      },
+      {
+        key: 'categories',
+        resource: 'categories',
+        title: 'Categories',
+        subtitle: 'Product taxonomy & tree',
+        icon: FolderTree,
+        roles: ['ADMIN', 'MANAGER', 'SALES']
+      },
+      {
+        key: 'distributorPayments',
+        resource: 'distributorPayments',
+        title: 'Distributor Payments',
+        subtitle: 'Settlements made to suppliers',
+        icon: ReceiptIndianRupee,
+        roles: ['ADMIN', 'MANAGER']
+      }
+    ]
   },
   {
-    resource: 'paymentLedger',
-    title: 'Payment Ledger',
-    subtitle: 'Collections, UTR receipts & aging schedule',
-    icon: CreditCard,
-    isDirectScreen: true,
-    screen: 'PaymentLedger',
-    roles: ['ADMIN', 'MANAGER', 'SALES']
-  },
-  { resource: 'quotations', title: 'Quotations', subtitle: 'Customer estimates and quote status', icon: FileText, roles: ['ADMIN', 'MANAGER', 'SALES'] },
-  {
-    resource: 'notifications',
-    title: 'Notifications & Alerts',
-    subtitle: 'Dispatch logs, retry failed alerts & triggers',
-    icon: Bell,
-    isDirectScreen: true,
-    screen: 'Notifications',
-    roles: ['ADMIN', 'MANAGER']
-  },
-  {
-    resource: 'reports',
-    title: 'Reports & Analytics',
-    subtitle: 'GST summaries, aging schedule & inventory health',
-    icon: BarChart3,
-    isDirectScreen: true,
-    screen: 'Reports',
-    roles: ['ADMIN', 'MANAGER']
-  },
-  { resource: 'payments', title: 'Payments', subtitle: 'Customer payment records', icon: CreditCard, roles: ['ADMIN', 'MANAGER', 'SALES'] },
-  { resource: 'distributors', title: 'Distributors', subtitle: 'Suppliers and outstanding balances', icon: Truck, roles: ['ADMIN', 'MANAGER'] },
-  { resource: 'purchaseOrders', title: 'Purchase Orders', subtitle: 'Purchases from distributors', icon: ReceiptIndianRupee, roles: ['ADMIN', 'MANAGER'] },
-  { resource: 'distributorPayments', title: 'Distributor Payments', subtitle: 'Payments made to suppliers', icon: Building2, roles: ['ADMIN', 'MANAGER'] },
-  { resource: 'brands', title: 'Brands', subtitle: 'Product brand catalog', icon: Tags, roles: ['ADMIN', 'MANAGER', 'SALES'] },
-  { resource: 'categories', title: 'Categories', subtitle: 'Product category tree', icon: FolderTree, roles: ['ADMIN', 'MANAGER', 'SALES'] },
-  { resource: 'settings', title: 'Settings', subtitle: 'Company profile and billing settings', icon: Settings, roles: ['ADMIN', 'MANAGER'] },
-  {
-    resource: 'profileSettings',
-    title: 'Profile & Settings',
-    subtitle: 'Account details, API status & app configuration',
-    icon: UserCheck,
-    isDirectScreen: true,
-    screen: 'ProfileSettings',
-    roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
+    title: 'Analytics, Sync & System',
+    items: [
+      {
+        key: 'reports',
+        title: 'Reports & Analytics',
+        subtitle: 'GST summary, aging, dead stock & brand margins',
+        icon: BarChart3,
+        isDirectScreen: true,
+        screen: 'Reports',
+        roles: ['ADMIN', 'MANAGER']
+      },
+      {
+        key: 'offlineSync',
+        title: 'Offline Outbox & Sync',
+        subtitle: 'Manage queued drafts & cached catalog',
+        icon: CloudOff,
+        isDirectScreen: true,
+        screen: 'OfflineSync',
+        roles: ['ADMIN', 'MANAGER', 'SALES']
+      },
+      {
+        key: 'notifications',
+        title: 'Notifications & Alerts',
+        subtitle: 'Dispatch logs & manual reminder triggers',
+        icon: Bell,
+        isDirectScreen: true,
+        screen: 'Notifications',
+        roles: ['ADMIN', 'MANAGER']
+      },
+      {
+        key: 'settings',
+        resource: 'settings',
+        title: 'Company Settings',
+        subtitle: 'Showroom profile & tax configuration',
+        icon: Settings,
+        roles: ['ADMIN', 'MANAGER']
+      },
+      {
+        key: 'profileSettings',
+        title: 'Profile, Theme & Role Info',
+        subtitle: 'Dark mode switch, API status & sign out',
+        icon: UserCheck,
+        isDirectScreen: true,
+        screen: 'ProfileSettings',
+        roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
+      }
+    ]
   }
 ];
 
 const ModuleMenuScreen = ({ navigation }) => {
   const { user } = useAuth();
+  const { colors } = useTheme();
   const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
     const updateCount = async () => {
       try {
-        const count = await offlineSyncManager.getPendingCount();
-        setPendingCount(count);
+        setPendingCount(await offlineSyncManager.getPendingCount());
       } catch {
         // ignore
       }
@@ -106,51 +181,74 @@ const ModuleMenuScreen = ({ navigation }) => {
     return () => unsub();
   }, []);
 
-  const visibleModules = modules.filter((module) => !module.roles || module.roles.includes(user?.role));
+  const visibleSections = SECTIONS.map((sec) => ({
+    ...sec,
+    items: sec.items.filter((item) => !item.roles || item.roles.includes(user?.role))
+  })).filter((sec) => sec.items.length > 0);
+
+  const handleOpenItem = (item) => {
+    if (item.isTab) {
+      navigation.navigate('Main', { screen: item.screen });
+    } else if (item.isDirectScreen) {
+      navigation.navigate(item.screen);
+    } else {
+      navigation.navigate('ModuleList', { resource: item.resource });
+    }
+  };
 
   return (
     <Screen padded={false}>
       <AppHeader
-        title="Modules & Operations"
-        subtitle="Sanitaryware CRM Workflows"
+        title="More & Operations"
+        subtitle="Sanitaryware CRM Modules"
+        showThemeToggle
       />
-      <FlatList
-        contentContainerStyle={styles.list}
-        data={visibleModules}
-        keyExtractor={(item) => item.resource}
-        renderItem={({ item }) => {
-          const Icon = item.icon;
-          const isOfflineItem = item.resource === 'offlineSync';
-
-          return (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => {
-                if (item.isDirectScreen) {
-                  navigation.navigate(item.screen);
-                } else {
-                  navigation.navigate('ModuleList', { resource: item.resource });
-                }
-              }}
-              style={styles.card}
-            >
-              <View style={[styles.iconWrap, isOfflineItem && pendingCount > 0 && styles.iconWrapPending]}>
-                <Icon color={isOfflineItem && pendingCount > 0 ? colors.warning : colors.primary} size={20} strokeWidth={2.2} />
-              </View>
-              <View style={styles.textWrap}>
-                <View style={styles.titleRow}>
-                  <Text style={styles.cardTitle}>{item.title}</Text>
-                  {isOfflineItem && pendingCount > 0 && (
-                    <StatusPill status={`${pendingCount} queued`} type="warning" size="sm" />
-                  )}
-                </View>
-                <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
-              </View>
-              <ChevronRight size={18} color={colors.muted} />
-            </TouchableOpacity>
-          );
-        }}
-      />
+      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        {visibleSections.map((section, secIdx) => (
+          <StaggeredFadeSlide key={section.title} index={secIdx}>
+            <Text style={[styles.sectionHeader, { color: colors.muted }]}>{section.title}</Text>
+            <View style={styles.sectionGroup}>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const isOfflineItem = item.key === 'offlineSync';
+                return (
+                  <ScalePressable
+                    key={item.key}
+                    onPress={() => handleOpenItem(item)}
+                    style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                  >
+                    <View
+                      style={[
+                        styles.iconWrap,
+                        {
+                          backgroundColor: isOfflineItem && pendingCount > 0 ? colors.warningBg : colors.primarySubtle,
+                          borderColor: isOfflineItem && pendingCount > 0 ? colors.warningBorder : colors.primaryBorder
+                        }
+                      ]}
+                    >
+                      <Icon
+                        color={isOfflineItem && pendingCount > 0 ? colors.warning : colors.primary}
+                        size={19}
+                        strokeWidth={2.2}
+                      />
+                    </View>
+                    <View style={styles.textWrap}>
+                      <View style={styles.titleRow}>
+                        <Text style={[styles.cardTitle, { color: colors.text }]}>{item.title}</Text>
+                        {isOfflineItem && pendingCount > 0 && (
+                          <StatusPill label={`${pendingCount} queued`} type="warning" size="sm" />
+                        )}
+                      </View>
+                      <Text style={[styles.cardSubtitle, { color: colors.muted }]}>{item.subtitle}</Text>
+                    </View>
+                    <ChevronRight size={17} color={colors.muted} />
+                  </ScalePressable>
+                );
+              })}
+            </View>
+          </StaggeredFadeSlide>
+        ))}
+      </ScrollView>
     </Screen>
   );
 };
@@ -158,32 +256,35 @@ const ModuleMenuScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   list: {
     padding: 14,
-    paddingBottom: 28
+    paddingBottom: 32
+  },
+  sectionHeader: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+    marginTop: 6
+  },
+  sectionGroup: {
+    gap: 8,
+    marginBottom: 14
   },
   card: {
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
     borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 10,
     padding: 12
   },
   iconWrap: {
     alignItems: 'center',
-    backgroundColor: colors.primarySubtle,
-    borderColor: colors.infoBorder,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 9,
     height: 40,
     justifyContent: 'center',
     width: 40
-  },
-  iconWrapPending: {
-    backgroundColor: colors.warningBg,
-    borderColor: colors.warningBorder
   },
   textWrap: {
     flex: 1
@@ -195,13 +296,11 @@ const styles = StyleSheet.create({
     gap: 8
   },
   cardTitle: {
-    color: colors.text,
     fontSize: 14,
     fontWeight: '800'
   },
   cardSubtitle: {
-    color: colors.muted,
-    fontSize: 12,
+    fontSize: 11,
     marginTop: 2
   }
 });

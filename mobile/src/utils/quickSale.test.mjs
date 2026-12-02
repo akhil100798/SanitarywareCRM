@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildWhatsAppBillUrl,
+  calculateQuickSaleLine,
+  calculateQuickSaleTotals,
+  createQuickSaleCartStore,
+  formatWhatsAppBillMessage,
+  mapQuickSalePaymentMethod
+} from './quickSale.js';
+
+test('mapQuickSalePaymentMethod maps POS chips to backend PaymentMethod enum', () => {
+  assert.equal(mapQuickSalePaymentMethod('UPI'), 'UPI');
+  assert.equal(mapQuickSalePaymentMethod('CASH'), 'CASH');
+  assert.equal(mapQuickSalePaymentMethod('CARD'), 'CREDIT_CARD');
+  assert.equal(mapQuickSalePaymentMethod('BANK_TRANSFER'), 'BANK_TRANSFER');
+  assert.equal(mapQuickSalePaymentMethod('CREDIT'), null);
+  assert.equal(mapQuickSalePaymentMethod('unknown'), null);
+});
+
+test('calculateQuickSaleLine and calculateQuickSaleTotals compute GST breakdown and retail discount', () => {
+  const items = [
+    { id: 1, name: 'Wall Hung Closet', unitPrice: 10000, quantity: 2, gstRate: 18 },
+    { id: 2, name: 'Basin Mixer', unitPrice: 5000, quantity: 1, gstRate: 12 }
+  ];
+
+  const line1 = calculateQuickSaleLine(items[0]);
+  assert.equal(line1.taxableAmount, 20000);
+  assert.equal(line1.taxAmount, 3600);
+  assert.equal(line1.lineTotal, 23600);
+
+  const noDiscount = calculateQuickSaleTotals(items, 0);
+  assert.equal(noDiscount.itemCount, 3);
+  assert.equal(noDiscount.subtotal, 25000);
+  assert.equal(noDiscount.totalTax, 4200); // 3600 + 600
+  assert.equal(noDiscount.cgstAmount, 2100);
+  assert.equal(noDiscount.sgstAmount, 2100);
+  assert.equal(noDiscount.grandTotal, 29200);
+
+  // Discount proportionally reduces taxable amount and tax
+  const withDiscount = calculateQuickSaleTotals(items, 2500);
+  assert.equal(withDiscount.discountAmount, 2500);
+  assert.equal(withDiscount.taxableAmount, 22500);
+  assert.equal(withDiscount.totalTax, 3780);
+  assert.equal(withDiscount.cgstAmount, 1890);
+  assert.equal(withDiscount.sgstAmount, 1890);
+  assert.equal(withDiscount.grandTotal, 26280);
+});
+
+test('formatWhatsAppBillMessage and buildWhatsAppBillUrl produce valid encoded WhatsApp payload', () => {
+  const items = [{ id: 1, name: 'Concealed Cistern', unitPrice: 4000, quantity: 2, gstRate: 18 }];
+  const totals = calculateQuickSaleTotals(items, 0);
+  const message = formatWhatsAppBillMessage({
+    orderNumber: 'ORD-2026-0099',
+    customerName: 'Aarav Contractors',
+    items,
+    totals,
+    paymentMethod: 'UPI'
+  });
+
+  assert.match(message, /ORD-2026-0099/);
+  assert.match(message, /Aarav Contractors/);
+  assert.match(message, /CGST: INR 720\.00 \| SGST: INR 720\.00/);
+  assert.match(message, /Grand Total: INR 9440\.00/);
+  assert.match(message, /PAID via UPI/);
+
+  const url = buildWhatsAppBillUrl('9876543210', message);
+  assert.ok(url.startsWith('https://wa.me/919876543210?text='));
+  assert.ok(url.includes(encodeURIComponent('ORD-2026-0099')));
+});
+
+test('createQuickSaleCartStore adds, increments, decrements, and clears items cleanly', () => {
+  const store = createQuickSaleCartStore();
+  let latestCount = 0;
+  const unsub = store.subscribe(() => {
+    latestCount = store.getItemCount();
+  });
+
+  store.addProduct({ id: 10, name: 'Tile Trim', sku: 'TT-10', sellingPrice: 500, gstRate: 18 }, 2);
+  store.addProduct({ id: 10, name: 'Tile Trim', sku: 'TT-10', sellingPrice: 500, gstRate: 18 }, 1);
+  assert.equal(store.getItems().length, 1);
+  assert.equal(store.getItemCount(), 3);
+  assert.equal(latestCount, 3);
+
+  store.updateQuantity(10, -2);
+  assert.equal(store.getItemCount(), 1);
+  store.updateQuantity(10, -1);
+  assert.equal(store.getItems().length, 0);
+
+  store.addProduct({ id: 11, name: 'Shower Head', sku: 'SH-11', sellingPrice: 1200 }, 2);
+  store.clear();
+  assert.equal(store.getItemCount(), 0);
+  unsub();
+});

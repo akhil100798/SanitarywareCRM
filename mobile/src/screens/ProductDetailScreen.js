@@ -14,8 +14,10 @@ import {
   FileSpreadsheet,
   Package,
   Layers,
+  Plus,
   Share2,
-  Tag
+  Tag,
+  Zap
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
 import { productService, resolveMediaUrl } from '../api/services';
@@ -24,18 +26,24 @@ import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
 import { ErrorView, LoadingView } from '../components/StateViews';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { colors, spacing } from '../theme/colors';
 import { formatMoney } from '../utils/formatters';
+import { quickSaleCart } from '../utils/quickSale';
+import { canAccessStockReceive } from '../utils/opsValidation';
 import { canAddToQuotation } from '../utils/roleAccess';
 
 const ProductDetailScreen = ({ route, navigation }) => {
   const { user } = useAuth();
+  const { colors: themeColors } = useTheme();
   const showAddToQuotation = canAddToQuotation(user?.role);
+  const canAdjustStock = canAccessStockReceive(user?.role);
   const { id } = route.params || {};
   const [product, setProduct] = useState(null);
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingVariants, setLoadingVariants] = useState(false);
+  const [adjustingStock, setAdjustingStock] = useState(false);
   const [error, setError] = useState('');
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -106,6 +114,28 @@ const ProductDetailScreen = ({ route, navigation }) => {
     navigation.navigate('QuotationForm', { selectedProduct: product }, { merge: true, pop: true });
   };
 
+  const handleAddToQuickSale = () => {
+    if (!product) return;
+    quickSaleCart.addProduct(product, 1);
+    navigation.navigate('Main', { screen: 'QuickSale' });
+  };
+
+  const handleQuickStockAdjust = async (delta) => {
+    if (!product || adjustingStock) return;
+    try {
+      setAdjustingStock(true);
+      await productService.updateStock(product.id, delta, 'MANUAL_ADJUSTMENT');
+      setProduct((curr) =>
+        curr ? { ...curr, stockQuantity: Math.max(0, Number(curr.stockQuantity || 0) + delta) } : curr
+      );
+      Alert.alert('Stock Updated', `Adjusted stock by +${delta} ${product.unit || 'Piece'}.`);
+    } catch (err) {
+      Alert.alert('Stock Adjust Error', getErrorMessage(err));
+    } finally {
+      setAdjustingStock(false);
+    }
+  };
+
   if (loading) return <LoadingView label="Loading product specifications..." />;
   if (error || !product) return <ErrorView message={error || 'Product not found'} onRetry={() => loadProduct(id)} />;
 
@@ -130,7 +160,7 @@ const ProductDetailScreen = ({ route, navigation }) => {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Product Image Area */}
-        <View style={styles.imageBox}>
+        <View style={[styles.imageBox, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           {primaryImage && !imageFailed ? (
             <Image
               source={{ uri: primaryImage }}
@@ -140,8 +170,8 @@ const ProductDetailScreen = ({ route, navigation }) => {
             />
           ) : (
             <View style={styles.noImagePlaceholder}>
-              <Package color={colors.primary} size={48} strokeWidth={1.8} />
-              <Text style={styles.noImageText}>Product Fixture Photo</Text>
+              <Package color={themeColors.primary} size={48} strokeWidth={1.8} />
+              <Text style={[styles.noImageText, { color: themeColors.muted }]}>Product Fixture Photo</Text>
             </View>
           )}
 
@@ -159,29 +189,29 @@ const ProductDetailScreen = ({ route, navigation }) => {
         </View>
 
         {/* Pricing & Stock Card */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.productName}>{product.name}</Text>
-          <Text style={styles.brandSubtitle}>
+        <View style={[styles.sectionCard, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
+          <Text style={[styles.productName, { color: themeColors.text }]}>{product.name}</Text>
+          <Text style={[styles.brandSubtitle, { color: themeColors.muted }]}>
             {product.brandName || 'Sanitaryware'} {product.categoryName ? `• ${product.categoryName}` : ''}
           </Text>
 
-          <View style={styles.priceRow}>
+          <View style={[styles.priceRow, { borderTopColor: themeColors.borderLight }]}>
             <View>
-              <Text style={styles.sellingPriceLabel}>Showroom Price</Text>
-              <Text style={styles.sellingPrice}>{formatMoney(product.sellingPrice)}</Text>
+              <Text style={[styles.sellingPriceLabel, { color: themeColors.muted }]}>Showroom Price</Text>
+              <Text style={[styles.sellingPrice, { color: themeColors.primary }]}>{formatMoney(product.sellingPrice)}</Text>
             </View>
             {product.mrp ? (
               <View style={styles.mrpBox}>
-                <Text style={styles.mrpLabel}>MRP</Text>
-                <Text style={styles.mrpValue}>{formatMoney(product.mrp)}</Text>
+                <Text style={[styles.mrpLabel, { color: themeColors.muted }]}>MRP</Text>
+                <Text style={[styles.mrpValue, { color: themeColors.muted }]}>{formatMoney(product.mrp)}</Text>
               </View>
             ) : null}
           </View>
 
-          <View style={styles.stockStatusRow}>
+          <View style={[styles.stockStatusRow, { backgroundColor: themeColors.background, borderColor: themeColors.border }]}>
             <View style={styles.stockLeft}>
-              <Text style={styles.stockLabel}>Available Stock:</Text>
-              <Text style={styles.stockQty}>
+              <Text style={[styles.stockLabel, { color: themeColors.muted }]}>Available Stock:</Text>
+              <Text style={[styles.stockQty, { color: themeColors.text }]}>
                 {product.stockQuantity ?? 0} {product.unit || 'Piece'}
               </Text>
             </View>
@@ -207,13 +237,13 @@ const ProductDetailScreen = ({ route, navigation }) => {
 
         {/* Sibling Model Variants */}
         {variants.length > 1 ? (
-          <View style={styles.sectionCard}>
+          <View style={[styles.sectionCard, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
             <View style={styles.cardHeader}>
-              <Text style={styles.sectionTitle}>Model Variants ({variants.length})</Text>
-              <Layers color={colors.primary} size={18} />
+              <Text style={[styles.sectionTitle, { color: themeColors.text }]}>Model Variants ({variants.length})</Text>
+              <Layers color={themeColors.primary} size={18} />
             </View>
             {loadingVariants ? (
-              <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 12 }} />
+              <ActivityIndicator size="small" color={themeColors.primary} style={{ marginVertical: 12 }} />
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.variantsRow}>
                 {variants.map((v) => {
@@ -222,12 +252,28 @@ const ProductDetailScreen = ({ route, navigation }) => {
                     <TouchableOpacity
                       key={v.id}
                       onPress={() => handleSelectVariant(v)}
-                      style={[styles.variantChip, isCurrent && styles.variantChipSelected]}
+                      style={[
+                        styles.variantChip,
+                        { backgroundColor: themeColors.background, borderColor: themeColors.border },
+                        isCurrent && { backgroundColor: themeColors.primarySubtle, borderColor: themeColors.primary }
+                      ]}
                     >
-                      <Text style={[styles.variantSku, isCurrent && styles.variantSkuSelected]}>
+                      <Text
+                        style={[
+                          styles.variantSku,
+                          { color: themeColors.text },
+                          isCurrent && { color: themeColors.primary }
+                        ]}
+                      >
                         {v.sku}
                       </Text>
-                      <Text style={[styles.variantDetail, isCurrent && styles.variantDetailSelected]}>
+                      <Text
+                        style={[
+                          styles.variantDetail,
+                          { color: themeColors.muted },
+                          isCurrent && { color: themeColors.primaryDark }
+                        ]}
+                      >
                         {v.color || v.size || formatMoney(v.sellingPrice)}
                       </Text>
                     </TouchableOpacity>
@@ -239,86 +285,136 @@ const ProductDetailScreen = ({ route, navigation }) => {
         ) : null}
 
         {/* Specifications Table */}
-        <View style={styles.sectionCard}>
+        <View style={[styles.sectionCard, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           <View style={styles.cardHeader}>
-            <Text style={styles.sectionTitle}>Technical Specifications</Text>
-            <FileSpreadsheet color={colors.primary} size={18} />
+            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>Technical Specifications</Text>
+            <FileSpreadsheet color={themeColors.primary} size={18} />
           </View>
 
-          <View style={styles.specTable}>
-            <View style={styles.specRow}>
-              <Text style={styles.specLabel}>Model / SKU</Text>
-              <Text style={styles.specValue}>{product.sku}</Text>
+          <View style={[styles.specTable, { borderTopColor: themeColors.borderLight }]}>
+            <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+              <Text style={[styles.specLabel, { color: themeColors.muted }]}>Model / SKU</Text>
+              <Text style={[styles.specValue, { color: themeColors.text }]}>{product.sku}</Text>
             </View>
-            <View style={styles.specRow}>
-              <Text style={styles.specLabel}>Brand</Text>
-              <Text style={styles.specValue}>{product.brandName || '--'}</Text>
+            <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+              <Text style={[styles.specLabel, { color: themeColors.muted }]}>Brand</Text>
+              <Text style={[styles.specValue, { color: themeColors.text }]}>{product.brandName || '--'}</Text>
             </View>
-            <View style={styles.specRow}>
-              <Text style={styles.specLabel}>Category</Text>
-              <Text style={styles.specValue}>{product.categoryName || '--'}</Text>
+            <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+              <Text style={[styles.specLabel, { color: themeColors.muted }]}>Category</Text>
+              <Text style={[styles.specValue, { color: themeColors.text }]}>{product.categoryName || '--'}</Text>
             </View>
-            {product.size && product.size !== '--' ? (
-              <View style={styles.specRow}>
-                <Text style={styles.specLabel}>Dimensions / Size</Text>
-                <Text style={styles.specValue}>{product.size}</Text>
+            {(product.dimensions || (product.size && product.size !== '--')) ? (
+              <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+                <Text style={[styles.specLabel, { color: themeColors.muted }]}>Dimensions / Size</Text>
+                <Text style={[styles.specValue, { color: themeColors.text }]}>{product.dimensions || product.size}</Text>
               </View>
             ) : null}
-            {product.color ? (
-              <View style={styles.specRow}>
-                <Text style={styles.specLabel}>Finish / Color</Text>
-                <Text style={styles.specValue}>{product.color}</Text>
+            {(product.finish || product.color) ? (
+              <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+                <Text style={[styles.specLabel, { color: themeColors.muted }]}>Finish / Color</Text>
+                <Text style={[styles.specValue, { color: themeColors.text }]}>{product.finish || product.color}</Text>
               </View>
             ) : null}
             {product.material ? (
-              <View style={styles.specRow}>
-                <Text style={styles.specLabel}>Material</Text>
-                <Text style={styles.specValue}>{product.material}</Text>
+              <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+                <Text style={[styles.specLabel, { color: themeColors.muted }]}>Material</Text>
+                <Text style={[styles.specValue, { color: themeColors.text }]}>{product.material}</Text>
               </View>
             ) : null}
             {product.hsnCode ? (
-              <View style={styles.specRow}>
-                <Text style={styles.specLabel}>HSN Code</Text>
-                <Text style={styles.specValue}>{product.hsnCode}</Text>
+              <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+                <Text style={[styles.specLabel, { color: themeColors.muted }]}>HSN Code</Text>
+                <Text style={[styles.specValue, { color: themeColors.text }]}>{product.hsnCode}</Text>
               </View>
             ) : null}
+            <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+              <Text style={[styles.specLabel, { color: themeColors.muted }]}>GST Tax Rate</Text>
+              <Text style={[styles.specValue, { color: themeColors.text }]}>{product.gstRate ?? 18}%</Text>
+            </View>
             {product.reorderLevel !== undefined ? (
-              <View style={styles.specRow}>
-                <Text style={styles.specLabel}>Reorder Threshold</Text>
-                <Text style={styles.specValue}>{product.reorderLevel} {product.unit || 'Piece'}</Text>
+              <View style={[styles.specRow, { borderBottomColor: themeColors.borderLight }]}>
+                <Text style={[styles.specLabel, { color: themeColors.muted }]}>Reorder Threshold</Text>
+                <Text style={[styles.specValue, { color: themeColors.text }]}>{product.reorderLevel} {product.unit || 'Piece'}</Text>
               </View>
             ) : null}
           </View>
 
           {product.description && product.description !== '--' ? (
-            <View style={styles.descriptionBox}>
-              <Text style={styles.descriptionLabel}>Product Overview</Text>
-              <Text style={styles.descriptionText}>{product.description}</Text>
+            <View style={[styles.descriptionBox, { backgroundColor: themeColors.background, borderColor: themeColors.border }]}>
+              <Text style={[styles.descriptionLabel, { color: themeColors.muted }]}>Product Overview</Text>
+              <Text style={[styles.descriptionText, { color: themeColors.textSecondary }]}>{product.description}</Text>
             </View>
           ) : null}
+          {canAdjustStock && (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              {[1, 5, 10].map((qty) => (
+                <TouchableOpacity
+                  key={qty}
+                  disabled={adjustingStock}
+                  onPress={() => handleQuickStockAdjust(qty)}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: themeColors.border,
+                    backgroundColor: themeColors.primarySubtle
+                  }}
+                >
+                  <Plus size={13} color={themeColors.primary} />
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: themeColors.primary }}>
+                    Add {qty} Stock
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
       {/* Bottom Sticky Action Bar */}
-      <View style={styles.footerBar}>
+      <View style={[styles.footerBar, { backgroundColor: themeColors.surface, borderTopColor: themeColors.border }]}>
         <TouchableOpacity
           onPress={handleShare}
-          style={[styles.shareActionButton, !showAddToQuotation && { flex: 1 }]}
+          style={[
+            styles.shareActionButton,
+            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+            !showAddToQuotation && { flex: 1 }
+          ]}
           activeOpacity={0.8}
         >
-          <Share2 color={colors.primary} size={16} />
-          <Text style={styles.shareActionText}>Share Spec</Text>
+          <Share2 color={themeColors.primary} size={16} />
+          <Text style={[styles.shareActionText, { color: themeColors.text }]}>Share</Text>
         </TouchableOpacity>
 
         {showAddToQuotation && (
-          <TouchableOpacity
-            onPress={handleAddToQuotation}
-            style={styles.quoteActionButton}
-            activeOpacity={0.8}
-          >
-            <Tag color={colors.white} size={16} />
-            <Text style={styles.quoteActionText}>Add to Quotation</Text>
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              onPress={handleAddToQuotation}
+              style={[
+                styles.shareActionButton,
+                { flex: 1, backgroundColor: themeColors.surface, borderColor: themeColors.primary },
+              ]}
+              activeOpacity={0.8}
+            >
+              <Tag color={themeColors.primary} size={15} />
+              <Text style={[styles.shareActionText, { color: themeColors.primary }]}>Quote</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleAddToQuickSale}
+              style={styles.quoteActionButton}
+              activeOpacity={0.8}
+            >
+              <Zap color={colors.white} size={16} />
+              <Text style={styles.quoteActionText}>Add to Quick Sale</Text>
+            </TouchableOpacity>
+          </>
         )}
       </View>
     </Screen>

@@ -1,37 +1,42 @@
-import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Grid3X3,
   Home,
+  LayoutGrid,
   Package,
-  ShoppingCart,
-  Users
+  Users,
+  Zap
 } from 'lucide-react-native';
+import BrandDetailScreen from '../screens/BrandDetailScreen';
 import CustomerDetailScreen from '../screens/CustomerDetailScreen';
 import CustomerFormScreen from '../screens/CustomerFormScreen';
-import BrandDetailScreen from '../screens/BrandDetailScreen';
+import CustomersScreen from '../screens/CustomersScreen';
 import DashboardScreen from '../screens/DashboardScreen';
+import DistributorsScreen from '../screens/DistributorsScreen';
 import ListScreen from '../screens/ListScreen';
 import LoginScreen from '../screens/LoginScreen';
 import ModuleMenuScreen from '../screens/ModuleMenuScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import OfflineSyncScreen from '../screens/OfflineSyncScreen';
 import OrderDetailScreen from '../screens/OrderDetailScreen';
 import OrderFormScreen from '../screens/OrderFormScreen';
 import PaymentFormScreen from '../screens/PaymentFormScreen';
+import PaymentLedgerScreen from '../screens/PaymentLedgerScreen';
 import ProductDetailScreen from '../screens/ProductDetailScreen';
 import ProductPickerScreen from '../screens/ProductPickerScreen';
+import ProductsScreen from '../screens/ProductsScreen';
+import ProfileSettingsScreen from '../screens/ProfileSettingsScreen';
+import QuickSaleScreen from '../screens/QuickSaleScreen';
 import QuotationDetailScreen from '../screens/QuotationDetailScreen';
 import QuotationFormScreen from '../screens/QuotationFormScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import StockReceiveScreen from '../screens/StockReceiveScreen';
-import PaymentLedgerScreen from '../screens/PaymentLedgerScreen';
-import ProfileSettingsScreen from '../screens/ProfileSettingsScreen';
-import OfflineSyncScreen from '../screens/OfflineSyncScreen';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import { quickSaleCart } from '../utils/quickSale';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -42,83 +47,123 @@ const tabIcon = (Icon) =>
     return <Icon color={color} size={size} />;
   };
 
+const QuickSaleTabIcon = ({ focused, cartCount, colors }) => (
+  <View
+    style={[
+      styles.quickSalePill,
+      {
+        backgroundColor: focused ? colors.primaryDark : colors.primary,
+        borderColor: colors.primarySubtle
+      }
+    ]}
+  >
+    <Zap color="#FFFFFF" size={18} strokeWidth={2.4} />
+    {cartCount > 0 ? (
+      <View style={[styles.badge, { backgroundColor: colors.danger }]}>
+        <Text style={styles.badgeText}>{cartCount > 99 ? '99+' : cartCount}</Text>
+      </View>
+    ) : null}
+  </View>
+);
+
 const MainTabs = () => {
-  const { user } = useAuth();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const canAccessCustomers = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
+  const [cartCount, setCartCount] = useState(() => quickSaleCart.getItemCount());
+
+  useEffect(() => {
+    const update = () => setCartCount(quickSaleCart.getItemCount());
+    const unsub = quickSaleCart.subscribe(update);
+    return () => unsub();
+  }, []);
 
   return (
-  <Tab.Navigator
-    screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: colors.primary,
-      tabBarInactiveTintColor: colors.muted,
-      tabBarStyle: [styles.tabBar, { height: 64 + insets.bottom, paddingBottom: 8 + insets.bottom }],
-      tabBarLabelStyle: styles.tabLabel
-    }}
-  >
-    <Tab.Screen
-      name="Dashboard"
-      component={DashboardScreen}
-      options={{ tabBarIcon: tabIcon(Home) }}
-    />
-    {canAccessCustomers && <Tab.Screen
-      name="Customers"
-      component={ListScreen}
-      initialParams={{ resource: 'customers' }}
-      options={{ tabBarIcon: tabIcon(Users) }}
-    />}
-    <Tab.Screen
-      name="Products"
-      component={ListScreen}
-      initialParams={{ resource: 'products' }}
-      options={{ tabBarIcon: tabIcon(Package) }}
-    />
-    <Tab.Screen
-      name="Orders"
-      component={ListScreen}
-      initialParams={{ resource: 'orders' }}
-      options={{ tabBarIcon: tabIcon(ShoppingCart) }}
-    />
-    <Tab.Screen
-      name="More"
-      component={MoreNavigator}
-      options={{ tabBarIcon: tabIcon(Grid3X3) }}
-      listeners={({ navigation }) => ({
-        tabPress: () => {
-          navigation.navigate('More', { screen: 'MoreMenu' });
-        }
-      })}
-    />
-  </Tab.Navigator>
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: [
+          styles.tabBar,
+          {
+            backgroundColor: colors.tabBarBg,
+            borderTopColor: colors.tabBarBorder,
+            height: 66 + insets.bottom,
+            paddingBottom: 8 + insets.bottom
+          }
+        ],
+        tabBarLabelStyle: styles.tabLabel
+      }}
+    >
+      <Tab.Screen
+        name="Home"
+        component={DashboardScreen}
+        options={{ tabBarLabel: 'Home', tabBarIcon: tabIcon(Home) }}
+      />
+      <Tab.Screen
+        name="QuickSale"
+        component={QuickSaleScreen}
+        options={{
+          tabBarLabel: 'Quick Sale',
+          tabBarIcon: ({ focused }) => (
+            <QuickSaleTabIcon focused={focused} cartCount={cartCount} colors={colors} />
+          )
+        }}
+      />
+      <Tab.Screen
+        name="Products"
+        component={ProductsScreen}
+        options={{ tabBarLabel: 'Products', tabBarIcon: tabIcon(Package) }}
+      />
+      <Tab.Screen
+        name="Customers"
+        component={CustomersScreen}
+        options={{ tabBarLabel: 'Customers', tabBarIcon: tabIcon(Users) }}
+      />
+      <Tab.Screen
+        name="More"
+        component={MoreNavigator}
+        options={{ tabBarLabel: 'More', tabBarIcon: tabIcon(LayoutGrid) }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate('More', { screen: 'MoreMenu' });
+          }
+        })}
+      />
+    </Tab.Navigator>
   );
 };
 
-const MoreNavigator = () => (
-  <MoreStack.Navigator
-    screenOptions={{
-      headerStyle: { backgroundColor: colors.primary },
-      headerTintColor: colors.white,
-      headerTitleStyle: { fontWeight: '900', color: colors.white }
-    }}
-  >
-    <MoreStack.Screen name="MoreMenu" component={ModuleMenuScreen} options={{ headerShown: false }} />
-    <MoreStack.Screen name="ModuleList" component={ListScreen} options={{ title: '' }} />
-    <MoreStack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications & Alerts' }} />
-    <MoreStack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Reports & Analytics' }} />
-    <MoreStack.Screen name="StockReceive" component={StockReceiveScreen} options={{ title: 'Stock Receiving' }} />
-    <MoreStack.Screen name="PaymentLedger" component={PaymentLedgerScreen} options={{ title: 'Payment Ledger' }} />
-    <MoreStack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ title: 'Profile & Settings' }} />
-    <MoreStack.Screen name="OfflineSync" component={OfflineSyncScreen} options={{ title: 'Offline Outbox & Sync' }} />
-  </MoreStack.Navigator>
-);
+const MoreNavigator = () => {
+  const { colors } = useTheme();
+  return (
+    <MoreStack.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.primary },
+        headerTintColor: colors.white,
+        headerTitleStyle: { fontWeight: '900', color: colors.white }
+      }}
+    >
+      <MoreStack.Screen name="MoreMenu" component={ModuleMenuScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="ModuleList" component={ListScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="Distributors" component={DistributorsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="Notifications" component={NotificationsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="Reports" component={ReportsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="StockReceive" component={StockReceiveScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="PaymentLedger" component={PaymentLedgerScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="ProfileSettings" component={ProfileSettingsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="OfflineSync" component={OfflineSyncScreen} options={{ headerShown: false }} />
+    </MoreStack.Navigator>
+  );
+};
 
 const AppNavigator = () => {
   const { bootstrapping, isAuthenticated } = useAuth();
+  const { colors } = useTheme();
 
   if (bootstrapping) {
     return (
-      <View style={styles.loading}>
+      <View style={[styles.loading, { backgroundColor: colors.background }]}>
         <ActivityIndicator color={colors.primary} size="large" />
       </View>
     );
@@ -136,6 +181,7 @@ const AppNavigator = () => {
           <Stack.Screen name="OrderForm" component={OrderFormScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="Reports" component={ReportsScreen} />
+          <Stack.Screen name="Distributors" component={DistributorsScreen} />
           <Stack.Screen name="ProductPicker" component={ProductPickerScreen} />
           <Stack.Screen name="QuotationDetail" component={QuotationDetailScreen} />
           <Stack.Screen name="ProductDetail" component={ProductDetailScreen} />
@@ -156,20 +202,40 @@ const AppNavigator = () => {
 const styles = StyleSheet.create({
   loading: {
     alignItems: 'center',
-    backgroundColor: colors.background,
     flex: 1,
     justifyContent: 'center'
   },
   tabBar: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
-    height: 64,
-    paddingBottom: 8,
-    paddingTop: 8
+    borderTopWidth: 1,
+    paddingTop: 6
   },
   tabLabel: {
     fontSize: 11,
-    fontWeight: '700'
+    fontWeight: '800'
+  },
+  quickSalePill: {
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 2,
+    height: 36,
+    justifyContent: 'center',
+    position: 'relative',
+    width: 48
+  },
+  badge: {
+    alignItems: 'center',
+    borderRadius: 999,
+    minWidth: 18,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    position: 'absolute',
+    right: -6,
+    top: -6
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900'
   }
 });
 
