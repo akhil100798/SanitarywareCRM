@@ -35,10 +35,15 @@ param (
     [int]$DbPort = 3306,
     [string]$Database = "sanitaryware_crm_staging",
     [string]$User = "crm_user",
-    [string]$Password = "staging_crm_password_123"
+    [string]$Password = $env:MYSQL_PASSWORD
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($Password)) {
+    [Console]::Error.WriteLine("MYSQL_PASSWORD is required. Set the environment variable or pass -Password.")
+    exit 1
+}
 
 if (-not (Test-Path $BackupArchive)) {
     Write-Error "Backup archive not found at: $BackupArchive"

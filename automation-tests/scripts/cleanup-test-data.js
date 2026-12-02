@@ -54,6 +54,20 @@ const deleteRequest = (path, token = null) => request('DELETE', path, null, toke
 const postJson = (path, body, token = null) => request('POST', path, body, token);
 const getJson = (path, token = null) => request('GET', path, null, token).then(r => r.body ? JSON.parse(r.body) : null);
 
+const deleteOrderPayments = async (orderPath, token) => {
+  const orderId = orderPath.match(/^\/api\/orders\/(\d+)\/?$/)?.[1];
+  if (!orderId) return 0;
+
+  const payments = await getJson(`/api/payments/order/${orderId}`, token);
+  let deletedCount = 0;
+  for (const payment of Array.isArray(payments) ? payments : []) {
+    console.log(`Deleting payment ${payment.id} attached to order ${orderId}...`);
+    await deleteRequest(`/api/payments/${payment.id}`, token);
+    deletedCount++;
+  }
+  return deletedCount;
+};
+
 const runCleanup = async () => {
   try {
     console.log('Cleaning up test data records...');
@@ -78,6 +92,8 @@ const runCleanup = async () => {
       const reverseEntities = [...entities].reverse();
       for (const entity of reverseEntities) {
         if (!entity.path) continue;
+        // Payments must be reversed first so the backend's order integrity checks pass.
+        cleanedCount += await deleteOrderPayments(entity.path, token);
         console.log(`Deleting tracked ${entity.type} at ${entity.path}...`);
         const res = await deleteRequest(entity.path, token);
         if (res.status === 404) {
