@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import toast from 'react-hot-toast';
+import checkDatabaseHealth from '../services/healthService';
 import {
     LayoutDashboard,
     Users,
@@ -174,9 +175,7 @@ const DashboardLayout = ({ children }) => {
     React.useEffect(() => {
         const checkHealth = async () => {
             try {
-                const res = await fetch('/api/health');
-                const data = await res.json();
-                setDbHealthy(data.database === 'UP' && data.status === 'UP');
+                setDbHealthy(await checkDatabaseHealth());
             } catch (e) {
                 setDbHealthy(false);
             }
