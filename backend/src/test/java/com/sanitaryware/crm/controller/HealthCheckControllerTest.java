@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -36,7 +37,8 @@ class HealthCheckControllerTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(healthCheckController)
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                .setMessageConverters(new StringHttpMessageConverter(),
+                        new MappingJackson2HttpMessageConverter(objectMapper))
                 .build();
     }
 
@@ -63,6 +65,16 @@ class HealthCheckControllerTest {
                 .andExpect(jsonPath("$.message").doesNotExist());
 
         verify(jdbcTemplate).execute("SELECT 1");
+    }
+
+    @Test
+    void checkHealth_WhenAcceptHeaderIsUnsupported_ReturnsNotAcceptable() throws Exception {
+        mockMvc.perform(get("/api/health").accept(MediaType.TEXT_PLAIN))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string("Not Acceptable"));
     }
 }
 

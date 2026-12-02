@@ -1,6 +1,9 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.dto.BrandDTO;
+import com.sanitaryware.crm.exception.BusinessValidationException;
+import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.repository.BrandRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,7 +15,10 @@ import org.springframework.mock.web.MockMultipartFile;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -25,6 +31,47 @@ class BrandServiceImplTest {
     private FileUploadService fileUploadService;
     @InjectMocks
     private BrandServiceImpl brandService;
+
+    @Test
+    void createBrandTrimsNameBeforeDuplicateCheckAndPersistence() {
+        BrandDTO request = BrandDTO.builder().name("  Parryware  ").build();
+        when(brandRepository.findByName("Parryware")).thenReturn(Optional.empty());
+        when(brandRepository.save(any(Brand.class))).thenAnswer(invocation -> {
+            Brand brand = invocation.getArgument(0);
+            brand.setId(7L);
+            return brand;
+        });
+
+        BrandDTO result = brandService.createBrand(request);
+
+        assertEquals("Parryware", result.getName());
+        verify(brandRepository).findByName("Parryware");
+        verify(brandRepository).save(org.mockito.ArgumentMatchers.argThat(brand -> "Parryware".equals(brand.getName())));
+        verify(auditService).logEvent("CREATE", "BRAND", 7L, "Created brand Parryware");
+    }
+
+    @Test
+    void createBrandRejectsWhitespaceOnlyNameBeforeRepositoryAccess() {
+        BrandDTO request = BrandDTO.builder().name(" \t ").build();
+
+        assertThrows(BusinessValidationException.class, () -> brandService.createBrand(request));
+
+        verifyNoInteractions(brandRepository);
+    }
+
+    @Test
+    void createBrandRejectsDuplicateTrimmedName() {
+        Brand existing = new Brand();
+        existing.setId(12L);
+        existing.setName("Parryware");
+        when(brandRepository.findByName("Parryware")).thenReturn(Optional.of(existing));
+
+        assertThrows(ConflictException.class,
+                () -> brandService.createBrand(BrandDTO.builder().name(" Parryware ").build()));
+
+        verify(brandRepository).findByName("Parryware");
+        org.mockito.Mockito.verify(brandRepository, org.mockito.Mockito.never()).save(any(Brand.class));
+    }
 
     @Test
     void attachCatalogAssociatesStoredPdfWithExistingBrand() {
