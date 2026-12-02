@@ -2,6 +2,8 @@ package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.exception.BusinessValidationException;
+import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.BrandMapper;
 import com.sanitaryware.crm.repository.BrandRepository;
@@ -25,6 +27,11 @@ public class BrandServiceImpl implements BrandService {
 
     @Override
     public BrandDTO createBrand(BrandDTO brandDTO) {
+        String name = normalizedBrandName(brandDTO);
+        if (brandRepository.findByName(name).isPresent()) {
+            throw new ConflictException("Brand name already exists");
+        }
+        brandDTO.setName(name);
         Brand brand = BrandMapper.toEntity(brandDTO);
         Brand savedBrand = brandRepository.save(brand);
 
@@ -38,6 +45,11 @@ public class BrandServiceImpl implements BrandService {
     public BrandDTO updateBrand(Long id, BrandDTO brandDTO) {
         Brand brand = brandRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
+        String name = normalizedBrandName(brandDTO);
+        brandRepository.findByName(name)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> { throw new ConflictException("Brand name already exists"); });
+        brandDTO.setName(name);
         BrandMapper.updateEntity(brand, brandDTO);
         Brand updatedBrand = brandRepository.save(brand);
 
@@ -45,6 +57,17 @@ public class BrandServiceImpl implements BrandService {
                 "Updated brand " + updatedBrand.getName());
 
         return BrandMapper.toDTO(updatedBrand);
+    }
+
+    private String normalizedBrandName(BrandDTO brandDTO) {
+        if (brandDTO == null || brandDTO.getName() == null) {
+            throw new BusinessValidationException("Brand name is required");
+        }
+        String name = brandDTO.getName().trim();
+        if (name.isEmpty()) {
+            throw new BusinessValidationException("Brand name is required");
+        }
+        return name;
     }
 
     @Override
