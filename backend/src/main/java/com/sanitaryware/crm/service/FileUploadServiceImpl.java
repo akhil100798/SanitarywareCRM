@@ -1,29 +1,60 @@
 package com.sanitaryware.crm.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Stores, streams, and deletes uploaded product assets and vendor catalogues
+ * on either the local filesystem or Cloudflare R2 (S3-compatible object storage).
+ */
 @Service
 public class FileUploadServiceImpl implements FileUploadService {
 
-    private final Path fileStorageLocation;
-    private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".csv", ".xlsx");
+    enum StorageProvider {
+        LOCAL,
+        R2
+    }
+
+    private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
+            ".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".csv", ".xlsx"
+    );
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024 * 1024;
     private static final long MAX_CATALOG_SIZE_BYTES = 160L * 1024 * 1024;
     private static final Map<String, List<String>> ALLOWED_MEDIA_TYPES = Map.of(
@@ -37,14 +68,86 @@ public class FileUploadServiceImpl implements FileUploadService {
             ".csv", List.of("text/csv", "application/csv", "application/vnd.ms-excel")
     );
 
-    public FileUploadServiceImpl(@Value("${file.upload-dir:./uploads}") String uploadDir) {
-        this.fileStorageLocation = Paths.get(uploadDir).toAbsolutePath().normalize();
+    private final StorageProvider storageProvider;
+    private final Path fileStorageLocation;
+    private final S3Client s3Client;
+    private final String r2BucketName;
 
-        try {
-            Files.createDirectories(this.fileStorageLocation);
-        } catch (Exception ex) {
-            throw new RuntimeException("Could not create the directory where the uploaded files will be stored.", ex);
+    public FileUploadServiceImpl(String uploadDir) {
+        this(uploadDir, "local", "", "", "", "", "");
+    }
+
+    @Autowired
+    public FileUploadServiceImpl(
+            @Value("${file.upload-dir:./uploads}") String uploadDir,
+            @Value("${app.storage.provider:local}") String configuredProvider,
+            @Value("${STORAGE_PROVIDER:}") String explicitProviderOverride,
+            @Value("${app.storage.r2.endpoint:}") String r2Endpoint,
+            @Value("${app.storage.r2.access-key-id:}") String r2AccessKeyId,
+            @Value("${app.storage.r2.secret-access-key:}") String r2SecretAccessKey,
+            @Value("${app.storage.r2.bucket-name:}") String r2BucketName
+    ) {
+        this.storageProvider = resolveStorageProvider(configuredProvider, explicitProviderOverride, r2BucketName);
+        if (this.storageProvider == StorageProvider.R2) {
+            String endpoint = requireNonBlank(r2Endpoint, "R2_ENDPOINT");
+            String accessKeyId = requireNonBlank(r2AccessKeyId, "R2_ACCESS_KEY_ID");
+            String secretAccessKey = requireNonBlank(r2SecretAccessKey, "R2_SECRET_ACCESS_KEY");
+            this.r2BucketName = requireNonBlank(r2BucketName, "R2_BUCKET_NAME");
+            this.s3Client = buildR2Client(endpoint, accessKeyId, secretAccessKey);
+            this.fileStorageLocation = null;
+        } else {
+            this.s3Client = null;
+            this.r2BucketName = "";
+            this.fileStorageLocation = Paths.get(uploadDir).toAbsolutePath().normalize();
+            try {
+                Files.createDirectories(this.fileStorageLocation);
+            } catch (Exception ex) {
+                throw new RuntimeException("Could not create the directory where the uploaded files will be stored.", ex);
+            }
         }
+    }
+
+    FileUploadServiceImpl(S3Client s3Client, String r2BucketName) {
+        this.storageProvider = StorageProvider.R2;
+        this.s3Client = Objects.requireNonNull(s3Client, "S3Client must not be null");
+        this.r2BucketName = requireNonBlank(r2BucketName, "R2_BUCKET_NAME");
+        this.fileStorageLocation = null;
+    }
+
+    static StorageProvider resolveStorageProvider(String configuredProvider,
+                                                  String explicitProviderOverride,
+                                                  String r2BucketName) {
+        String configured = configuredProvider == null ? "" : configuredProvider.trim();
+        String explicit = explicitProviderOverride == null ? "" : explicitProviderOverride.trim();
+        if ("r2".equalsIgnoreCase(configured)) {
+            return StorageProvider.R2;
+        }
+        if ("local".equalsIgnoreCase(explicit)) {
+            return StorageProvider.LOCAL;
+        }
+        if (hasText(r2BucketName)) {
+            return StorageProvider.R2;
+        }
+        if (!configured.isEmpty() && !"local".equalsIgnoreCase(configured)) {
+            throw new IllegalStateException("Unsupported app.storage.provider: " + configuredProvider);
+        }
+        return StorageProvider.LOCAL;
+    }
+
+    static S3Client buildR2Client(String endpoint, String accessKeyId, String secretAccessKey) {
+        return S3Client.builder()
+                .region(Region.of("auto"))
+                .endpointOverride(URI.create(endpoint.trim()))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(accessKeyId.trim(), secretAccessKey.trim())))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(true)
+                        .chunkedEncodingEnabled(false)
+                        .build())
+                .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+                .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
+                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .build();
     }
 
     @Override
@@ -52,51 +155,36 @@ public class FileUploadServiceImpl implements FileUploadService {
         if (file == null || file.getOriginalFilename() == null || file.getOriginalFilename().isBlank()) {
             throw new IllegalArgumentException("Filename is required");
         }
-        // Normalize file name
         String originalFileName = StringUtils.cleanPath(file.getOriginalFilename());
 
         try {
-            // Check if the file's name contains invalid characters
             if (originalFileName.contains("..")) {
                 throw new IllegalArgumentException("Filename contains invalid path sequence");
             }
 
-            if (subDirectory != null && subDirectory.contains("..")) {
-                throw new IllegalArgumentException("Invalid characters in directory type");
-            }
+            String normalizedDir = normalizeOptionalSubDirectory(subDirectory);
 
-            // Check file extension
             String fileExtension = "";
             int i = originalFileName.lastIndexOf('.');
             if (i > 0) {
-                fileExtension = originalFileName.substring(i).toLowerCase();
+                fileExtension = originalFileName.substring(i).toLowerCase(Locale.ROOT);
             }
-            
+
             if (!ALLOWED_EXTENSIONS.contains(fileExtension)) {
                 throw new IllegalArgumentException("Unsupported file type");
             }
 
             validateUpload(file, fileExtension);
-            
-            String newFileName = UUID.randomUUID().toString() + fileExtension;
-            
-            Path targetLocation = this.fileStorageLocation;
-            if (subDirectory != null && !subDirectory.trim().isEmpty()) {
-                targetLocation = this.fileStorageLocation.resolve(subDirectory).normalize();
-                if (!targetLocation.startsWith(this.fileStorageLocation)) {
-                    throw new IllegalArgumentException("Cannot store file outside the upload directory");
-                }
-                Files.createDirectories(targetLocation);
-                newFileName = subDirectory + "/" + newFileName; // returning relative path
-            }
 
-            // Copy file to the target location (Replacing existing file with the same name)
-            Path finalPath = this.fileStorageLocation.resolve(newFileName).normalize();
+            String objectKey = buildObjectKey(normalizedDir, fileExtension);
+            String contentType = hasText(file.getContentType())
+                    ? file.getContentType()
+                    : defaultContentType(fileExtension);
+
             try (InputStream input = file.getInputStream()) {
-                Files.copy(input, finalPath, StandardCopyOption.REPLACE_EXISTING);
+                persistStream(objectKey, input, file.getSize(), contentType);
             }
-
-            return newFileName;
+            return objectKey;
         } catch (IOException ex) {
             throw new RuntimeException("Could not store file " + originalFileName + ". Please try again!", ex);
         }
@@ -109,7 +197,7 @@ public class FileUploadServiceImpl implements FileUploadService {
         }
         String originalFileName = StringUtils.cleanPath(file.getOriginalFilename() == null
                 ? "" : file.getOriginalFilename());
-        if (originalFileName.contains("..") || !originalFileName.toLowerCase().endsWith(".pdf")) {
+        if (originalFileName.contains("..") || !originalFileName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             throw new IllegalArgumentException("A valid PDF catalog is required");
         }
 
@@ -121,23 +209,191 @@ public class FileUploadServiceImpl implements FileUploadService {
             throw new IllegalArgumentException("Could not read the catalog PDF", exception);
         }
 
-        if (subDirectory == null || subDirectory.isBlank() || subDirectory.contains("..")) {
-            throw new IllegalArgumentException("Invalid catalog storage directory");
-        }
-        try {
-            Path targetDirectory = fileStorageLocation.resolve(subDirectory).normalize();
-            if (!targetDirectory.startsWith(fileStorageLocation)) {
-                throw new IllegalArgumentException("Cannot store catalog outside the upload directory");
-            }
-            Files.createDirectories(targetDirectory);
-            String storedName = UUID.randomUUID() + ".pdf";
-            try (InputStream input = file.getInputStream()) {
-                Files.copy(input, targetDirectory.resolve(storedName));
-            }
-            return subDirectory + "/" + storedName;
+        String normalizedDir = normalizeRequiredSubDirectory(subDirectory, "Invalid catalog storage directory");
+        String objectKey = buildObjectKey(normalizedDir, ".pdf");
+
+        try (InputStream input = file.getInputStream()) {
+            persistStream(objectKey, input, file.getSize(), "application/pdf");
+            return objectKey;
         } catch (IOException exception) {
             throw new RuntimeException("Could not store brand catalog PDF", exception);
         }
+    }
+
+    @Override
+    public String storeGeneratedFile(byte[] content, String extension, String subDirectory) {
+        if (content == null || content.length == 0) {
+            throw new IllegalArgumentException("Generated file content cannot be empty");
+        }
+        String normalizedExtension = extension == null ? "" : extension.trim().toLowerCase(Locale.ROOT);
+        if (!normalizedExtension.startsWith(".")) {
+            normalizedExtension = "." + normalizedExtension;
+        }
+        if (!ALLOWED_EXTENSIONS.contains(normalizedExtension)) {
+            throw new IllegalArgumentException("Generated file type not allowed: " + normalizedExtension);
+        }
+
+        String normalizedDir = normalizeRequiredSubDirectory(subDirectory, "A valid generated-file directory is required");
+        String objectKey = buildObjectKey(normalizedDir, normalizedExtension);
+
+        try {
+            persistBytes(objectKey, content, defaultContentType(normalizedExtension));
+            return objectKey;
+        } catch (IOException ex) {
+            throw new RuntimeException("Could not store generated catalogue image", ex);
+        }
+    }
+
+    @Override
+    public Resource loadFileAsResource(String fileName) {
+        String normalizedKey = normalizeObjectKey(fileName);
+        if (storageProvider == StorageProvider.R2) {
+            try {
+                ResponseInputStream<GetObjectResponse> objectStream = s3Client.getObject(
+                        GetObjectRequest.builder()
+                                .bucket(r2BucketName)
+                                .key(normalizedKey)
+                                .build()
+                );
+                Long length = objectStream.response() != null ? objectStream.response().contentLength() : null;
+                return new NamedInputStreamResource(objectStream, extractLeafFileName(normalizedKey), length);
+            } catch (NoSuchKeyException ex) {
+                throw new RuntimeException("File not found " + fileName, ex);
+            } catch (S3Exception ex) {
+                throw new RuntimeException("File not found " + fileName, ex);
+            }
+        }
+
+        try {
+            Path filePath = resolveLocalPath(normalizedKey);
+            Resource resource = new UrlResource(filePath.toUri());
+            if (resource.exists()) {
+                return resource;
+            }
+            throw new RuntimeException("File not found " + fileName);
+        } catch (MalformedURLException ex) {
+            throw new RuntimeException("File not found " + fileName, ex);
+        }
+    }
+
+    @Override
+    public void deleteFile(String fileName) {
+        String normalizedKey = normalizeObjectKey(fileName);
+        if (storageProvider == StorageProvider.R2) {
+            try {
+                s3Client.deleteObject(DeleteObjectRequest.builder()
+                        .bucket(r2BucketName)
+                        .key(normalizedKey)
+                        .build());
+                return;
+            } catch (S3Exception ex) {
+                throw new RuntimeException("Failed to delete file " + fileName, ex);
+            }
+        }
+
+        try {
+            Path filePath = resolveLocalPath(normalizedKey);
+            if (filePath.equals(this.fileStorageLocation)) {
+                throw new IllegalArgumentException("Invalid file path");
+            }
+            Files.deleteIfExists(filePath);
+        } catch (IOException ex) {
+            throw new RuntimeException("Failed to delete file " + fileName, ex);
+        }
+    }
+
+    private void persistStream(String objectKey, InputStream input, long contentLength, String contentType) throws IOException {
+        if (storageProvider == StorageProvider.R2) {
+            s3Client.putObject(
+                    PutObjectRequest.builder()
+                            .bucket(r2BucketName)
+                            .key(objectKey)
+                            .contentType(contentType)
+                            .build(),
+                    RequestBody.fromInputStream(input, contentLength)
+            );
+            return;
+        }
+        Path finalPath = resolveLocalPath(objectKey);
+        Files.createDirectories(finalPath.getParent());
+        Files.copy(input, finalPath, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private void persistBytes(String objectKey, byte[] content, String contentType) throws IOException {
+        if (storageProvider == StorageProvider.R2) {
+            s3Client.putObject(
+                    PutObjectRequest.builder()
+                            .bucket(r2BucketName)
+                            .key(objectKey)
+                            .contentType(contentType)
+                            .build(),
+                    RequestBody.fromBytes(content)
+            );
+            return;
+        }
+        Path finalPath = resolveLocalPath(objectKey);
+        Files.createDirectories(finalPath.getParent());
+        Files.write(finalPath, content);
+    }
+
+    private Path resolveLocalPath(String normalizedKey) {
+        Path resolved = this.fileStorageLocation.resolve(normalizedKey).normalize();
+        if (!resolved.startsWith(this.fileStorageLocation)) {
+            throw new IllegalArgumentException("Invalid file path");
+        }
+        return resolved;
+    }
+
+    private String normalizeOptionalSubDirectory(String subDirectory) {
+        if (subDirectory == null || subDirectory.trim().isEmpty()) {
+            return "";
+        }
+        return validateSubDirectory(subDirectory, "Invalid characters in directory type");
+    }
+
+    private String normalizeRequiredSubDirectory(String subDirectory, String errorMessage) {
+        if (subDirectory == null || subDirectory.isBlank()) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+        return validateSubDirectory(subDirectory, errorMessage);
+    }
+
+    private String validateSubDirectory(String subDirectory, String errorMessage) {
+        String cleaned = subDirectory.trim().replace('\\', '/');
+        while (cleaned.startsWith("/")) {
+            cleaned = cleaned.substring(1);
+        }
+        while (cleaned.endsWith("/")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1);
+        }
+        if (cleaned.isEmpty() || cleaned.contains("..")) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+        return cleaned;
+    }
+
+    private String buildObjectKey(String normalizedDir, String extension) {
+        String leaf = UUID.randomUUID() + extension;
+        return normalizedDir.isEmpty() ? leaf : normalizedDir + "/" + leaf;
+    }
+
+    private String normalizeObjectKey(String fileName) {
+        if (!hasText(fileName)) {
+            throw new IllegalArgumentException("Invalid file path");
+        }
+        String cleaned = fileName.trim().replace('\\', '/');
+        while (cleaned.startsWith("/")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.isEmpty() || cleaned.contains("..")) {
+            throw new IllegalArgumentException("Invalid file path");
+        }
+        return cleaned;
+    }
+
+    private String extractLeafFileName(String objectKey) {
+        int lastSlash = objectKey.lastIndexOf('/');
+        return lastSlash >= 0 ? objectKey.substring(lastSlash + 1) : objectKey;
     }
 
     private void validateUpload(MultipartFile file, String extension) throws IOException {
@@ -149,7 +405,7 @@ public class FileUploadServiceImpl implements FileUploadService {
         }
 
         String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_MEDIA_TYPES.get(extension).contains(contentType.toLowerCase())) {
+        if (contentType == null || !ALLOWED_MEDIA_TYPES.get(extension).contains(contentType.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("File media type does not match its extension");
         }
 
@@ -173,6 +429,11 @@ public class FileUploadServiceImpl implements FileUploadService {
         };
     }
 
+    private String defaultContentType(String extension) {
+        List<String> candidates = ALLOWED_MEDIA_TYPES.get(extension);
+        return (candidates != null && !candidates.isEmpty()) ? candidates.get(0) : "application/octet-stream";
+    }
+
     private boolean startsWith(byte[] data, int... expected) {
         if (data.length < expected.length) return false;
         for (int index = 0; index < expected.length; index++) {
@@ -189,64 +450,38 @@ public class FileUploadServiceImpl implements FileUploadService {
         return true;
     }
 
-    @Override
-    public String storeGeneratedFile(byte[] content, String extension, String subDirectory) {
-        if (content == null || content.length == 0) {
-            throw new IllegalArgumentException("Generated file content cannot be empty");
-        }
-        String normalizedExtension = extension == null ? "" : extension.trim().toLowerCase();
-        if (!normalizedExtension.startsWith(".")) {
-            normalizedExtension = "." + normalizedExtension;
-        }
-        if (!ALLOWED_EXTENSIONS.contains(normalizedExtension)) {
-            throw new IllegalArgumentException("Generated file type not allowed: " + normalizedExtension);
-        }
-        if (subDirectory == null || subDirectory.isBlank() || subDirectory.contains("..")) {
-            throw new IllegalArgumentException("A valid generated-file directory is required");
-        }
-
-        try {
-            Path targetDirectory = fileStorageLocation.resolve(subDirectory).normalize();
-            if (!targetDirectory.startsWith(fileStorageLocation)) {
-                throw new IllegalArgumentException("Cannot store file outside current directory");
-            }
-            Files.createDirectories(targetDirectory);
-            String fileName = UUID.randomUUID() + normalizedExtension;
-            Files.write(targetDirectory.resolve(fileName), content);
-            return subDirectory + "/" + fileName;
-        } catch (IOException ex) {
-            throw new RuntimeException("Could not store generated catalogue image", ex);
-        }
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
-    @Override
-    public Resource loadFileAsResource(String fileName) {
-        try {
-            Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
-            if (!filePath.startsWith(this.fileStorageLocation)) {
-                throw new RuntimeException("Invalid file path");
-            }
-            Resource resource = new UrlResource(filePath.toUri());
-            if (resource.exists()) {
-                return resource;
-            } else {
-                throw new RuntimeException("File not found " + fileName);
-            }
-        } catch (MalformedURLException ex) {
-            throw new RuntimeException("File not found " + fileName, ex);
+    private static String requireNonBlank(String value, String propertyName) {
+        if (!hasText(value)) {
+            throw new IllegalStateException(propertyName + " must be configured when R2 storage is enabled");
         }
+        return value.trim();
     }
-    
-    @Override
-    public void deleteFile(String fileName) {
-        try {
-            Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
-            if (!filePath.startsWith(this.fileStorageLocation) || filePath.equals(this.fileStorageLocation)) {
-                throw new IllegalArgumentException("Invalid file path");
+
+    private static final class NamedInputStreamResource extends InputStreamResource {
+        private final String filename;
+        private final Long contentLength;
+
+        private NamedInputStreamResource(InputStream inputStream, String filename, Long contentLength) {
+            super(inputStream);
+            this.filename = filename;
+            this.contentLength = contentLength;
+        }
+
+        @Override
+        public String getFilename() {
+            return filename;
+        }
+
+        @Override
+        public long contentLength() throws IOException {
+            if (contentLength != null && contentLength >= 0) {
+                return contentLength;
             }
-            Files.deleteIfExists(filePath);
-        } catch (IOException ex) {
-            throw new RuntimeException("Failed to delete file " + fileName, ex);
+            throw new IOException("Content length unavailable for streamed R2 object");
         }
     }
 }
