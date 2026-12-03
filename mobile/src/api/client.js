@@ -2,14 +2,61 @@ import axios from 'axios';
 import { API_BASE_URL } from './config.js';
 import { sessionStorage } from './storage.js';
 
-export const createApiClient = (baseURL = API_BASE_URL, storage = sessionStorage) => {
+const shouldSkipRefresh = (url = '') => (
+  url.includes('/auth/login')
+  || url.includes('/auth/refresh')
+  || url.includes('/auth/forgot-password')
+  || url.includes('/auth/reset-password')
+  || url.includes('/auth/2fa/verify')
+);
+
+export const createApiClient = (baseURL = API_BASE_URL, storage = sessionStorage, refreshClientOverride = null) => {
   const instance = axios.create({
     baseURL,
     timeout: 20000,
     headers: {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'X-Client-Platform': 'mobile'
     }
   });
+
+  const refreshClient = refreshClientOverride || axios.create({
+    baseURL,
+    timeout: 20000,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Client-Platform': 'mobile'
+    }
+  });
+  instance.refreshClient = refreshClient;
+
+  let inflightRefreshPromise = null;
+
+  const refreshAccessToken = async () => {
+    if (!inflightRefreshPromise) {
+      inflightRefreshPromise = (async () => {
+        const currentRefreshToken = typeof storage.getRefreshToken === 'function'
+          ? await storage.getRefreshToken()
+          : null;
+        if (!currentRefreshToken) {
+          throw new Error('Missing mobile refresh token');
+        }
+        const response = await refreshClient.post('/auth/refresh', { refreshToken: currentRefreshToken });
+        const nextToken = response?.data?.token;
+        if (!nextToken) {
+          throw new Error('Refresh response missing token');
+        }
+        await storage.setToken?.(nextToken);
+        if (response.data.refreshToken) {
+          await storage.setRefreshToken?.(response.data.refreshToken);
+        }
+        return nextToken;
+      })().finally(() => {
+        inflightRefreshPromise = null;
+      });
+    }
+    return inflightRefreshPromise;
+  };
 
   instance.interceptors.request.use(async (config) => {
     const token = await storage.getToken();
@@ -24,8 +71,23 @@ export const createApiClient = (baseURL = API_BASE_URL, storage = sessionStorage
   });
 
   instance.interceptors.response.use((response) => response, async (error) => {
-    if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
-      const authorization = error.config?.headers?.Authorization;
+    const originalConfig = error.config || {};
+    const url = originalConfig.url || '';
+    if (error.response?.status === 401 && url !== '/auth/login') {
+      if (!shouldSkipRefresh(url) && !originalConfig._retry && typeof storage.getRefreshToken === 'function') {
+        originalConfig._retry = true;
+        try {
+          const nextToken = await refreshAccessToken();
+          originalConfig.headers = {
+            ...(originalConfig.headers || {}),
+            Authorization: `Bearer ${nextToken}`
+          };
+          return instance(originalConfig);
+        } catch {
+          // Refresh failed or unavailable; fall through to revoke/clear session.
+        }
+      }
+      const authorization = originalConfig.headers?.Authorization;
       if (typeof authorization === 'string' && authorization.startsWith('Bearer ')) {
         await storage.rejectToken(authorization.slice(7));
       }

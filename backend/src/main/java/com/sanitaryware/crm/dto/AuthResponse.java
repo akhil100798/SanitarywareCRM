@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
@@ -14,7 +15,19 @@ public class AuthResponse {
     private String fullName;
     private String phoneNumber;
     private String role;
-    
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String refreshToken;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean requiresTwoFactor;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String challengeToken;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean totpEnabled;
+
     public AuthResponse(String token, Long id, String username, String email, String fullName, String phoneNumber, String role) {
         this.token = token;
         this.id = id;
@@ -24,4 +37,16 @@ public class AuthResponse {
         this.phoneNumber = phoneNumber;
         this.role = role;
     }
+
+    public static AuthResponse twoFactorChallenge(String challengeToken, UserSummary summary) {
+        AuthResponse res = new AuthResponse(null, summary.id(), summary.username(), summary.email(),
+                summary.fullName(), summary.phoneNumber(), summary.role());
+        res.setType(null);
+        res.setRequiresTwoFactor(true);
+        res.setChallengeToken(challengeToken);
+        res.setTotpEnabled(true);
+        return res;
+    }
+
+    public record UserSummary(Long id, String username, String email, String fullName, String phoneNumber, String role) {}
 }

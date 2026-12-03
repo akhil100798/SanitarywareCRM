@@ -2,6 +2,7 @@ import { createSessionStore } from '../utils/sessionStore.js';
 import { createSecureSessionStorage } from '../utils/secureSessionStorage.js';
 
 export const TOKEN_KEY = 'sanitaryware_crm_token';
+export const REFRESH_TOKEN_KEY = 'sanitaryware_crm_refresh_token';
 export const USER_KEY = 'sanitaryware_crm_user';
 
 let Platform;
@@ -61,6 +62,7 @@ export const createStorageManager = ({
   secureStore = SecureStore,
   globalObj = (typeof globalThis !== 'undefined' ? globalThis : null),
   tokenKey = TOKEN_KEY,
+  refreshTokenKey = REFRESH_TOKEN_KEY,
   userKey = USER_KEY
 } = {}) => {
   const webStorage = createWebStorage(globalObj, asyncStorage);
@@ -69,9 +71,9 @@ export const createStorageManager = ({
     platform === 'web' ? null : secureStore,
     tokenStorage,
     tokenKey,
-    { platform }
+    { platform, secureKeys: [refreshTokenKey] }
   );
-  return createSessionStore(secureStorage, tokenKey, userKey);
+  return createSessionStore(secureStorage, tokenKey, userKey, refreshTokenKey);
 };
 
 export const sessionStorage = createStorageManager();

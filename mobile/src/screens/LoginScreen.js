@@ -15,25 +15,52 @@ import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 
 const LoginScreen = () => {
-  const { login } = useAuth();
+  const { login, verifyTwoFactor } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [challengeToken, setChallengeToken] = useState('');
   const [loading, setLoading] = useState(false);
+  const [wakingServer, setWakingServer] = useState(false);
   const [error, setError] = useState('');
 
   const handleLogin = async () => {
+    if (challengeToken) {
+      if (!/^\d{6}$/.test(totpCode.trim())) {
+        setError('Enter the 6-digit authenticator code.');
+        return;
+      }
+      try {
+        setError('');
+        setLoading(true);
+        await verifyTwoFactor(challengeToken, totpCode.trim());
+      } catch (err) {
+        setError(getErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     if (!username.trim() || !password) {
       setError('Enter username and password.');
       return;
     }
     try {
       setError('');
+      setWakingServer(false);
       setLoading(true);
-      await login(username.trim(), password);
+      const res = await login(username.trim(), password, {
+        onSlowWakeup: () => setWakingServer(true)
+      });
+      if (res?.requiresTwoFactor) {
+        setChallengeToken(res.challengeToken);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
+      setWakingServer(false);
     }
   };
 
@@ -52,41 +79,79 @@ const LoginScreen = () => {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Username</Text>
-          <TextInput
-            accessibilityLabel="Username"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onChangeText={setUsername}
-            placeholder="admin"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            value={username}
-          />
+          {!challengeToken ? (
+            <>
+              <Text style={styles.label}>Username</Text>
+              <TextInput
+                accessibilityLabel="Username"
+                autoCapitalize="none"
+                autoCorrect={false}
+                onChangeText={setUsername}
+                placeholder="admin"
+                placeholderTextColor={colors.muted}
+                style={styles.input}
+                value={username}
+              />
 
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            accessibilityLabel="Password"
-            onChangeText={setPassword}
-            placeholder="Password"
-            placeholderTextColor={colors.muted}
-            secureTextEntry
-            style={styles.input}
-            value={password}
-          />
+              <Text style={styles.label}>Password</Text>
+              <TextInput
+                accessibilityLabel="Password"
+                onChangeText={setPassword}
+                placeholder="Password"
+                placeholderTextColor={colors.muted}
+                secureTextEntry
+                style={styles.input}
+                value={password}
+              />
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>6-Digit Authenticator Code</Text>
+              <TextInput
+                accessibilityLabel="Two-factor code"
+                keyboardType="number-pad"
+                maxLength={6}
+                onChangeText={(val) => setTotpCode(val.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                placeholderTextColor={colors.muted}
+                style={styles.input}
+                value={totpCode}
+              />
+            </>
+          )}
+
+          {wakingServer ? (
+            <Text style={styles.wakeupText}>Waking up backend server, please wait...</Text>
+          ) : null}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Sign in"
+            accessibilityLabel={challengeToken ? 'Verify two-factor code' : 'Sign in'}
             accessibilityState={{ disabled: loading, busy: loading }}
             disabled={loading}
             onPress={handleLogin}
             style={[styles.button, loading && styles.buttonDisabled]}
           >
-            <Text style={styles.buttonText}>{loading ? 'Signing in...' : 'Sign In'}</Text>
+            <Text style={styles.buttonText}>
+              {loading ? 'Signing in...' : challengeToken ? 'Verify & Sign In' : 'Sign In'}
+            </Text>
           </TouchableOpacity>
+
+          {challengeToken ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => {
+                setChallengeToken('');
+                setTotpCode('');
+                setError('');
+              }}
+              style={styles.secondaryAction}
+            >
+              <Text style={styles.secondaryActionText}>Back to sign in</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={styles.footerNote}>
@@ -163,6 +228,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginBottom: 14
+  },
+  wakeupText: {
+    color: colors.primaryDark,
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 12
+  },
+  secondaryAction: {
+    alignItems: 'center',
+    marginTop: 12,
+    paddingVertical: 6
+  },
+  secondaryActionText: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: '600'
   },
   button: {
     alignItems: 'center',

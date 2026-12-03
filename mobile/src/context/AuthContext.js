@@ -58,8 +58,16 @@ export const AuthProvider = ({ children }) => {
       user,
       bootstrapping,
       isAuthenticated: !!user,
-      async login(username, password) {
-        const loggedInUser = await authService.login(username, password);
+      async login(username, password, options) {
+        const result = await authService.login(username, password, options);
+        if (result?.requiresTwoFactor) {
+          return result;
+        }
+        setUser(result);
+        return result;
+      },
+      async verifyTwoFactor(challengeToken, code) {
+        const loggedInUser = await authService.verifyTwoFactor(challengeToken, code);
         setUser(loggedInUser);
         return loggedInUser;
       },

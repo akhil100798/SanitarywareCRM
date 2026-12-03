@@ -161,18 +161,66 @@ const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
   };
 };
 
+const persistAuthSession = async (payload) => {
+  const { token, refreshToken, ...user } = payload;
+  delete user.challengeToken;
+  delete user.requiresTwoFactor;
+  await sessionStorage.setToken(token);
+  if (refreshToken && typeof sessionStorage.setRefreshToken === 'function') {
+    await sessionStorage.setRefreshToken(refreshToken);
+  }
+  await sessionStorage.setUser(user);
+  return user;
+};
+
+const isTransientWakeupError = (error) => (
+  !error?.response && (error?.code === 'ECONNABORTED' || error?.message === 'Network Error')
+);
+
 export const authService = {
-  async login(username, password) {
-    const response = await api.post('/auth/login', { username, password });
-    const { token, ...user } = response.data;
-    await sessionStorage.setToken(token);
-    await sessionStorage.setUser(user);
-    return user;
+  async login(username, password, { totpCode, onSlowWakeup } = {}) {
+    let wakeupTimer = null;
+    if (typeof onSlowWakeup === 'function') {
+      wakeupTimer = setTimeout(onSlowWakeup, 5000);
+    }
+    const payload = totpCode ? { username, password, totpCode } : { username, password };
+    const attemptLogin = () => api.post('/auth/login', payload, { timeout: 65000 });
+    try {
+      let response;
+      try {
+        response = await attemptLogin();
+      } catch (err) {
+        if (!isTransientWakeupError(err)) {
+          throw err;
+        }
+        response = await attemptLogin();
+      }
+      if (response.data?.requiresTwoFactor) {
+        return {
+          requiresTwoFactor: true,
+          challengeToken: response.data.challengeToken,
+          user: response.data
+        };
+      }
+      return await persistAuthSession(response.data);
+    } finally {
+      if (wakeupTimer) {
+        clearTimeout(wakeupTimer);
+      }
+    }
+  },
+
+  async verifyTwoFactor(challengeToken, code) {
+    const response = await api.post('/auth/2fa/verify', { challengeToken, code }, { timeout: 65000 });
+    return persistAuthSession(response.data);
   },
 
   async logout() {
     try {
-      await api.post('/auth/logout');
+      const refreshToken = typeof sessionStorage.getRefreshToken === 'function'
+        ? await sessionStorage.getRefreshToken()
+        : null;
+      await api.post('/auth/logout', refreshToken ? { refreshToken } : {});
     } finally {
       await sessionStorage.clear();
     }

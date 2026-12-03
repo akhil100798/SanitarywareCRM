@@ -17,10 +17,47 @@ const API_BASE_URL = normalizeApiBaseUrl(
 const api = axios.create({
     baseURL: API_BASE_URL,
     timeout: 30000,
+    withCredentials: true,
     headers: {
         'Content-Type': 'application/json',
     },
 });
+
+export const refreshClient = axios.create({
+    baseURL: API_BASE_URL,
+    timeout: 30000,
+    withCredentials: true,
+    headers: {
+        'Content-Type': 'application/json',
+    },
+});
+
+let inflightRefreshPromise = null;
+
+export const refreshAccessToken = () => {
+    if (!inflightRefreshPromise) {
+        inflightRefreshPromise = refreshClient
+            .post('/auth/refresh', {})
+            .then((res) => {
+                const nextToken = res?.data?.token;
+                if (!nextToken) {
+                    throw new Error('Refresh response missing token');
+                }
+                sessionStorage.setItem('token', nextToken);
+                if (res.data) {
+                    const { token: _t, refreshToken: _rt, ...safeUser } = res.data;
+                    if (safeUser.username) {
+                        sessionStorage.setItem('user', JSON.stringify(safeUser));
+                    }
+                }
+                return nextToken;
+            })
+            .finally(() => {
+                inflightRefreshPromise = null;
+            });
+    }
+    return inflightRefreshPromise;
+};
 
 // Request interceptor to add auth token
 api.interceptors.request.use(
@@ -36,7 +73,16 @@ api.interceptors.request.use(
     }
 );
 
-// Response interceptor to handle errors
+const shouldSkipRefresh = (url = '') => (
+    url.includes('/auth/login')
+    || url.includes('/auth/refresh')
+    || url.includes('/auth/forgot-password')
+    || url.includes('/auth/reset-password')
+    || url.includes('/auth/2fa/verify')
+    || url.includes('/portal/')
+);
+
+// Response interceptor to refresh expired access tokens once on 401 before redirecting
 api.interceptors.response.use(
     (response) => response,
     async (error) => {
@@ -49,8 +95,22 @@ api.interceptors.response.use(
                 // Keep original blob data if not valid JSON
             }
         }
-        const url = error.config?.url || '';
-        if (error.response?.status === 401 && !url.includes('/auth/login') && !url.includes('/portal/')) {
+        const originalConfig = error.config || {};
+        const url = originalConfig.url || '';
+        if (error.response?.status === 401 && !shouldSkipRefresh(url)) {
+            if (!originalConfig._retry) {
+                originalConfig._retry = true;
+                try {
+                    const newToken = await refreshAccessToken();
+                    originalConfig.headers = {
+                        ...(originalConfig.headers || {}),
+                        Authorization: `Bearer ${newToken}`,
+                    };
+                    return api(originalConfig);
+                } catch {
+                    // Refresh failed or no valid cookie; fall through to clear session
+                }
+            }
             sessionStorage.removeItem('token');
             sessionStorage.removeItem('user');
             window.location.href = '/login';

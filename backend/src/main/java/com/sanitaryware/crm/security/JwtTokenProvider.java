@@ -39,15 +39,40 @@ public class JwtTokenProvider {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static final long TWO_FACTOR_CHALLENGE_EXPIRATION_MS = 5 * 60 * 1000L;
+
     public String generateToken(String username, String role) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
-        return createToken(claims, username);
+        return createToken(claims, username, expiration);
     }
 
-    private String createToken(Map<String, Object> claims, String subject) {
+    public String generateTwoFactorChallengeToken(String username) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("scope", "2FA_PENDING");
+        return createToken(claims, username, TWO_FACTOR_CHALLENGE_EXPIRATION_MS);
+    }
+
+    public String extractTwoFactorUsername(String token) {
+        Claims claims = extractAllClaims(token);
+        String scope = claims.get("scope", String.class);
+        if (!"2FA_PENDING".equals(scope)) {
+            throw new IllegalArgumentException("Invalid two-factor challenge token");
+        }
+        Date exp = claims.getExpiration();
+        if (exp == null || !exp.after(new Date())) {
+            throw new IllegalArgumentException("Two-factor challenge token expired");
+        }
+        String subject = claims.getSubject();
+        if (subject == null || subject.trim().isEmpty()) {
+            throw new IllegalArgumentException("Two-factor challenge subject missing");
+        }
+        return subject.trim();
+    }
+
+    private String createToken(Map<String, Object> claims, String subject, long ttlMillis) {
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + expiration);
+        Date expiryDate = new Date(now.getTime() + ttlMillis);
 
         return Jwts.builder()
                 .claims(claims)
@@ -92,6 +117,9 @@ public class JwtTokenProvider {
         }
         try {
             Claims claims = extractAllClaims(token);
+            if ("2FA_PENDING".equals(claims.get("scope", String.class))) {
+                return false;
+            }
             String subject = claims.getSubject();
             if (subject == null || subject.trim().isEmpty()) {
                 return false;

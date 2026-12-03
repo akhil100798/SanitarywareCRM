@@ -87,6 +87,18 @@ class JwtAuthenticationFilterTest {
         verifyNoInteractions(users);
     }
 
+    @Test
+    void rejectsTwoFactorChallengeTokenForApiAuthentication() throws Exception {
+        String challengeToken = tokenProvider.generateTwoFactorChallengeToken("admin");
+        when(users.loadUserByUsername("admin")).thenReturn(User.withUsername("admin")
+                .password("unused").roles("ADMIN").build());
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + challengeToken);
+
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) ->
+                assertNull(SecurityContextHolder.getContext().getAuthentication()));
+    }
+
     private void authenticate(boolean disabled) throws Exception {
         when(users.loadUserByUsername("sales")).thenReturn(User.withUsername("sales")
                 .password("unused").roles("SALES").disabled(disabled).build());
