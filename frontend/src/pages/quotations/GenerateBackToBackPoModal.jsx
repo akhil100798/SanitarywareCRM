@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import quotationService from '../../services/quotationService';
 import distributorService from '../../services/distributorService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
 const GenerateBackToBackPoModal = ({ isOpen, onClose, quotation, onOrdersCreated }) => {
     const [loading, setLoading] = useState(false);
@@ -13,6 +14,10 @@ const GenerateBackToBackPoModal = ({ isOpen, onClose, quotation, onOrdersCreated
     const [orderMode, setOrderMode] = useState('DEFICIT'); // 'DEFICIT' or 'FULL'
     const [groupConfigs, setGroupConfigs] = useState({});
     const [createdPOs, setCreatedPOs] = useState(null);
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
+    });
 
     useEffect(() => {
         if (isOpen && quotation?.id) {
@@ -208,7 +213,12 @@ const GenerateBackToBackPoModal = ({ isOpen, onClose, quotation, onOrdersCreated
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Generate Back-to-Back Purchase Orders"
+        >
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-150">
                 {/* Modal Header */}
                 <div className="flex items-center justify-between p-5 border-b border-gray-100 bg-slate-50/50">
@@ -260,7 +270,7 @@ const GenerateBackToBackPoModal = ({ isOpen, onClose, quotation, onOrdersCreated
                                     <div key={po.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
                                         <div className="flex items-center justify-between">
                                             <span className="font-bold text-teal text-sm font-mono">{po.poNumber}</span>
-                                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">{po.status}</span>
+                                            <span className="text-xs px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 font-semibold">{po.status}</span>
                                         </div>
                                         <div className="text-xs text-slate-600">Supplier: <span className="font-semibold">{po.distributorName}</span></div>
                                         <div className="text-xs text-slate-600">Items: <span className="font-semibold">{po.items?.length || 0}</span> | Total: <span className="font-bold text-slate-900">₹{(po.total || 0).toLocaleString()}</span></div>
@@ -297,9 +307,9 @@ const GenerateBackToBackPoModal = ({ isOpen, onClose, quotation, onOrdersCreated
                                     <div className="text-lg font-bold text-amber-700">{preview?.totalDeficitItems || 0}</div>
                                     <div className="text-[11px] text-amber-800 font-medium">Items With Stock Deficit</div>
                                 </div>
-                                <div className="p-3 bg-blue-50 rounded-xl border border-blue-100">
-                                    <div className="text-lg font-bold text-blue-700">{preview?.supplierGroups?.length || 0}</div>
-                                    <div className="text-[11px] text-blue-800 font-medium">Supplier Brands</div>
+                                <div className="p-3 bg-teal-50 rounded-xl border border-teal-100">
+                                    <div className="text-lg font-bold text-teal-700">{preview?.supplierGroups?.length || 0}</div>
+                                    <div className="text-[11px] text-teal-800 font-medium">Supplier Brands</div>
                                 </div>
                                 <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
                                     <div className="text-lg font-bold text-emerald-700">₹{(preview?.estimatedTotalProcurementCost || 0).toLocaleString()}</div>

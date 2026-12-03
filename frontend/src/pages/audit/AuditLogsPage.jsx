@@ -13,6 +13,7 @@ import {
   Tag
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 
 const ENTITY_TYPES = [
   'QUOTATION',
@@ -62,7 +63,7 @@ const getActionBadgeClass = (action) => {
     return 'bg-rose-50 text-rose-700 border-rose-200';
   }
   if (act.includes('PAYMENT') || act.includes('FINANCIAL')) {
-    return 'bg-blue-50 text-blue-700 border-blue-200';
+    return 'bg-teal-50 text-teal-700 border-teal-200';
   }
   if (act.includes('STATUS') || act.includes('ADJUST') || act.includes('TOGGLE')) {
     return 'bg-amber-50 text-amber-700 border-amber-200';
@@ -90,7 +91,7 @@ const getEntityBadgeClass = (entityType) => {
     case 'CUSTOMER':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'SYSTEM_SETTINGS':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
+      return 'bg-teal-50 text-teal-700 border-teal-200';
     case 'USER':
       return 'bg-purple-50 text-purple-700 border-purple-200';
     default:
@@ -238,13 +239,15 @@ const AuditLogsPage = () => {
                 <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="e.g. qaadmin..."
+                  data-search-input="true"
+                  aria-label="Search audit events by actor username"
+                  placeholder="e.g. qaadmin... (Press /)"
                   value={actorFilter}
                   onChange={(e) => {
                     setActorFilter(e.target.value);
                     setPage(0);
                   }}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal/20 focus:border-teal outline-none transition-all"
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] outline-none transition-all"
                 />
               </div>
             </div>
@@ -358,17 +361,7 @@ const AuditLogsPage = () => {
 
           {/* Loading Skeletons */}
           {loading && (
-            <div className="p-6 space-y-4 animate-pulse">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between border-b border-slate-100 pb-4">
-                  <div className="space-y-2 flex-1">
-                    <div className="h-4 bg-slate-200 rounded w-1/4" />
-                    <div className="h-3 bg-slate-100 rounded w-3/4" />
-                  </div>
-                  <div className="h-6 bg-slate-200 rounded w-20 ml-4" />
-                </div>
-              ))}
-            </div>
+            <TableSkeleton asTableRows={false} rows={5} label="Loading audit events..." />
           )}
 
           {/* Empty State */}

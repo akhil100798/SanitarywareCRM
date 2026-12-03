@@ -198,7 +198,7 @@ const DistributorPaymentFormPage = () => {
                             <label className="text-sm font-semibold text-gray-700">Distributor *</label>
                             <select
                                 required={!formData.purchaseOrderId}
-                                className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-gray-700"
+                                className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-gray-700"
                                 value={formData.distributorId}
                                 onChange={handleDistributorChange}
                             >
@@ -213,7 +213,7 @@ const DistributorPaymentFormPage = () => {
                             <div className="space-y-2">
                                 <label className="text-sm font-semibold text-gray-700">Purchase Order (Optional)</label>
                                 <select
-                                    className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-gray-700"
+                                    className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-gray-700"
                                     value={formData.purchaseOrderId}
                                     onChange={handlePoChange}
                                     disabled={fetchingPos}
@@ -238,7 +238,7 @@ const DistributorPaymentFormPage = () => {
                             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-medium">₹</span>
                             <input
                                 type="number" step="0.01" required min="0.01"
-                                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-gray-900 font-medium text-lg placeholder:font-normal placeholder:text-gray-400"
+                                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-gray-900 font-medium text-lg placeholder:font-normal placeholder:text-gray-400"
                                 placeholder="0.00"
                                 value={formData.amount}
                                 onChange={(e) => setFormData({ ...formData, amount: parseFloat(e.target.value) || '' })}
@@ -251,7 +251,7 @@ const DistributorPaymentFormPage = () => {
                             <label className="text-sm font-semibold text-gray-700">Payment Date</label>
                             <input
                                 type="date" required
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-gray-700"
+                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-gray-700"
                                 value={formData.paymentDate}
                                 onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
                             />
@@ -259,7 +259,7 @@ const DistributorPaymentFormPage = () => {
                         <div className="space-y-2">
                             <label className="text-sm font-semibold text-gray-700">Payment Method</label>
                             <select
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-gray-700 font-medium bg-white"
+                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-gray-700 font-medium bg-white"
                                 value={formData.paymentMethod}
                                 onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
                             >
@@ -279,7 +279,7 @@ const DistributorPaymentFormPage = () => {
                         </label>
                         <input
                             type="text"
-                            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-gray-700"
+                            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-gray-700"
                             placeholder="e.g. UTR Number, Cheque Number, TXN ID"
                             value={formData.referenceNumber}
                             onChange={(e) => setFormData({ ...formData, referenceNumber: e.target.value })}
@@ -289,7 +289,7 @@ const DistributorPaymentFormPage = () => {
                     <div className="space-y-2">
                         <label className="text-sm font-semibold text-gray-700">Internal Notes</label>
                         <textarea
-                            className="w-full px-4 py-3 border border-gray-300 rounded-lg h-28 outline-none focus:ring-2 focus:ring-blue-500 text-gray-700 resize-none"
+                            className="w-full px-4 py-3 border border-gray-300 rounded-lg h-28 outline-none focus:ring-2 focus:ring-teal-600 text-gray-700 resize-none"
                             placeholder="Add any additional details or remarks about this payment..."
                             value={formData.notes}
                             onChange={(e) => setFormData({ ...formData, notes: e.target.value })}

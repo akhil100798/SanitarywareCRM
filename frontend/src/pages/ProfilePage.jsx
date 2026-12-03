@@ -90,14 +90,14 @@ const ProfilePage = () => {
         <div className="max-w-2xl mx-auto space-y-6">
             <h1 className="text-2xl font-bold text-gray-900">My Profile</h1>
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-6 border-b border-gray-100 flex items-center space-x-4 bg-gray-50">
-                    <div className="w-16 h-16 rounded-full bg-blue-600 flex items-center justify-center text-white text-2xl font-bold">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="p-6 border-b border-slate-200 flex items-center space-x-4 bg-[#F8FAFC]">
+                    <div className="w-16 h-16 rounded-full bg-[#0F766E] flex items-center justify-center text-white text-2xl font-bold">
                         {user?.fullName?.charAt(0) || 'U'}
                     </div>
                     <div>
-                        <h2 className="text-xl font-bold text-gray-900">{user?.fullName}</h2>
-                        <p className="text-gray-500">{user?.role}</p>
+                        <h2 className="text-xl font-bold text-slate-900">{user?.fullName}</h2>
+                        <p className="text-slate-600">{user?.role}</p>
                     </div>
                 </div>
 
@@ -113,7 +113,7 @@ const ProfilePage = () => {
                                 type="text"
                                 name="fullName"
                                 required
-                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                 value={formData.fullName}
                                 onChange={handleChange}
                             />
@@ -128,7 +128,7 @@ const ProfilePage = () => {
                                     type="email"
                                     name="email"
                                     required
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.email}
                                     onChange={handleChange}
                                 />
@@ -140,7 +140,7 @@ const ProfilePage = () => {
                                 <input
                                     type="tel"
                                     name="phoneNumber"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.phoneNumber}
                                     onChange={handleChange}
                                 />
@@ -163,7 +163,7 @@ const ProfilePage = () => {
                                     type={showCurrentPassword ? "text" : "password"}
                                     name="currentPassword"
                                     autoComplete="current-password"
-                                    className="w-full px-4 pr-10 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 pr-10 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.currentPassword}
                                     onChange={handleChange}
                                     placeholder="Required only if changing password"
@@ -187,7 +187,7 @@ const ProfilePage = () => {
                                         type={showNewPassword ? "text" : "password"}
                                         name="newPassword"
                                         autoComplete="new-password"
-                                        className="w-full px-4 pr-10 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                        className="w-full px-4 pr-10 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                         value={formData.newPassword}
                                         onChange={handleChange}
                                     />
@@ -208,7 +208,7 @@ const ProfilePage = () => {
                                         type={showConfirmPassword ? "text" : "password"}
                                         name="confirmPassword"
                                         autoComplete="new-password"
-                                        className="w-full px-4 pr-10 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                        className="w-full px-4 pr-10 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                         value={formData.confirmPassword}
                                         onChange={handleChange}
                                     />
@@ -229,9 +229,9 @@ const ProfilePage = () => {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg transition-colors disabled:opacity-50 font-medium"
+                            className="btn-primary w-full py-3 disabled:opacity-50"
                         >
-                            <Save size={20} />
+                            <Save size={20} aria-hidden="true" />
                             <span>{loading ? 'Updating Profile...' : 'Save Changes'}</span>
                         </button>
                     </div>

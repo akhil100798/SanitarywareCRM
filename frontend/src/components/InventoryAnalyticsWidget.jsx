@@ -660,7 +660,7 @@ export default function InventoryAnalyticsWidget() {
                                                 <td className="py-2.5 px-3">
                                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                                         h.deliveryStatus === 'SENT' ? 'bg-emerald-100 text-emerald-800' :
-                                                        h.deliveryStatus === 'SIMULATED' ? 'bg-blue-100 text-blue-800' :
+                                                        h.deliveryStatus === 'SIMULATED' ? 'bg-teal-50 text-teal-800' :
                                                         'bg-rose-100 text-rose-800'
                                                     }`}>
                                                         {h.deliveryStatus}

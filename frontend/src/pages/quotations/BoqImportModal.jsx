@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Upload, FileText, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import quotationService from '../../services/quotationService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
 const BoqImportModal = ({ isOpen, onClose, onImportItems }) => {
     const [file, setFile] = useState(null);
@@ -9,6 +10,10 @@ const BoqImportModal = ({ isOpen, onClose, onImportItems }) => {
     const [result, setResult] = useState(null);
     const [items, setItems] = useState([]);
     const [appendMode, setAppendMode] = useState(true);
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
+    });
 
     if (!isOpen) return null;
 
@@ -99,7 +104,12 @@ const BoqImportModal = ({ isOpen, onClose, onImportItems }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import BOQ Requirement Sheet"
+        >
             <div className={`bg-white rounded-2xl shadow-2xl w-full ${result ? 'max-w-5xl' : 'max-w-xl'} overflow-hidden transition-all duration-200 animate-in fade-in zoom-in`}>
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
@@ -143,8 +153,8 @@ const BoqImportModal = ({ isOpen, onClose, onImportItems }) => {
                                 </div>
                             </div>
 
-                            <div className="bg-blue-50 border border-blue-200/60 rounded-xl p-4 flex items-start space-x-3 text-xs text-blue-900">
-                                <Sparkles size={18} className="text-blue-600 flex-shrink-0 mt-0.5" />
+                            <div className="bg-teal-50 border border-teal-200/60 rounded-xl p-4 flex items-start space-x-3 text-xs text-teal-900">
+                                <Sparkles size={18} className="text-teal-700 flex-shrink-0 mt-0.5" />
                                 <div>
                                     <p className="font-bold mb-0.5">Intelligent Catalog Matcher & OCR:</p>
                                     <p>The parser scans line items, extracts model codes & quantities, and performs exact and semantic matching. Built-in OCR extracts text from mobile photos and contractor slips.</p>
@@ -189,9 +199,9 @@ const BoqImportModal = ({ isOpen, onClose, onImportItems }) => {
                                     <div className="text-xl font-bold text-rose-700">{result.unmatchedCount}</div>
                                     <div className="text-[11px] text-rose-800 font-medium">Unmatched</div>
                                 </div>
-                                <div className="rounded-xl bg-blue-50 p-3 border border-blue-100">
-                                    <div className="text-xl font-bold text-blue-700">₹{Number(result.estimatedSubtotal || 0).toLocaleString()}</div>
-                                    <div className="text-[11px] text-blue-800 font-medium">Est. Subtotal</div>
+                                <div className="rounded-xl bg-teal-50 p-3 border border-teal-100">
+                                    <div className="text-xl font-bold text-teal-700">₹{Number(result.estimatedSubtotal || 0).toLocaleString()}</div>
+                                    <div className="text-[11px] text-teal-800 font-medium">Est. Subtotal</div>
                                 </div>
                             </div>
 

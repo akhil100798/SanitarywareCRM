@@ -173,7 +173,7 @@ const QuotationFormPage = () => {
                 ? prod.sellingPrice
                 : (prod.mrp != null ? prod.mrp : 0);
             if (item.unitPrice === 0) {
-                toast('Selected product has no selling price or MRP configured', { icon: '⚠️' });
+                toast.error('Selected product has no selling price or MRP configured');
             }
             item.productName = prod.name;
             item.productSku = prod.sku;

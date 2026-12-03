@@ -3,6 +3,10 @@ import { Search, CreditCard, Calendar, User, ShoppingBag, MessageCircle, X, Down
 import paymentService from '../../services/paymentService';
 import { filterPayments } from '../../utils/paymentSearch';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const PaymentListPage = () => {
     const [payments, setPayments] = useState([]);
@@ -10,6 +14,10 @@ const PaymentListPage = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [methodFilter, setMethodFilter] = useState('ALL');
     const [activeReceiptModal, setActiveReceiptModal] = useState(null);
+
+    useKeyboardShortcuts({
+        onEscape: activeReceiptModal ? () => setActiveReceiptModal(null) : undefined,
+    });
 
     useEffect(() => {
         fetchPayments();
@@ -95,27 +103,6 @@ const PaymentListPage = () => {
         setActiveReceiptModal(payment);
     };
 
-    const getPaymentMethodBadge = (method) => {
-        switch (method?.toUpperCase()) {
-            case 'CASH':
-                return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-            case 'UPI':
-                return 'bg-purple-50 text-purple-700 border-purple-200';
-            case 'CARD':
-            case 'CREDIT_CARD':
-            case 'DEBIT_CARD':
-                return 'bg-blue-50 text-blue-700 border-blue-200';
-            case 'CHEQUE':
-                return 'bg-amber-50 text-amber-700 border-amber-200';
-            case 'NEFT':
-            case 'RTGS':
-            case 'BANK_TRANSFER':
-                return 'bg-cyan-50 text-cyan-700 border-cyan-200';
-            default:
-                return 'bg-slate-50 text-slate-700 border-slate-200';
-        }
-    };
-
     return (
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -141,14 +128,16 @@ const PaymentListPage = () => {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex flex-col sm:flex-row gap-4 justify-between items-center">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-4 justify-between items-center">
                     <div className="relative flex-1 w-full">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search by customer, payment #, order, notes..."
-                            className="w-full pl-10 pr-9 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                            data-search-input="true"
+                            aria-label="Search payments"
+                            placeholder="Search by customer, payment #, order, notes... (Press /)"
+                            className="input-field pl-10 pr-9 py-2 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -156,20 +145,21 @@ const PaymentListPage = () => {
                             <button
                                 type="button"
                                 onClick={() => setSearchQuery('')}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded transition-colors"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded transition-colors"
                                 title="Clear search"
                                 aria-label="Clear search"
                             >
-                                <X size={16} />
+                                <X size={16} aria-hidden="true" />
                             </button>
                         )}
                     </div>
                     <div className="flex items-center gap-2 w-full sm:w-auto">
-                        <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Method:</span>
+                        <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Method:</span>
                         <select
                             value={methodFilter}
+                            aria-label="Filter payments by method"
                             onChange={(e) => setMethodFilter(e.target.value)}
-                            className="px-3 py-2 border border-gray-200 rounded-lg text-xs font-medium bg-white outline-none focus:ring-2 focus:ring-blue-500"
+                            className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium bg-white outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]"
                         >
                             <option value="ALL">All Methods</option>
                             <option value="CASH">Cash</option>
@@ -196,45 +186,52 @@ const PaymentListPage = () => {
                                 <th className="px-3 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="9" className="px-6 py-10 text-center text-gray-500">Loading...</td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={9} label="Loading payments..." />
                             ) : filteredPayments.length === 0 ? (
                                 <tr>
-                                    <td colSpan="9" className="px-6 py-10 text-center text-gray-500">No payments found.</td>
+                                    <td colSpan="9">
+                                        <EmptyState
+                                            icon={CreditCard}
+                                            title="No payments found"
+                                            description={searchQuery || methodFilter !== 'ALL' ? 'No payment receipts matched your search or method filter.' : 'Recorded customer payments will appear here.'}
+                                            secondaryActionLabel={searchQuery || methodFilter !== 'ALL' ? 'Reset filters' : undefined}
+                                            onSecondaryAction={searchQuery || methodFilter !== 'ALL' ? () => {
+                                                setSearchQuery('');
+                                                setMethodFilter('ALL');
+                                            } : undefined}
+                                        />
+                                    </td>
                                 </tr>
                             ) : (
                                 filteredPayments.map((p) => (
-                                    <tr key={p.id} className="hover:bg-gray-50 transition-colors text-xs">
+                                    <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors text-xs">
                                         <td className="px-3 py-3 whitespace-nowrap">
                                              <div className="flex items-center">
-                                                 <CreditCard size={15} className="text-gray-400 mr-1.5 shrink-0" />
-                                                 <span className="font-semibold text-gray-900">{p.paymentNumber}</span>
+                                                 <CreditCard size={15} className="text-slate-400 mr-1.5 shrink-0" aria-hidden="true" />
+                                                 <span className="font-semibold text-slate-900">{p.paymentNumber}</span>
                                              </div>
                                          </td>
                                          <td className="px-3 py-3 whitespace-nowrap">
-                                             <div className="flex items-center text-blue-600">
-                                                 <ShoppingBag size={14} className="mr-1 shrink-0" />
+                                             <div className="flex items-center text-[#0F766E]">
+                                                 <ShoppingBag size={14} className="mr-1 shrink-0" aria-hidden="true" />
                                                  <span className="font-semibold">{p.orderNumber}</span>
                                              </div>
                                          </td>
-                                         <td className="px-3 py-3 text-gray-800 font-medium truncate max-w-[130px]" title={p.customerName || ''}>
+                                         <td className="px-3 py-3 text-slate-800 font-medium truncate max-w-[130px]" title={p.customerName || ''}>
                                              {p.customerName || '—'}
                                          </td>
-                                         <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
+                                         <td className="px-3 py-3 text-slate-600 whitespace-nowrap">
                                              <div className="flex items-center">
-                                                 <Calendar size={13} className="mr-1 shrink-0" /> {p.paymentDate}
+                                                 <Calendar size={13} className="mr-1 shrink-0" aria-hidden="true" /> {p.paymentDate}
                                              </div>
                                          </td>
-                                         <td className="px-3 py-3 font-bold text-green-600 whitespace-nowrap">
+                                         <td className="px-3 py-3 font-bold text-[#059669] tabular-nums whitespace-nowrap">
                                              ₹{p.amount != null ? Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
                                          </td>
                                          <td className="px-3 py-3 whitespace-nowrap">
-                                             <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${getPaymentMethodBadge(p.paymentMethod)}`}>
-                                                 {p.paymentMethod}
-                                             </span>
+                                             <StatusPill label={p.paymentMethod} type={p.paymentMethod === 'CASH' ? 'success' : p.paymentMethod === 'CHEQUE' ? 'warning' : 'info'} />
                                          </td>
                                          <td className="px-3 py-3 text-gray-500 max-w-[120px] truncate" title={p.notes || ''}>
                                              {p.notes || '—'}
@@ -274,7 +271,12 @@ const PaymentListPage = () => {
 
             {/* Formal Payment Receipt Print Modal (BUG-130: Header includes Store GSTIN) */}
             {activeReceiptModal && (
-                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                <div
+                    className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Payment Receipt ${activeReceiptModal.paymentNumber}`}
+                >
                     <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <h3 className="text-base font-bold text-slate-900">Payment Receipt</h3>

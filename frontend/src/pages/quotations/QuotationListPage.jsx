@@ -6,6 +6,9 @@ import toast from 'react-hot-toast';
 import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
 import ShareWhatsAppModal from './ShareWhatsAppModal';
 import { useAuthStore } from '../../store/authStore';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const QuotationListPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -69,18 +72,6 @@ const QuotationListPage = () => {
         }
     };
 
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'DRAFT': return 'bg-slate-50 text-slate-600 border-slate-200';
-            case 'SENT': return 'bg-blue-50 text-blue-700 border-blue-100';
-            case 'ACCEPTED': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-            case 'REJECTED': return 'bg-rose-50 text-rose-700 border-rose-100';
-            case 'EXPIRED': return 'bg-amber-50 text-amber-700 border-amber-100';
-            case 'CONVERTED': return 'bg-purple-50 text-purple-700 border-purple-100';
-            default: return 'bg-slate-50 text-slate-600 border-slate-200';
-        }
-    };
-
     return (
         <div className="space-y-8">
             {/* Page Header */}
@@ -109,10 +100,12 @@ const QuotationListPage = () => {
                 {/* Search Bar */}
                 <div className="p-4 border-b border-slate-100">
                     <form onSubmit={(e) => e.preventDefault()} className="relative max-w-lg">
-                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search by quote #, customer name, or phone number..."
+                            data-search-input="true"
+                            aria-label="Search quotations"
+                            placeholder="Search by quote #, customer name, or phone number... (Press /)"
                             className="input-field pl-10 pr-9 py-2.5 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -145,17 +138,12 @@ const QuotationListPage = () => {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400 text-sm">
-                                        <div className="inline-block w-6 h-6 border-2 border-teal border-t-transparent rounded-full animate-spin mr-2 align-middle"></div>
-                                        <span>Fetching quotations...</span>
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={6} label="Fetching quotations..." />
                             ) : error ? (
                                 <tr>
                                     <td colSpan="6" className="px-6 py-12 text-center">
                                         <div className="flex flex-col items-center justify-center space-y-3">
-                                            <AlertCircle className="w-8 h-8 text-amber-500" />
+                                            <AlertCircle className="w-8 h-8 text-amber-500" aria-hidden="true" />
                                             <div className="text-sm font-semibold text-slate-700">
                                                 {!navigator.onLine ? 'Network disconnected. Please check your internet connection.' : 'Failed to fetch quotations.'}
                                             </div>
@@ -164,15 +152,21 @@ const QuotationListPage = () => {
                                                 onClick={fetchQuotations}
                                                 className="btn-primary text-xs px-4 py-2"
                                             >
-                                                <RotateCcw size={14} /> Retry
+                                                <RotateCcw size={14} aria-hidden="true" /> Retry
                                             </button>
                                         </div>
                                     </td>
                                 </tr>
                             ) : quotations.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400 text-sm">
-                                        No quotation entries located.
+                                    <td colSpan="6">
+                                        <EmptyState
+                                            icon={FileText}
+                                            title="No quotations found"
+                                            description="Create your first commercial quotation or import a customer BOQ."
+                                            actionLabel="New Quotation"
+                                            actionTo="/quotations/new"
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -216,9 +210,7 @@ const QuotationListPage = () => {
                                                 <div className="text-xxs text-slate-600 mt-0.5">Excl. Tax: ₹{q.subtotal.toLocaleString()}</div>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold border uppercase tracking-wider ${getStatusColor(q.status)}`}>
-                                                    {q.status}
-                                                </span>
+                                                <StatusPill status={q.status} />
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex items-center justify-end space-x-1.5">

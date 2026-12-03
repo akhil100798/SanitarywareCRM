@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { X, RefreshCw, Bell, AlertTriangle, Send, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import notificationService from '../services/notificationService';
+import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 
 export const NotificationDispatchModal = ({ isOpen, onClose }) => {
     const [logs, setLogs] = useState([]);
@@ -33,6 +34,10 @@ export const NotificationDispatchModal = ({ isOpen, onClose }) => {
             setLoading(false);
         }
     }, [page, channelFilter, statusFilter]);
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
+    });
 
     useEffect(() => {
         if (isOpen) {

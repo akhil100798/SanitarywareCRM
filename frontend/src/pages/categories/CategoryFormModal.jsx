@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Save } from 'lucide-react';
 import { categoryService } from '../../services/productService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
 const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories }) => {
     const isEditMode = !!initialData;
@@ -11,6 +12,10 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
         description: '',
         parentId: '',
         isActive: true
+    });
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
     });
 
     useEffect(() => {
@@ -75,7 +80,12 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
     const availableParents = categories.filter(c => !isEditMode || c.id !== initialData.id);
 
     return (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
+        <div
+            className="fixed inset-0 z-50 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label={isEditMode ? 'Edit Category' : 'Add New Category'}
+        >
             <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
                 <div className="fixed inset-0 transition-opacity" aria-hidden="true">
                     <div className="absolute inset-0 bg-gray-500 opacity-75" onClick={onClose}></div>
@@ -101,7 +111,7 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
                                     type="text"
                                     name="name"
                                     required
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-600"
                                     value={formData.name}
                                     onChange={handleChange}
                                 />
@@ -111,7 +121,7 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Parent Category</label>
                                 <select
                                     name="parentId"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-600"
                                     value={formData.parentId}
                                     onChange={handleChange}
                                 >
@@ -129,7 +139,7 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
                                 <textarea
                                     name="description"
                                     rows="3"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-600"
                                     value={formData.description}
                                     onChange={handleChange}
                                 ></textarea>
@@ -140,7 +150,7 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
                                     type="checkbox"
                                     id="isActive"
                                     name="isActive"
-                                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                                    className="h-4 w-4 text-teal-700 focus:ring-teal-600 border-gray-300 rounded"
                                     checked={formData.isActive}
                                     onChange={handleChange}
                                 />
@@ -160,7 +170,7 @@ const CategoryFormModal = ({ isOpen, onClose, onSuccess, initialData, categories
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none disabled:opacity-50"
+                                    className="flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 focus:outline-none disabled:opacity-50"
                                 >
                                     <Save size={16} className="mr-2" />
                                     {loading ? 'Saving...' : 'Save'}

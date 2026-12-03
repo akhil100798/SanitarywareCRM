@@ -22,6 +22,8 @@ import toast from 'react-hot-toast';
 import reportService from '../../services/reportService';
 import InventoryAnalyticsWidget from '../../components/InventoryAnalyticsWidget';
 import NotificationDispatchModal from '../../components/NotificationDispatchModal';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const tabs = [
     { id: 'sales', label: 'Sales Summary', icon: TrendingUp },
@@ -319,13 +321,13 @@ export const ReportsPage = () => {
                                 setActiveTab(tab.id);
                                 setData(null);
                             }}
-                            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal ${
+                            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] ${
                                 isActive
-                                    ? 'bg-slate-900 text-white shadow-sm'
-                                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                                    ? 'bg-[#0F766E] text-white shadow-sm'
+                                    : 'bg-white text-slate-600 hover:bg-[#F0FDFA] hover:text-[#0F766E] border border-slate-200'
                             }`}
                         >
-                            <Icon size={16} className={isActive ? 'text-teal-400' : 'text-slate-400'} />
+                            <Icon size={16} className={isActive ? 'text-white' : 'text-slate-400'} aria-hidden="true" />
                             {tab.label}
                         </button>
                     );
@@ -395,13 +397,18 @@ export const ReportsPage = () => {
 
             {/* Content Area */}
             {loading ? (
-                <div className="flex flex-col justify-center items-center h-64 space-y-3">
-                    <div className="w-8 h-8 border-3 border-teal-700 border-t-transparent rounded-full animate-spin"></div>
-                    <p className="text-slate-600 font-semibold text-xs">Computing report metrics...</p>
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                    <TableSkeleton asTableRows={false} rows={6} label="Computing report metrics..." />
                 </div>
             ) : !data ? (
-                <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 text-slate-500 font-medium">
-                    No report data available
+                <div className="bg-white rounded-2xl border border-slate-200">
+                    <EmptyState
+                        icon={BarChart3}
+                        title="No report data available"
+                        description="Try refreshing or widening your date range filter to view analytics."
+                        actionLabel="Refresh"
+                        onAction={() => fetchReportData()}
+                    />
                 </div>
             ) : (
                 <div className="space-y-6">
@@ -623,7 +630,7 @@ const PaymentAgingView = ({ data, onExport, exporting }) => (
                                     <td className="px-4 py-3.5 text-right text-emerald-700 font-semibold">
                                         ₹{Number(c.bucket0To30 || 0).toLocaleString('en-IN')}
                                     </td>
-                                    <td className="px-4 py-3.5 text-right text-blue-700 font-semibold">
+                                    <td className="px-4 py-3.5 text-right text-teal-700 font-semibold">
                                         ₹{Number(c.bucket31To60 || 0).toLocaleString('en-IN')}
                                     </td>
                                     <td className="px-4 py-3.5 text-right text-amber-700 font-semibold">
@@ -1039,7 +1046,7 @@ const InventorySummaryView = ({ data }) => (
 
 const colorMap = {
     teal: 'bg-teal-50 text-teal-700 border-teal-200',
-    blue: 'bg-blue-50 text-blue-700 border-blue-200',
+    blue: 'bg-teal-50 text-teal-700 border-teal-200',
     purple: 'bg-purple-50 text-purple-700 border-purple-200',
     amber: 'bg-amber-50 text-amber-700 border-amber-200',
     emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',

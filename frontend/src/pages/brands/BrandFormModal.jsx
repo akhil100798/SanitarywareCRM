@@ -151,7 +151,7 @@ const BrandFormModal = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     type="text"
                                     name="name"
                                     required
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-600"
                                     value={formData.name}
                                     onChange={handleChange}
                                 />
@@ -163,7 +163,7 @@ const BrandFormModal = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     id="brand-description"
                                     name="description"
                                     rows="3"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-600 resize-none"
                                     value={formData.description}
                                     onChange={handleChange}
                                 ></textarea>
@@ -175,7 +175,7 @@ const BrandFormModal = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     id="brand-logo-url"
                                     type="text"
                                     name="logoUrl"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-teal-600"
                                     value={formData.logoUrl}
                                     onChange={handleChange}
                                     placeholder="https://example.com/logo.png"
@@ -221,7 +221,7 @@ const BrandFormModal = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     type="checkbox"
                                     id="isActive"
                                     name="isActive"
-                                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                                    className="h-4 w-4 text-teal-700 focus:ring-teal-600 border-gray-300 rounded"
                                     checked={formData.isActive}
                                     onChange={handleChange}
                                 />
@@ -234,14 +234,14 @@ const BrandFormModal = ({ isOpen, onClose, onSuccess, initialData }) => {
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:col-start-2 sm:text-sm disabled:opacity-50"
+                                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-teal-700 text-base font-medium text-white hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-600 sm:col-start-2 sm:text-sm disabled:opacity-50"
                                 >
                                     {loading ? 'Saving...' : 'Save'}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={onClose}
-                                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:col-start-1 sm:text-sm"
+                                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-600 sm:mt-0 sm:col-start-1 sm:text-sm"
                                 >
                                     Cancel
                                 </button>

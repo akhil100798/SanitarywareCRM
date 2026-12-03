@@ -10,6 +10,9 @@ import toast from 'react-hot-toast';
 import BulkUploadModal from './BulkUploadModal';
 import ProductDetailModal from './ProductDetailModal';
 import { useAuthStore } from '../../store/authStore';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { StatusPill } from '../../components/ui/StatusPill';
 
 const ProductListPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -347,7 +350,8 @@ const ProductListPage = () => {
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                         <input
                             type="text"
-                            placeholder="Search by name, SKU, size, brand, barcode..."
+                            data-search-input="true"
+                            placeholder="Search by name, SKU, size, brand, barcode... (Press /)"
                             aria-label="Search by name, SKU, size, brand, barcode"
                             className="input-field pl-10 pr-9 py-2.5 text-sm w-full"
                             value={searchQuery}
@@ -533,7 +537,7 @@ const ProductListPage = () => {
                     <button
                         type="button"
                         onClick={() => setViewMode('MATRIX')}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center space-x-1.5 ${viewMode === 'MATRIX' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-700 hover:text-slate-900'
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center space-x-1.5 ${viewMode === 'MATRIX' ? 'bg-white text-teal-700 shadow-xs font-bold' : 'text-slate-700 hover:text-slate-900'
                             }`}
                     >
                         <LayoutGrid size={14} />
@@ -628,7 +632,7 @@ const ProductListPage = () => {
                                                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center justify-between">
                                                         <span>Select Variant ({family.variants.length})</span>
                                                         {activeProduct.size && activeProduct.size !== '--' && (
-                                                            <span className="text-blue-600 font-bold font-sans">{activeProduct.size}</span>
+                                                            <span className="text-teal-700 font-bold font-sans">{activeProduct.size}</span>
                                                         )}
                                                     </div>
                                                     <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
@@ -643,7 +647,7 @@ const ProductListPage = () => {
                                                                     type="button"
                                                                     onClick={() => setActiveVariants(prev => ({ ...prev, [family.groupKey]: v.id }))}
                                                                     className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all border ${isSelected
-                                                                            ? 'bg-blue-600 text-white border-blue-600 shadow-2xs font-bold'
+                                                                            ? 'bg-teal-700 text-white border-teal-700 shadow-2xs font-bold'
                                                                             : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                                                                         }`}
                                                                 >
@@ -709,30 +713,19 @@ const ProductListPage = () => {
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                                 {loading ? (
-                                    <tr>
-                                        <td colSpan="8" className="px-6 py-12 text-center text-slate-600 text-sm">
-                                            <div className="inline-block w-6 h-6 border-2 border-teal border-t-transparent rounded-full animate-spin mr-2 align-middle"></div>
-                                            <span>Fetching catalog list...</span>
-                                        </td>
-                                    </tr>
+                                    <TableSkeleton rows={6} columns={8} label="Fetching catalog list..." />
                                 ) : products.length === 0 ? (
                                     <tr>
-                                        <td colSpan="8" className="px-6 py-12 text-center text-slate-600 text-sm">
-                                            <div className="max-w-xs mx-auto space-y-2">
-                                                <Package size={40} className="mx-auto text-slate-400 mb-2" />
-                                                <p className="font-semibold text-slate-700">No products found</p>
-                                                <p className="text-xs text-slate-600">No catalogue items match your current filters or query parameters.</p>
-                                                {hasActiveFilters && (
-                                                    <button
-                                                        onClick={handleResetFilters}
-                                                        className="btn-secondary text-xs px-3 py-1.5 mt-2 inline-flex items-center gap-1.5"
-                                                        aria-label="Clear all filters"
-                                                    >
-                                                        <RotateCcw size={14} />
-                                                        <span>Clear all filters</span>
-                                                    </button>
-                                                )}
-                                            </div>
+                                        <td colSpan="8">
+                                            <EmptyState
+                                                icon={Package}
+                                                title="No products found"
+                                                description={hasActiveFilters ? 'No catalogue items match your current filters.' : 'Add your first sanitaryware SKU or import from a brand catalog.'}
+                                                actionLabel={canManageProducts ? 'Add Product' : undefined}
+                                                actionTo={canManageProducts ? '/products/new' : undefined}
+                                                secondaryActionLabel={hasActiveFilters ? 'Clear all filters' : undefined}
+                                                onSecondaryAction={hasActiveFilters ? handleResetFilters : undefined}
+                                            />
                                         </td>
                                     </tr>
                                 ) : (
@@ -845,11 +838,9 @@ const ProductListPage = () => {
                                                     )}
                                                 </td>
                                                 <td className="px-2.5 py-3 whitespace-nowrap">
-                                                    <span className={product.isActive ? 'badge-paid' : 'badge-unpaid'}>
-                                                        {product.isActive ? 'Active' : 'Inactive'}
-                                                    </span>
+                                                    <StatusPill label={product.isActive ? 'Active' : 'Inactive'} />
                                                     {product.isAvailable === false && (
-                                                        <span className="ml-1 inline-flex rounded bg-black px-2 py-0.5 text-[11px] font-semibold text-white">
+                                                        <span className="ml-1 inline-flex rounded bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
                                                             Unavailable
                                                         </span>
                                                     )}

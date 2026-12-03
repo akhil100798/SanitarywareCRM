@@ -3,6 +3,7 @@ import { Save, Building2, Phone, MapPin } from 'lucide-react';
 import { settingsService } from '../../services/settingsService';
 import { useAuthStore } from '../../store/authStore';
 import toast from 'react-hot-toast';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 
 const SettingsPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -78,9 +79,8 @@ const SettingsPage = () => {
 
     if (loading) {
         return (
-            <div className="flex flex-col justify-center items-center h-96 space-y-4">
-                <div className="w-10 h-10 border-4 border-teal border-t-transparent rounded-full animate-spin"></div>
-                <p className="text-slate-500 font-semibold text-sm">Assembling configurations...</p>
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <TableSkeleton asTableRows={false} rows={6} label="Assembling configurations..." />
             </div>
         );
     }

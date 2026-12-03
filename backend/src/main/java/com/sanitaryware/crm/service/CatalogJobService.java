@@ -93,19 +93,24 @@ public class CatalogJobService {
                         brand, preservedFile,
                         (cur, total, msg, prods, imgs) -> updateProgress(jobId, cur, total, msg, prods, imgs)
                 );
-                state.previewResult = response;
-                state.status = "COMPLETED";
-                state.progressPercent = 100;
-                state.stageMessage = "Analysis complete! " + response.candidateCount() + " products identified.";
-                state.updatedAt = System.currentTimeMillis();
-                persistState(state);
+                synchronized (state) {
+                    state.previewResult = response;
+                    state.progressPercent = 100;
+                    state.stageMessage = "Analysis complete! " + response.candidateCount() + " products identified.";
+                    state.updatedAt = System.currentTimeMillis();
+                    // Flush terminal state to DB before publishing COMPLETED in memory
+                    persistState(state, "COMPLETED");
+                    state.status = "COMPLETED";
+                }
                 notifyEmitters(jobId, toDto(state));
             } catch (Throwable t) {
                 log.error("Async catalog preview job failed: " + jobId, t);
-                state.status = "FAILED";
-                state.errorMessage = t.getMessage() != null ? t.getMessage() : "Failed to parse catalog PDF";
-                state.updatedAt = System.currentTimeMillis();
-                persistState(state);
+                synchronized (state) {
+                    state.errorMessage = t.getMessage() != null ? t.getMessage() : "Failed to parse catalog PDF";
+                    state.updatedAt = System.currentTimeMillis();
+                    persistState(state, "FAILED");
+                    state.status = "FAILED";
+                }
                 notifyEmitters(jobId, toDto(state));
             } finally {
                 try {
@@ -147,23 +152,26 @@ public class CatalogJobService {
                         brand, preservedFile, reviewedSha256, selectedSkus, unavailableSkus,
                         (cur, total, msg, prods, imgs) -> updateProgress(jobId, cur, total, msg, prods, imgs)
                 );
-                state.importResult = response;
-                state.status = "COMPLETED";
-                state.progressPercent = 100;
-                state.stageMessage = "Import complete! " + response.getTotalProcessed() + " products saved.";
-                state.updatedAt = System.currentTimeMillis();
-
                 auditService.logEvent("BULK_IMPORT_ASYNC", "PRODUCT", brand.getId(),
                         "Async imported " + response.getTotalProcessed() + " products for brand " + brand.getName());
 
-                persistState(state);
+                synchronized (state) {
+                    state.importResult = response;
+                    state.progressPercent = 100;
+                    state.stageMessage = "Import complete! " + response.getTotalProcessed() + " products saved.";
+                    state.updatedAt = System.currentTimeMillis();
+                    persistState(state, "COMPLETED");
+                    state.status = "COMPLETED";
+                }
                 notifyEmitters(jobId, toDto(state));
             } catch (Throwable t) {
                 log.error("Async catalog import job failed: " + jobId, t);
-                state.status = "FAILED";
-                state.errorMessage = t.getMessage() != null ? t.getMessage() : "Failed to import catalog products";
-                state.updatedAt = System.currentTimeMillis();
-                persistState(state);
+                synchronized (state) {
+                    state.errorMessage = t.getMessage() != null ? t.getMessage() : "Failed to import catalog products";
+                    state.updatedAt = System.currentTimeMillis();
+                    persistState(state, "FAILED");
+                    state.status = "FAILED";
+                }
                 notifyEmitters(jobId, toDto(state));
             } finally {
                 try {
@@ -225,17 +233,24 @@ public class CatalogJobService {
     private void updateProgress(String jobId, int current, int total, String msg, int prods, int imgs) {
         CatalogJobState state = jobs.get(jobId);
         if (state == null) return;
-        state.currentPage = current;
-        state.totalPages = total;
-        state.stageMessage = msg;
-        state.productsFound = prods;
-        state.imagesCropped = imgs;
-        if (total > 0) {
-            state.progressPercent = Math.min(99, Math.max(1, (int) Math.round(((double) current / total) * 100.0)));
+        CatalogJobProgressDTO snapshot;
+        synchronized (state) {
+            if ("COMPLETED".equals(state.status) || "FAILED".equals(state.status)) {
+                return;
+            }
+            state.currentPage = current;
+            state.totalPages = total;
+            state.stageMessage = msg;
+            state.productsFound = prods;
+            state.imagesCropped = imgs;
+            if (total > 0) {
+                state.progressPercent = Math.min(99, Math.max(1, (int) Math.round(((double) current / total) * 100.0)));
+            }
+            state.updatedAt = System.currentTimeMillis();
+            persistState(state);
+            snapshot = toDto(state);
         }
-        state.updatedAt = System.currentTimeMillis();
-        persistState(state);
-        notifyEmitters(jobId, toDto(state));
+        notifyEmitters(jobId, snapshot);
     }
 
     private void notifyEmitters(String jobId, CatalogJobProgressDTO dto) {
@@ -261,6 +276,10 @@ public class CatalogJobService {
     }
 
     private void persistState(CatalogJobState s) {
+        persistState(s, s.status);
+    }
+
+    private void persistState(CatalogJobState s, String statusToPersist) {
         try {
             CatalogImportJob entity = jobRepository.findById(s.jobId).orElseGet(CatalogImportJob::new);
             entity.setJobId(s.jobId);
@@ -268,7 +287,7 @@ public class CatalogJobService {
             entity.setBrandId(s.brandId);
             entity.setBrandName(s.brandName);
             entity.setFileName(s.fileName);
-            entity.setStatus(s.status);
+            entity.setStatus(statusToPersist);
             entity.setCurrentPage(s.currentPage);
             entity.setTotalPages(s.totalPages);
             entity.setProgressPercent(s.progressPercent);
@@ -287,7 +306,7 @@ public class CatalogJobService {
             if (s.importResult != null) {
                 entity.setImportResultJson(objectMapper.writeValueAsString(s.importResult));
             }
-            jobRepository.save(entity);
+            jobRepository.saveAndFlush(entity);
         } catch (Exception ex) {
             log.warn("Failed to persist catalog job {}: {}", s.jobId, ex.getMessage());
         }

@@ -281,7 +281,7 @@ const PurchaseOrderFormPage = () => {
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                     <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
                         <h2 className="text-xl font-bold flex items-center text-gray-900">
-                            <Truck size={24} className="mr-2 text-blue-600" />
+                            <Truck size={24} className="mr-2 text-teal-700" />
                             {isEditMode ? `Edit Purchase Order ${formData.poNumber || ''}` : 'New Purchase Order'}
                         </h2>
 
@@ -289,7 +289,7 @@ const PurchaseOrderFormPage = () => {
                             <div className="flex items-center bg-gray-50 px-4 py-2 rounded-lg border border-gray-200">
                                 <label className="text-sm font-semibold text-gray-700 mr-3">Status:</label>
                                 <select
-                                    className="p-1 px-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none text-sm font-medium"
+                                    className="p-1 px-2 border border-gray-300 rounded focus:ring-2 focus:ring-teal-600 outline-none text-sm font-medium"
                                     value={formData.status}
                                     onChange={handleStatusChange}
                                     disabled={isReceived}
@@ -309,7 +309,7 @@ const PurchaseOrderFormPage = () => {
                             <label className="text-sm font-medium text-gray-700">Distributor *</label>
                             <select
                                 required
-                                className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-sm"
                                 value={formData.distributorId}
                                 onChange={(e) => setFormData(prev => ({ ...prev, distributorId: e.target.value }))}
                             >
@@ -322,7 +322,7 @@ const PurchaseOrderFormPage = () => {
                             <input
                                 type="date"
                                 required
-                                className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-sm"
                                 value={formData.orderDate}
                                 onChange={(e) => setFormData(prev => ({ ...prev, orderDate: e.target.value }))}
                             />
@@ -331,7 +331,7 @@ const PurchaseOrderFormPage = () => {
                             <label className="text-sm font-medium text-gray-700">Expected Delivery</label>
                             <input
                                 type="date"
-                                className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-sm"
                                 value={formData.expectedDeliveryDate || ''}
                                 onChange={(e) => setFormData(prev => ({ ...prev, expectedDeliveryDate: e.target.value }))}
                             />
@@ -341,7 +341,7 @@ const PurchaseOrderFormPage = () => {
                             <div className="space-y-2">
                                 <label className="text-sm font-medium text-gray-700">Initial Status</label>
                                 <select
-                                    className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                    className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none text-sm"
                                     value={formData.status}
                                     onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value }))}
                                 >
@@ -376,7 +376,7 @@ const PurchaseOrderFormPage = () => {
                                         href={attachment.url}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="p-2 text-blue-600 hover:text-blue-800 bg-blue-50 rounded border border-blue-200"
+                                        className="p-2 text-teal-700 hover:text-teal-800 bg-teal-50 rounded border border-teal-200"
                                         title="View Invoice"
                                     >
                                         <Download size={20} />
@@ -398,7 +398,7 @@ const PurchaseOrderFormPage = () => {
                                 <input
                                     type="text"
                                     placeholder="Filter products..."
-                                    className="pl-8 pr-3 py-1 text-xs border border-gray-300 rounded-md focus:ring-1 focus:ring-blue-500 outline-none w-44"
+                                    className="pl-8 pr-3 py-1 text-xs border border-gray-300 rounded-md focus:ring-1 focus:ring-teal-600 outline-none w-44"
                                     value={productSearchQuery}
                                     onChange={(e) => setProductSearchQuery(e.target.value)}
                                 />
@@ -408,7 +408,7 @@ const PurchaseOrderFormPage = () => {
                             type="button"
                             onClick={() => addItem()}
                             disabled={isReceived}
-                            className={`text-blue-600 hover:text-blue-700 flex items-center text-sm font-medium ${isReceived ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            className={`text-teal-700 hover:text-teal-700 flex items-center text-sm font-medium ${isReceived ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                             <Plus size={16} className="mr-1" /> Add Product
                         </button>
@@ -438,7 +438,7 @@ const PurchaseOrderFormPage = () => {
                                                 <select
                                                     required
                                                     disabled={isReceived}
-                                                    className="w-full p-2 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 outline-none"
+                                                    className="w-full p-2 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-teal-600 outline-none"
                                                     value={item.productId}
                                                     onChange={(e) => handleItemChange(index, 'productId', e.target.value)}
                                                 >
@@ -535,7 +535,7 @@ const PurchaseOrderFormPage = () => {
                                 Notes / Terms
                             </label>
                             <textarea
-                                className="w-full px-4 py-3 border border-gray-200 rounded-lg h-32 outline-none focus:ring-2 focus:ring-blue-500 resize-none text-sm"
+                                className="w-full px-4 py-3 border border-gray-200 rounded-lg h-32 outline-none focus:ring-2 focus:ring-teal-600 resize-none text-sm"
                                 placeholder="Enter any notes or terms for this purchase order..."
                                 value={formData.notes || ''}
                                 onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
@@ -573,7 +573,7 @@ const PurchaseOrderFormPage = () => {
 
                         <div className="pt-4 border-t-2 border-dashed border-gray-300 flex justify-between items-center">
                             <span className="text-xl font-bold text-gray-800">Total</span>
-                            <span className="text-2xl font-bold text-blue-600">₹{totals.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span className="text-2xl font-bold text-teal-700">₹{totals.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         </div>
 
                         {isEditMode && Number(formData.balanceAmount) > 0 && (
@@ -586,7 +586,7 @@ const PurchaseOrderFormPage = () => {
                         <button
                             type="submit"
                             disabled={loading || isReceived}
-                            className={`w-full mt-6 ${loading || isReceived ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 shadow-md hover:shadow-lg'} text-white font-bold py-3.5 rounded-lg flex justify-center items-center transition-all active:scale-[0.98]`}
+                            className={`w-full mt-6 ${loading || isReceived ? 'bg-gray-400 cursor-not-allowed' : 'bg-teal-700 hover:bg-teal-800 shadow-md hover:shadow-lg'} text-white font-bold py-3.5 rounded-lg flex justify-center items-center transition-all active:scale-[0.98]`}
                         >
                             <Save size={20} className="mr-2" />
                             {loading ? 'Saving...' : (isEditMode ? 'Update Purchase Order' : 'Save Purchase Order')}

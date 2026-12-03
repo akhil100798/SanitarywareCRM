@@ -1,8 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, Truck, CheckCircle2, X } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Truck, X } from 'lucide-react';
 import purchaseOrderService from '../../services/purchaseOrderService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const PurchaseOrderListPage = () => {
     const [orders, setOrders] = useState([]);
@@ -11,6 +15,10 @@ const PurchaseOrderListPage = () => {
     const [selectedDistributor, setSelectedDistributor] = useState('');
     const [receivingOrder, setReceivingOrder] = useState(null);
     const [isReceiving, setIsReceiving] = useState(false);
+
+    useKeyboardShortcuts({
+        onEscape: receivingOrder ? () => setReceivingOrder(null) : undefined,
+    });
 
     useEffect(() => {
         fetchOrders();
@@ -60,27 +68,6 @@ const PurchaseOrderListPage = () => {
         }
     };
 
-    const getStatusBadgeClass = (status) => {
-        switch (status) {
-            case 'DRAFT': return 'bg-gray-100 text-gray-800 border border-gray-200';
-            case 'ORDERED': return 'bg-blue-100 text-blue-800 border border-blue-200';
-            case 'PARTIALLY_RECEIVED': return 'bg-orange-100 text-orange-800 border border-orange-200 font-semibold';
-            case 'RECEIVED': return 'bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold';
-            case 'CANCELLED': return 'bg-red-100 text-red-800 border border-red-200';
-            default: return 'bg-gray-100 text-gray-800';
-        }
-    };
-
-    const getPaymentBadgeClass = (balanceAmount, totalAmount) => {
-        if (totalAmount === 0 || (balanceAmount > 0 && balanceAmount < totalAmount)) {
-            return 'bg-yellow-100 text-yellow-800';
-        } else if (balanceAmount === 0) {
-            return 'bg-green-100 text-green-800';
-        } else {
-            return 'bg-red-100 text-red-800';
-        }
-    };
-
     const getPaymentStatusText = (balanceAmount, totalAmount) => {
         if (totalAmount === 0) return 'Unpaid';
         if (balanceAmount === 0) return 'Paid';
@@ -108,21 +95,24 @@ const PurchaseOrderListPage = () => {
                 </div>
                 <Link
                     to="/purchase-orders/new"
-                    className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors shadow-sm"
+                    aria-label="Create Purchase Order"
+                    className="btn-primary text-sm"
                 >
-                    <Plus size={20} />
+                    <Plus size={18} aria-hidden="true" />
                     <span>Create Full PO</span>
                 </Link>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex flex-col sm:flex-row gap-4 justify-between items-center">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-4 justify-between items-center">
                     <div className="relative flex-1 w-full">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search by PO Number or Distributor..."
-                            className="w-full pl-10 pr-9 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-sm"
+                            data-search-input="true"
+                            aria-label="Search purchase orders"
+                            placeholder="Search by PO Number or Distributor... (Press /)"
+                            className="input-field pl-10 pr-9 py-2 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -130,20 +120,21 @@ const PurchaseOrderListPage = () => {
                             <button
                                 type="button"
                                 onClick={() => setSearchQuery('')}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded transition-colors"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded transition-colors"
                                 title="Clear search"
                                 aria-label="Clear search"
                             >
-                                <X size={16} />
+                                <X size={16} aria-hidden="true" />
                             </button>
                         )}
                     </div>
                     <div className="flex items-center gap-2 w-full sm:w-auto">
-                        <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Distributor:</span>
+                        <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Distributor:</span>
                         <select
                             value={selectedDistributor}
+                            aria-label="Filter purchase orders by distributor"
                             onChange={(e) => setSelectedDistributor(e.target.value)}
-                            className="px-3 py-2 border border-gray-200 rounded-lg text-xs font-medium bg-white outline-none focus:ring-2 focus:ring-blue-500"
+                            className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium bg-white outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]"
                         >
                             <option value="">All Distributors</option>
                             {uniqueDistributors.map((d) => (
@@ -155,7 +146,7 @@ const PurchaseOrderListPage = () => {
 
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-gray-600 text-xs font-medium uppercase tracking-wider">
+                        <thead className="bg-[#F8FAFC] text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                             <tr>
                                 <th className="px-6 py-4">PO Details</th>
                                 <th className="px-6 py-4">Distributor</th>
@@ -165,17 +156,24 @@ const PurchaseOrderListPage = () => {
                                 <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="6" className="px-6 py-10 text-center text-gray-500">
-                                        Loading purchase orders...
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={6} label="Loading purchase orders..." />
                             ) : filteredOrders.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-6 py-10 text-center text-gray-500">
-                                        No purchase orders found.
+                                    <td colSpan="6">
+                                        <EmptyState
+                                            icon={Truck}
+                                            title="No purchase orders found"
+                                            description={searchQuery || selectedDistributor ? 'No purchase orders matched your active filters.' : 'Create a supplier purchase order to replenish stock.'}
+                                            actionLabel="Create Full PO"
+                                            actionTo="/purchase-orders/new"
+                                            secondaryActionLabel={searchQuery || selectedDistributor ? 'Reset filters' : undefined}
+                                            onSecondaryAction={searchQuery || selectedDistributor ? () => {
+                                                setSearchQuery('');
+                                                setSelectedDistributor('');
+                                            } : undefined}
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -184,59 +182,56 @@ const PurchaseOrderListPage = () => {
                                     const isCancelled = order.status === 'CANCELLED';
 
                                     return (
-                                        <tr key={order.id} className="hover:bg-gray-50 transition-colors">
+                                        <tr key={order.id} className="hover:bg-[#F8FAFC] transition-colors">
                                             <td className="px-6 py-4">
-                                                <div className="font-semibold text-gray-900">{order.poNumber}</div>
-                                                <div className="text-sm text-gray-500">{order.orderDate ? new Date(order.orderDate).toLocaleDateString() : '—'}</div>
+                                                <div className="font-semibold text-slate-900">{order.poNumber}</div>
+                                                <div className="text-sm text-slate-500">{order.orderDate ? new Date(order.orderDate).toLocaleDateString() : '—'}</div>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <div className="text-sm font-medium text-gray-900">{order.distributorName}</div>
+                                                <div className="text-sm font-medium text-slate-900">{order.distributorName}</div>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusBadgeClass(order.status)}`}>
-                                                    {isReceived && <CheckCircle2 size={12} className="mr-1 text-emerald-600" />}
-                                                    {order.status ? order.status.replace('_', ' ') : 'DRAFT'}
-                                                </span>
+                                                <StatusPill label={order.status ? order.status.replace(/_/g, ' ') : 'DRAFT'} />
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getPaymentBadgeClass(order.balanceAmount, order.total)}`}>
-                                                    {getPaymentStatusText(order.balanceAmount, order.total)}
-                                                </span>
+                                                <StatusPill label={getPaymentStatusText(order.balanceAmount, order.total)} />
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <div className="font-medium text-gray-900">₹{(order.total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                                            <td className="px-6 py-4 tabular-nums">
+                                                <div className="font-semibold text-slate-900">₹{(order.total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
                                                 {order.balanceAmount > 0 && (
-                                                    <div className="text-xs text-red-500">Bal: ₹{(order.balanceAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                                                    <div className="text-xs text-[#DC2626]">Bal: ₹{(order.balanceAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
                                                 )}
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex items-center justify-end space-x-2">
                                                     {!isReceived && !isCancelled && (
                                                         <button
+                                                            type="button"
                                                             onClick={() => handleOpenReceiveModal(order)}
-                                                            className="px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors flex items-center gap-1 shadow-sm"
+                                                            className="px-2.5 py-1 text-xs font-semibold text-[#059669] bg-[#ECFDF5] hover:bg-emerald-100 border border-[#A7F3D0] rounded-lg transition-colors flex items-center gap-1"
                                                             title="Receive Purchase Order and update inventory"
                                                             aria-label="Receive Purchase Order"
                                                         >
-                                                            <Truck size={14} />
+                                                            <Truck size={14} aria-hidden="true" />
                                                             <span>Receive</span>
                                                         </button>
                                                     )}
                                                     <Link
                                                         to={`/purchase-orders/edit/${order.id}`}
-                                                        className="p-1 text-gray-400 hover:text-blue-600 transition-colors rounded"
+                                                        className="p-1.5 text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] transition-colors rounded-lg"
                                                         title="Edit / View"
                                                         aria-label="Edit Purchase Order"
                                                     >
-                                                        <Edit size={18} />
+                                                        <Edit size={18} aria-hidden="true" />
                                                     </Link>
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleDelete(order.id)}
-                                                        className="p-1 text-gray-400 hover:text-red-600 transition-colors rounded"
+                                                        className="p-1.5 text-slate-500 hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors rounded-lg"
                                                         title="Delete"
                                                         aria-label="Delete Purchase Order"
                                                     >
-                                                        <Trash2 size={18} />
+                                                        <Trash2 size={18} aria-hidden="true" />
                                                     </button>
                                                 </div>
                                             </td>
@@ -251,8 +246,13 @@ const PurchaseOrderListPage = () => {
 
             {/* Receive Confirmation Modal */}
             {receivingOrder && (
-                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+                <div
+                    className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Receive Purchase Order ${receivingOrder.poNumber}`}
+                >
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-5">
                         <div className="flex justify-between items-start">
                             <div className="flex items-center space-x-3">
                                 <div className="p-2.5 bg-emerald-100 text-emerald-700 rounded-lg">

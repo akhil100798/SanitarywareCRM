@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/check-bundle-budget.cjs",
+    "typecheck": "tsc --noEmit",
+    "openapi:generate": "node scripts/generate-openapi-types.mjs openapi/openapi.json src/types/openapi.generated.ts",
+    "build": "tsc --noEmit && vite build && node scripts/check-bundle-budget.cjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint": "eslint src --ext .js,.jsx --max-warnings=0"
+    "lint": "eslint src --ext .js,.jsx,.ts,.tsx --max-warnings=0"
   },
   "dependencies": {
     "@sentry/react": "^11.23.0",
@@ -25,6 +27,8 @@
     "@testing-library/react": "^14.3.1",
     "@types/react": "^18.2.55",
     "@types/react-dom": "^18.2.19",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.4.17",
     "eslint": "^8.57.0",
@@ -32,6 +36,7 @@
     "jsdom": "^25.0.0",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
+    "typescript": "^5.8.3",
     "vite": "^6.4.6",
     "vitest": "^4.1.12"
   },

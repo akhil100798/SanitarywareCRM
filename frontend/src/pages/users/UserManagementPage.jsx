@@ -3,6 +3,9 @@ import { UserPlus, Save, UserRound, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { userService } from '../../services/userService';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const allRoles = ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE'];
 
@@ -116,8 +119,14 @@ const UserManagementPage = () => {
                     <ShieldCheck className="text-teal-700" size={20} />
                     <h2 className="text-lg font-semibold">Accounts and access</h2>
                 </div>
-                {loading ? <p className="p-6 text-sm text-slate-500">Loading accounts…</p> : users.length === 0 ? (
-                    <p className="p-6 text-sm text-slate-500">No managed accounts found.</p>
+                {loading ? (
+                    <TableSkeleton asTableRows={false} rows={4} label="Loading accounts..." />
+                ) : users.length === 0 ? (
+                    <EmptyState
+                        icon={UserRound}
+                        title="No managed accounts found"
+                        description="Create a user account above to grant CRM access."
+                    />
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] text-left text-sm">
@@ -135,8 +144,8 @@ const UserManagementPage = () => {
                                             </select>
                                         </td>
                                         <td className="px-5 py-3">
-                                            <button type="button" onClick={() => updateDraft(entry.id, { active: !entry.active })} className={`rounded-full px-3 py-1 text-xs font-semibold ${entry.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`} aria-label={`${entry.active ? 'Deactivate' : 'Activate'} ${entry.username}`}>
-                                                {entry.active ? 'Active' : 'Inactive'}
+                                            <button type="button" onClick={() => updateDraft(entry.id, { active: !entry.active })} className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded-full" aria-label={`${entry.active ? 'Deactivate' : 'Activate'} ${entry.username}`}>
+                                                <StatusPill label={entry.active ? 'Active' : 'Inactive'} />
                                             </button>
                                         </td>
                                         <td className="px-5 py-3 text-slate-600">{entry.lastLogin ? new Date(entry.lastLogin).toLocaleString() : 'Never'}</td>

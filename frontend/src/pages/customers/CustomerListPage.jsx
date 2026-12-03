@@ -6,6 +6,10 @@ import {
 } from 'lucide-react';
 import customerService from '../../services/customerService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { StatusPill } from '../../components/ui/StatusPill';
 
 const CustomerListPage = () => {
     const [customers, setCustomers] = useState([]);
@@ -21,6 +25,10 @@ const CustomerListPage = () => {
 
     // Detail Modal (BUG-064)
     const [selectedCustomer, setSelectedCustomer] = useState(null);
+
+    useKeyboardShortcuts({
+        onEscape: selectedCustomer ? () => setSelectedCustomer(null) : undefined,
+    });
 
     useEffect(() => {
         fetchCustomers(0);
@@ -161,10 +169,12 @@ const CustomerListPage = () => {
                 {/* Search Bar */}
                 <div className="p-4 border-b border-slate-100">
                     <form onSubmit={handleSearch} className="relative max-w-lg">
-                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search by customer name, email, or telephone..."
+                            data-search-input="true"
+                            aria-label="Search customers"
+                            placeholder="Search by customer name, email, or telephone... (Press /)"
                             className="input-field pl-10 pr-9 py-2.5 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -200,17 +210,12 @@ const CustomerListPage = () => {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400 text-sm">
-                                        <div className="inline-block w-6 h-6 border-2 border-teal border-t-transparent rounded-full animate-spin mr-2 align-middle"></div>
-                                        <span>Fetching customer list...</span>
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={6} label="Fetching customer list..." />
                             ) : error ? (
                                 <tr>
                                     <td colSpan="6" className="px-6 py-12 text-center">
                                         <div className="flex flex-col items-center justify-center space-y-3">
-                                            <AlertCircle className="w-8 h-8 text-amber-500" />
+                                            <AlertCircle className="w-8 h-8 text-amber-500" aria-hidden="true" />
                                             <div className="text-sm font-semibold text-slate-700">
                                                 {!navigator.onLine ? 'Network disconnected. Please check your internet connection.' : 'Failed to fetch customer data.'}
                                             </div>
@@ -219,15 +224,26 @@ const CustomerListPage = () => {
                                                 onClick={() => fetchCustomers(currentPage)}
                                                 className="btn-primary text-xs px-4 py-2"
                                             >
-                                                <RotateCcw size={14} /> Retry
+                                                <RotateCcw size={14} aria-hidden="true" /> Retry
                                             </button>
                                         </div>
                                     </td>
                                 </tr>
                             ) : customers.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400 text-sm">
-                                        No customer records found.
+                                    <td colSpan="6">
+                                        <EmptyState
+                                            icon={User}
+                                            title="No customer records found"
+                                            description={searchQuery ? 'Try adjusting or clearing your customer search.' : 'Add your first customer account to start creating quotations and orders.'}
+                                            actionLabel="Add Customer"
+                                            actionTo="/customers/new"
+                                            secondaryActionLabel={searchQuery ? 'Clear search' : undefined}
+                                            onSecondaryAction={searchQuery ? () => {
+                                                setSearchQuery('');
+                                                fetchCustomers(0, '');
+                                            } : undefined}
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -273,7 +289,7 @@ const CustomerListPage = () => {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 uppercase tracking-wider">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-700 uppercase tracking-wider">
                                                 {customer.customerType || 'RETAIL'}
                                             </span>
                                         </td>
@@ -354,8 +370,13 @@ const CustomerListPage = () => {
 
             {/* Customer Detail Drawer Modal (BUG-064) */}
             {selectedCustomer && (
-                <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+                <div
+                    className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Customer profile for ${selectedCustomer.name}`}
+                >
+                    <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full p-6 space-y-5">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 rounded-xl bg-teal/10 text-teal flex items-center justify-center font-bold">
@@ -408,10 +429,8 @@ const CustomerListPage = () => {
                                     </span>
                                 </div>
                                 <div>
-                                    <span className="text-xxs font-bold text-teal-700 uppercase tracking-wider block">Account Status</span>
-                                    <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${selectedCustomer.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>
-                                        {selectedCustomer.isActive ? 'Active' : 'Inactive'}
-                                    </span>
+                                    <span className="text-xxs font-bold text-[#0F766E] uppercase tracking-wider block mb-1">Account Status</span>
+                                    <StatusPill label={selectedCustomer.isActive ? 'Active' : 'Inactive'} />
                                 </div>
                             </div>
 
