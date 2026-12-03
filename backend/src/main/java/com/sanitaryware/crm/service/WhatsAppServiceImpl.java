@@ -1,21 +1,23 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.dto.WhatsAppMessageResponse;
+import com.sanitaryware.crm.entity.NotificationDispatchLog;
 import com.sanitaryware.crm.entity.Payment;
 import com.sanitaryware.crm.entity.Quotation;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
+import com.sanitaryware.crm.repository.NotificationDispatchLogRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
 import com.sanitaryware.crm.repository.QuotationRepository;
-import com.twilio.Twilio;
-import com.twilio.rest.api.v2010.account.Message;
-import com.twilio.type.PhoneNumber;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -27,6 +29,12 @@ public class WhatsAppServiceImpl implements WhatsAppService {
     private final PaymentRepository paymentRepository;
     private final AccessControlService accessControlService;
     private final AuditService auditService;
+
+    @Autowired(required = false)
+    private List<WhatsAppProvider> providers;
+
+    @Autowired(required = false)
+    private NotificationDispatchLogRepository dispatchLogRepository;
 
     @Value("${twilio.account.sid:}")
     private String twilioAccountSid;
@@ -42,14 +50,21 @@ public class WhatsAppServiceImpl implements WhatsAppService {
 
     @Override
     public boolean isConfigured() {
-        return twilioAccountSid != null
-                && !twilioAccountSid.trim().isEmpty()
-                && !twilioAccountSid.contains("ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
-                && twilioAuthToken != null
-                && !twilioAuthToken.trim().isEmpty()
-                && !twilioAuthToken.contains("your_twilio_auth_token")
-                && twilioWhatsappNumber != null
-                && !twilioWhatsappNumber.trim().isEmpty();
+        return resolveActiveProvider().isPresent();
+    }
+
+    private Optional<WhatsAppProvider> resolveActiveProvider() {
+        if (providers != null) {
+            for (WhatsAppProvider provider : providers) {
+                if (provider != null && provider.isConfigured()) {
+                    return Optional.of(provider);
+                }
+            }
+        }
+        if (TwilioWhatsAppProvider.isConfigured(twilioAccountSid, twilioAuthToken, twilioWhatsappNumber)) {
+            return Optional.of(new TwilioWhatsAppProvider(twilioAccountSid, twilioAuthToken, twilioWhatsappNumber));
+        }
+        return Optional.empty();
     }
 
     @Override
@@ -82,7 +97,8 @@ public class WhatsAppServiceImpl implements WhatsAppService {
                 portalLink
         );
 
-        WhatsAppMessageResponse response = dispatchMessage(recipient, messageText);
+        WhatsAppMessageResponse response = dispatchMessage(
+                recipient, messageText, "QUOTATION_SHARE", quotation.getId(), quotation.getQuotationNumber());
         auditService.logEvent("SEND_WHATSAPP_QUOTATION", "QUOTATION", quotation.getId(),
                 "Dispatched WhatsApp quotation to " + recipient + " (Status: " + response.getStatus() + ")");
         return response;
@@ -121,7 +137,8 @@ public class WhatsAppServiceImpl implements WhatsAppService {
                 balance
         );
 
-        WhatsAppMessageResponse response = dispatchMessage(recipient, messageText);
+        WhatsAppMessageResponse response = dispatchMessage(
+                recipient, messageText, "PAYMENT_RECEIPT", payment.getId(), payment.getPaymentNumber());
         auditService.logEvent("SEND_WHATSAPP_PAYMENT", "PAYMENT", payment.getId(),
                 "Dispatched WhatsApp receipt to " + recipient + " (Status: " + response.getStatus() + ")");
         return response;
@@ -135,53 +152,53 @@ public class WhatsAppServiceImpl implements WhatsAppService {
         if (messageText == null || messageText.trim().isEmpty()) {
             throw new IllegalArgumentException("Message text cannot be empty");
         }
-        return dispatchMessage(normalizePhoneNumber(targetPhone), messageText);
+        return dispatchMessage(normalizePhoneNumber(targetPhone), messageText, "GENERAL", null, null);
     }
 
-    private WhatsAppMessageResponse dispatchMessage(String recipient, String messageText) {
-        if (!isConfigured()) {
+    private WhatsAppMessageResponse dispatchMessage(String recipient, String messageText,
+                                                  String notificationType, Long refId, String refNumber) {
+        Optional<WhatsAppProvider> activeProvider = resolveActiveProvider();
+        WhatsAppMessageResponse response;
+        if (activeProvider.isEmpty()) {
             String simId = "SIM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-            log.info("Twilio WhatsApp unconfigured or sandbox placeholder. Simulating dispatch to {}: ID={}", recipient, simId);
-            return WhatsAppMessageResponse.builder()
+            log.info("WhatsApp providers unconfigured or placeholder. Simulating dispatch to {}: ID={}", recipient, simId);
+            response = WhatsAppMessageResponse.builder()
                     .status("SIMULATED")
                     .messageId(simId)
                     .recipient(recipient)
                     .message(messageText)
                     .timestamp(LocalDateTime.now())
-                    .detail("Twilio credentials not configured in environment. Dispatched successfully in sandbox simulation mode.")
+                    .detail("WhatsApp provider credentials not configured in environment. Dispatched in simulation mode.")
                     .build();
+        } else {
+            response = activeProvider.get().send(recipient, messageText);
         }
 
+        persistDispatchLog(recipient, messageText, notificationType, refId, refNumber, response);
+        return response;
+    }
+
+    private void persistDispatchLog(String recipient, String messageText, String notificationType,
+                                    Long refId, String refNumber, WhatsAppMessageResponse response) {
+        if (dispatchLogRepository == null || response == null) {
+            return;
+        }
         try {
-            Twilio.init(twilioAccountSid, twilioAuthToken);
-
-            String formattedTo = recipient.startsWith("whatsapp:") ? recipient : "whatsapp:" + recipient;
-            String formattedFrom = twilioWhatsappNumber.startsWith("whatsapp:") ? twilioWhatsappNumber : "whatsapp:" + twilioWhatsappNumber;
-
-            Message twilioMessage = Message.creator(
-                    new PhoneNumber(formattedTo),
-                    new PhoneNumber(formattedFrom),
-                    messageText
-            ).create();
-
-            log.info("Dispatched live WhatsApp message to {} with Twilio SID {}", recipient, twilioMessage.getSid());
-            return WhatsAppMessageResponse.builder()
-                    .status("SENT")
-                    .messageId(twilioMessage.getSid())
+            dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .channel("WHATSAPP")
                     .recipient(recipient)
-                    .message(messageText)
-                    .timestamp(LocalDateTime.now())
-                    .detail("Message dispatched successfully via Twilio WhatsApp API")
-                    .build();
+                    .subject("WhatsApp - " + notificationType)
+                    .messageContent(messageText)
+                    .notificationType(notificationType)
+                    .deliveryStatus(response.getStatus())
+                    .errorDetail("SENT".equals(response.getStatus()) ? null : response.getDetail())
+                    .referenceId(refId)
+                    .referenceNumber(refNumber)
+                    .externalMessageId(response.getMessageId())
+                    .sentAt("FAILED".equals(response.getStatus()) ? null : response.getTimestamp())
+                    .build());
         } catch (Exception ex) {
-            log.error("Failed to send WhatsApp message via Twilio to {}: {}", recipient, ex.getMessage(), ex);
-            return WhatsAppMessageResponse.builder()
-                    .status("FAILED")
-                    .recipient(recipient)
-                    .message(messageText)
-                    .timestamp(LocalDateTime.now())
-                    .detail("Twilio transmission failed: " + ex.getMessage())
-                    .build();
+            log.warn("Could not persist WhatsApp dispatch log: {}", ex.getMessage());
         }
     }
 

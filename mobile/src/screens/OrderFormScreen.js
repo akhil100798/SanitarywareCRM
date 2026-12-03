@@ -217,7 +217,8 @@ const OrderFormScreen = ({ route, navigation }) => {
       if (isEditing) {
         result = await orderService.update(orderId, payload);
       } else {
-        result = await orderService.create(payload);
+        const key = `mob-ord-${form.customerId}-${form.orderDate}-${Date.now()}`;
+        result = await orderService.create(payload, key);
       }
 
       const targetId = result?.id || orderId;

@@ -10,9 +10,12 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface NotificationDispatchLogRepository extends JpaRepository<NotificationDispatchLog, Long> {
+
+    Optional<NotificationDispatchLog> findTopByExternalMessageIdOrderByIdDesc(String externalMessageId);
 
     Page<NotificationDispatchLog> findByDeliveryStatus(String deliveryStatus, Pageable pageable);
 

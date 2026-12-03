@@ -8,6 +8,9 @@ import java.util.List;
 
 public interface OrderService {
     OrderDTO createOrder(OrderDTO orderDTO);
+    default OrderDTO createOrder(OrderDTO orderDTO, String idempotencyKey) {
+        return createOrder(orderDTO);
+    }
     OrderDTO createOrderFromQuotation(Long quotationId);
     OrderDTO updateOrder(Long id, OrderDTO orderDTO);
     OrderDTO getOrderById(Long id);

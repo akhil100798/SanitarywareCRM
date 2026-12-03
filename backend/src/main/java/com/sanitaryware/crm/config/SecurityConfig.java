@@ -79,6 +79,7 @@ public class SecurityConfig {
                                 "/api/auth/2fa/verify"
                         ).permitAll()
                         .requestMatchers("/api/health").permitAll()
+                        .requestMatchers("/api/webhooks/whatsapp").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/actuator/prometheus", "/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/portal/**").permitAll()

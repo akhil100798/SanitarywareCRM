@@ -1,0 +1,122 @@
+name: Scheduled Database Backup & Restore Verification
+
+on:
+  schedule:
+    # Daily backup & DR smoke drill at 02:00 UTC (07:30 IST)
+    # Equivalent host cron entry:
+    #   0 2 * * * BACKUP_DIR=/var/backups/crm RETENTION_DAYS=14 /opt/sanitaryware-crm/scripts/backup-db.sh >> /var/log/crm-backup.log 2>&1
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      run_production_backup:
+        description: 'Also run host backup against configured PROD_DB_* secrets'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  backup-restore-verification:
+    name: Backup & Restore DR Drill (scripts/backup-db.sh + scripts/restore-db.sh)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root_backup_test_pw
+          MYSQL_DATABASE: sanitaryware_crm_backup_drill
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot_backup_test_pw"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=6
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install MySQL Client Utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mysql-client
+
+      - name: Seed Sample Schema & Verify Backup/Restore Round-Trip
+        env:
+          BACKUP_MODE: host
+          RESTORE_MODE: host
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: sanitaryware_crm_backup_drill
+          DB_USER: root
+          DB_PASS: root_backup_test_pw
+          BACKUP_DIR: ${{ runner.temp }}/db-backups
+          RETENTION_DAYS: 14
+        run: |
+          chmod +x scripts/backup-db.sh scripts/restore-db.sh
+
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "
+            CREATE TABLE backup_probe (id INT PRIMARY KEY, marker VARCHAR(64));
+            INSERT INTO backup_probe (id, marker) VALUES (1, 'drill-verified');
+          "
+
+          ./scripts/backup-db.sh
+
+          ARCHIVE_FILE=$(ls -1t "${BACKUP_DIR}/${DB_NAME}"_*.sql.gz | head -n 1)
+          test -s "$ARCHIVE_FILE"
+          test -s "${ARCHIVE_FILE}.sha256"
+
+          # Simulate data loss and recover cleanly using scripts/restore-db.sh
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "DROP TABLE backup_probe;"
+          ./scripts/restore-db.sh "$ARCHIVE_FILE" --yes
+
+          RESTORED_VAL=$(mysql -N -B -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" -e "SELECT marker FROM backup_probe WHERE id=1;")
+          test "$RESTORED_VAL" = "drill-verified"
+          echo "Backup & Restore DR drill verified: $RESTORED_VAL"
+
+      - name: Archive Drill Backup Log & Checksum
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-drill-snapshot
+          path: ${{ runner.temp }}/db-backups/*.sha256
+          retention-days: 7
+
+  production-scheduled-backup:
+    name: Production MySQL Snapshot (when enabled via repository vars/secrets)
+    if: >-
+      (github.event_name == 'schedule' || inputs.run_production_backup == true)
+      && vars.ENABLE_SCHEDULED_PROD_BACKUP == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install MySQL Client Utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mysql-client
+
+      - name: Run scripts/backup-db.sh Against Managed DB
+        env:
+          BACKUP_MODE: host
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          DB_PORT: ${{ secrets.PROD_DB_PORT || '3306' }}
+          DB_NAME: ${{ secrets.PROD_DB_NAME || 'sanitaryware_crm' }}
+          DB_USER: ${{ secrets.PROD_DB_USER }}
+          DB_PASS: ${{ secrets.PROD_DB_PASSWORD }}
+          BACKUP_DIR: ${{ runner.temp }}/prod-backups
+          RETENTION_DAYS: 14
+        run: |
+          chmod +x scripts/backup-db.sh scripts/restore-db.sh
+          ./scripts/backup-db.sh
+
+      - name: Upload Encrypted/Compressed Snapshot Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-db-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/prod-backups/*.sql.gz*
+          retention-days: 14

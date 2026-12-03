@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import api, { normalizeApiBaseUrl, refreshClient } from '../services/api';
 import checkDatabaseHealth from '../services/healthService';
+import orderService from '../services/orderService';
 
 describe('api service interceptors', () => {
     const originalLocation = window.location;
@@ -149,5 +150,19 @@ describe('api service interceptors', () => {
 
         await expect(responseErrorInterceptor(error)).rejects.toBe(error);
         expect(error.response.data).toEqual({ error: 'File too large' });
+    });
+
+    it('attaches Idempotency-Key header when creating an order with an intent key', async () => {
+        const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ data: { id: 99 } });
+
+        await orderService.create({ customerId: 1, items: [] }, 'ord-idem-key-1234');
+        expect(postSpy).toHaveBeenCalledWith(
+            '/orders',
+            { customerId: 1, items: [] },
+            { headers: { 'Idempotency-Key': 'ord-idem-key-1234' } }
+        );
+
+        await orderService.create({ customerId: 1, items: [] });
+        expect(postSpy).toHaveBeenLastCalledWith('/orders', { customerId: 1, items: [] }, {});
     });
 });

@@ -272,7 +272,8 @@ const QuickSaleScreen = ({ navigation }) => {
         }))
       };
 
-      const createdOrder = await orderService.create(orderPayload);
+      const orderKey = `pos-ord-${resolvedCustomer.customerId}-${Date.now()}`;
+      const createdOrder = await orderService.create(orderPayload, orderKey);
       const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
 
       if (apiPaymentMethod && createdOrder?.id) {

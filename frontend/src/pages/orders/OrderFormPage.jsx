@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Save, Plus, Trash2, Truck, CreditCard, Search, X } from 'lucide-react';
 import orderService from '../../services/orderService';
@@ -10,6 +10,7 @@ import { useFilePreview } from '../../hooks/useFilePreview';
 import toast from 'react-hot-toast';
 import ProductSearchSelect from '../../components/ProductSearchSelect';
 import { useAuthStore } from '../../store/authStore';
+import { createPaymentIntentStore } from '../../utils/paymentIntent';
 
 const OrderFormPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -19,6 +20,9 @@ const OrderFormPage = () => {
     const quotationId = searchParams.get('fromQuotation');
     const navigate = useNavigate();
     const isEditMode = !!id;
+    const intentScope = `order:${user?.id || 'anon'}`;
+    const intents = useRef(createPaymentIntentStore(sessionStorage)).current;
+    const submitting = useRef(false);
 
     const [loading, setLoading] = useState(false);
     const [customers, setCustomers] = useState([]);
@@ -243,6 +247,7 @@ const OrderFormPage = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submitting.current) return;
         if (!formData.customerId) {
             toast.error('Please select a customer');
             return;
@@ -277,6 +282,7 @@ const OrderFormPage = () => {
         }
 
         try {
+            submitting.current = true;
             setLoading(true);
             const dataToSave = {
                 ...formData,
@@ -298,13 +304,19 @@ const OrderFormPage = () => {
                 await orderService.update(id, dataToSave);
                 toast.success('Order updated');
             } else {
-                await orderService.create(dataToSave);
+                const key = await intents.prepare(intentScope, dataToSave);
+                await orderService.create(dataToSave, key);
+                await intents.complete(intentScope);
                 toast.success('Order created');
             }
             navigate('/orders');
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Failed to save order');
+            if (!isEditMode) {
+                try { await intents.failed(intentScope, error); } catch { /* Preserve original error. */ }
+            }
+            toast.error(error.response?.data?.message || error.message || 'Failed to save order');
         } finally {
+            submitting.current = false;
             setLoading(false);
         }
     };

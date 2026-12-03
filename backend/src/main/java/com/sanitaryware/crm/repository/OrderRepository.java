@@ -78,6 +78,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT o FROM Order o WHERE o.orderDate BETWEEN :startDate AND :endDate")
     List<Order> findOrdersBetweenDates(@Param("startDate") LocalDate startDate, 
                                        @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT DISTINCT o FROM Order o LEFT JOIN FETCH o.items LEFT JOIN FETCH o.customer " +
+           "WHERE o.orderDate BETWEEN :startDate AND :endDate ORDER BY o.orderDate DESC")
+    List<Order> findReportOrdersBetweenDates(@Param("startDate") LocalDate startDate,
+                                             @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.customer WHERE o.status <> :excludedStatus " +
+           "ORDER BY o.orderDate ASC")
+    List<Order> findNonCancelledOrdersForAging(@Param("excludedStatus") Order.OrderStatus excludedStatus);
     
     @Query("SELECT COUNT(o) FROM Order o WHERE o.orderDate = :date")
     Long countOrdersByDate(@Param("date") LocalDate date);
