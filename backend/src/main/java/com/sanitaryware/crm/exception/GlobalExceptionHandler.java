@@ -201,19 +201,32 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiErrorResponse> handleRuntimeException(RuntimeException ex) {
         log.error("Unhandled runtime exception: ", ex);
+        captureUnhandled(ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleGenericException(Exception ex) {
         log.error("Unhandled exception: ", ex);
+        captureUnhandled(ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 
     @ExceptionHandler(Throwable.class)
     public ResponseEntity<ApiErrorResponse> handleGenericThrowable(Throwable ex) {
         log.error("Unhandled throwable: ", ex);
+        captureUnhandled(ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+    }
+
+    private void captureUnhandled(Throwable ex) {
+        try {
+            if (io.sentry.Sentry.isEnabled()) {
+                io.sentry.Sentry.captureException(ex);
+            }
+        } catch (Throwable ignored) {
+            // Telemetry failures must never mask API error responses.
+        }
     }
 
     private ResponseEntity<ApiErrorResponse> error(HttpStatus status, String message) {

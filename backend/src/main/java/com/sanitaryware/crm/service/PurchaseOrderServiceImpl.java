@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.PurchaseOrderDTO;
 import com.sanitaryware.crm.entity.Distributor;
 import com.sanitaryware.crm.entity.Product;
@@ -11,6 +12,7 @@ import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO createPurchaseOrder(PurchaseOrderDTO dto) {
         if (dto.getItems() == null || dto.getItems().isEmpty()) {
             throw new IllegalArgumentException("Purchase order must contain at least one item line");
@@ -103,6 +106,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO updatePurchaseOrder(Long id, PurchaseOrderDTO dto) {
         PurchaseOrder existingPo = locks.purchaseOrder(id, dto.getDistributorId());
         financialConsistency.requireConsistent(existingPo);
@@ -187,6 +191,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deletePurchaseOrder(Long id) {
         PurchaseOrder po = locks.purchaseOrder(id, null);
         financialConsistency.requireConsistent(po);
@@ -206,6 +211,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO updateStatus(Long id, String statusString) {
         if (statusString == null || statusString.trim().isEmpty()) {
             throw new IllegalArgumentException("Status string cannot be empty");
@@ -244,6 +250,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO receivePurchaseOrder(Long id) {
         PurchaseOrder po = locks.purchaseOrder(id, null);
         financialConsistency.requireConsistent(po);

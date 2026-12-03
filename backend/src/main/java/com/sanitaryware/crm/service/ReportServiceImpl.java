@@ -34,8 +34,16 @@ public class ReportServiceImpl implements ReportService {
     private final DistributorRepository distributorRepository;
     private final ProductRepository productRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CrmMetricsService crmMetricsService;
+
     @Override
     public ReportDTO.SalesSummaryReport getSalesSummary(LocalDate startDate, LocalDate endDate, Long customerId, Order.OrderStatus status) {
+        return CrmMetricsService.timeReport(crmMetricsService, "sales_summary",
+                () -> computeSalesSummary(startDate, endDate, customerId, status));
+    }
+
+    private ReportDTO.SalesSummaryReport computeSalesSummary(LocalDate startDate, LocalDate endDate, Long customerId, Order.OrderStatus status) {
         List<Order> sourceOrders = (startDate != null && endDate != null)
                 ? orderRepository.findReportOrdersBetweenDates(startDate, endDate)
                 : orderRepository.findAll();
@@ -348,6 +356,11 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.GstTaxSummaryReport getGstTaxSummary(LocalDate startDate, LocalDate endDate) {
+        return CrmMetricsService.timeReport(crmMetricsService, "gst_summary",
+                () -> computeGstTaxSummary(startDate, endDate));
+    }
+
+    private ReportDTO.GstTaxSummaryReport computeGstTaxSummary(LocalDate startDate, LocalDate endDate) {
         List<Order> sourceOrders = (startDate != null && endDate != null)
                 ? orderRepository.findReportOrdersBetweenDates(startDate, endDate)
                 : orderRepository.findAll();
@@ -504,6 +517,11 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.PaymentAgingReport getPaymentAgingReport(String customerType) {
+        return CrmMetricsService.timeReport(crmMetricsService, "payment_aging",
+                () -> computePaymentAgingReport(customerType));
+    }
+
+    private ReportDTO.PaymentAgingReport computePaymentAgingReport(String customerType) {
         LocalDate today = LocalDate.now();
         List<Customer> customers = customerRepository.findAll().stream()
                 .filter(c -> customerType == null || customerType.isBlank() || customerType.equalsIgnoreCase("ALL")

@@ -1,11 +1,13 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.OrderDTO;
 import com.sanitaryware.crm.entity.*;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -60,11 +62,13 @@ public class OrderServiceImpl implements OrderService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO createOrder(OrderDTO orderDTO) {
         return createOrder(orderDTO, null);
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO createOrder(OrderDTO orderDTO, String key) {
         validateOrderDTO(orderDTO);
         User currentUser = null;
@@ -155,6 +159,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO createOrderFromQuotation(Long quotationId) {
         Quotation quotation = quotationRepository.findByIdForUpdate(quotationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + quotationId));
@@ -223,6 +228,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO updateOrder(Long id, OrderDTO orderDTO) {
         Order existingOrder = lockedOrder(id);
 
@@ -285,6 +291,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteOrder(Long id) {
         Order order = lockedOrder(id);
         accessControlService.requireOrderAccess(order);
@@ -305,6 +312,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO updateStatus(Long id, String statusString) {
         Order order = lockedOrder(id);
         accessControlService.requireOrderAccess(order);
@@ -327,6 +335,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO updatePaymentStatus(Long id, String paymentStatus) {
         Order order = lockedOrder(id);
         accessControlService.requireOrderAccess(order);

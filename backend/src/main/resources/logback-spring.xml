@@ -21,6 +21,7 @@
                     <logger>logger</logger>
                     <message>message</message>
                 </fieldNames>
+                <includeMdcKeyName>requestId</includeMdcKeyName>
                 <includeMdcKeyName>traceId</includeMdcKeyName>
                 <includeMdcKeyName>spanId</includeMdcKeyName>
                 <includeMdcKeyName>userId</includeMdcKeyName>

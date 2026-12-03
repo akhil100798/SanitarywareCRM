@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { captureFrontendException } from '../utils/sentry';
 
 class ErrorBoundary extends React.Component {
     constructor(props) {
@@ -13,6 +14,7 @@ class ErrorBoundary extends React.Component {
 
     componentDidCatch(error, errorInfo) {
         console.error('ErrorBoundary caught an unhandled error:', error, errorInfo);
+        captureFrontendException(error, { componentStack: errorInfo?.componentStack });
     }
 
     handleReload = () => {

@@ -68,6 +68,9 @@ public class AuthController {
     @Autowired(required = false)
     private TotpService totpService;
 
+    @Autowired(required = false)
+    private com.sanitaryware.crm.service.CrmMetricsService crmMetricsService;
+
     @Value("${app.bootstrap.secret:}")
     private String bootstrapSecret;
 
@@ -82,83 +85,93 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
-        if (request.getUsername() == null || request.getUsername().contains("\0")
-                || (request.getPassword() != null && request.getPassword().contains("\0"))) {
-            return ResponseEntity.badRequest().body(new MessageResponse("Invalid characters in credentials"));
-        }
-        String cleanUsername = request.getUsername().trim().toLowerCase();
-        String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : "unknown";
-        String ipUserKey = clientIp + ":" + cleanUsername;
-        String userKey = "user:" + cleanUsername;
-        loginRateLimiter.checkAllowed(ipUserKey);
-        loginRateLimiter.checkAllowed(userKey);
+        long loginStartedNs = System.nanoTime();
+        String loginOutcome = "failure";
         try {
-            log.info("Attempting login for user: {}", request.getUsername());
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(
-                            request.getUsername(),
-                            request.getPassword()
-                    )
-            );
+            if (request.getUsername() == null || request.getUsername().contains("\0")
+                    || (request.getPassword() != null && request.getPassword().contains("\0"))) {
+                return ResponseEntity.badRequest().body(new MessageResponse("Invalid characters in credentials"));
+            }
+            String cleanUsername = request.getUsername().trim().toLowerCase();
+            String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : "unknown";
+            String ipUserKey = clientIp + ":" + cleanUsername;
+            String userKey = "user:" + cleanUsername;
+            loginRateLimiter.checkAllowed(ipUserKey);
+            loginRateLimiter.checkAllowed(userKey);
+            try {
+                log.info("Attempting login for user: {}", request.getUsername());
+                Authentication authentication = authenticationManager.authenticate(
+                        new UsernamePasswordAuthenticationToken(
+                                request.getUsername(),
+                                request.getPassword()
+                        )
+                );
 
-            log.info("Authentication successful for: {}", request.getUsername());
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+                log.info("Authentication successful for: {}", request.getUsername());
+                SecurityContextHolder.getContext().setAuthentication(authentication);
 
-            User user = userRepository.findByUsername(request.getUsername())
-                    .orElseThrow(() -> new RuntimeException("User not found after successful auth"));
+                User user = userRepository.findByUsername(request.getUsername())
+                        .orElseThrow(() -> new RuntimeException("User not found after successful auth"));
 
-            if (!Boolean.TRUE.equals(user.getIsActive())) {
+                if (!Boolean.TRUE.equals(user.getIsActive())) {
+                    log.warn("Login attempt for deactivated account: {}", request.getUsername());
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                            .body(new MessageResponse("Account is deactivated"));
+                }
+
+                if (User.UserRole.ADMIN.equals(user.getRole())
+                        && Boolean.TRUE.equals(user.getTotpEnabled())
+                        && totpService != null) {
+                    String suppliedCode = request.getTotpCode();
+                    if (suppliedCode == null || suppliedCode.isBlank()) {
+                        String challenge = jwtTokenProvider.generateTwoFactorChallengeToken(user.getUsername());
+                        loginOutcome = "2fa_challenge";
+                        return ResponseEntity.ok(AuthResponse.twoFactorChallenge(
+                                challenge,
+                                new AuthResponse.UserSummary(user.getId(), user.getUsername(), user.getEmail(),
+                                        user.getFullName(), user.getPhoneNumber(), user.getRole().name())
+                        ));
+                    }
+                    if (!totpService.verifyCode(user.getTotpSecret(), suppliedCode)) {
+                        loginRateLimiter.recordFailure(ipUserKey);
+                        loginRateLimiter.recordFailure(userKey);
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                .body(new MessageResponse("Invalid two-factor authentication code"));
+                    }
+                }
+
+                loginRateLimiter.reset(ipUserKey);
+                loginRateLimiter.reset(userKey);
+                loginOutcome = "success";
+                return buildAuthenticatedSessionResponse(user, httpRequest);
+
+            } catch (BadCredentialsException e) {
+                loginRateLimiter.recordFailure(ipUserKey);
+                loginRateLimiter.recordFailure(userKey);
+                log.warn("Invalid login attempt for: {}", request.getUsername());
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(new MessageResponse("Invalid username or password"));
+            } catch (org.springframework.security.authentication.DisabledException e) {
                 log.warn("Login attempt for deactivated account: {}", request.getUsername());
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(new MessageResponse("Account is deactivated"));
+            } catch (org.springframework.security.authentication.LockedException e) {
+                log.warn("Login attempt for locked account: {}", request.getUsername());
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new MessageResponse("Account is locked"));
+            } catch (org.springframework.security.authentication.AccountStatusException e) {
+                log.warn("Login attempt for inactive account: {}", request.getUsername());
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new MessageResponse("Account is not active"));
+            } catch (Exception e) {
+                log.error("Unexpected error during login: ", e);
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(new MessageResponse("Login failed"));
             }
-
-            if (User.UserRole.ADMIN.equals(user.getRole())
-                    && Boolean.TRUE.equals(user.getTotpEnabled())
-                    && totpService != null) {
-                String suppliedCode = request.getTotpCode();
-                if (suppliedCode == null || suppliedCode.isBlank()) {
-                    String challenge = jwtTokenProvider.generateTwoFactorChallengeToken(user.getUsername());
-                    return ResponseEntity.ok(AuthResponse.twoFactorChallenge(
-                            challenge,
-                            new AuthResponse.UserSummary(user.getId(), user.getUsername(), user.getEmail(),
-                                    user.getFullName(), user.getPhoneNumber(), user.getRole().name())
-                    ));
-                }
-                if (!totpService.verifyCode(user.getTotpSecret(), suppliedCode)) {
-                    loginRateLimiter.recordFailure(ipUserKey);
-                    loginRateLimiter.recordFailure(userKey);
-                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                            .body(new MessageResponse("Invalid two-factor authentication code"));
-                }
+        } finally {
+            if (crmMetricsService != null) {
+                crmMetricsService.recordLogin(loginOutcome, System.nanoTime() - loginStartedNs);
             }
-
-            loginRateLimiter.reset(ipUserKey);
-            loginRateLimiter.reset(userKey);
-            return buildAuthenticatedSessionResponse(user, httpRequest);
-
-        } catch (BadCredentialsException e) {
-            loginRateLimiter.recordFailure(ipUserKey);
-            loginRateLimiter.recordFailure(userKey);
-            log.warn("Invalid login attempt for: {}", request.getUsername());
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(new MessageResponse("Invalid username or password"));
-        } catch (org.springframework.security.authentication.DisabledException e) {
-            log.warn("Login attempt for deactivated account: {}", request.getUsername());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(new MessageResponse("Account is deactivated"));
-        } catch (org.springframework.security.authentication.LockedException e) {
-            log.warn("Login attempt for locked account: {}", request.getUsername());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(new MessageResponse("Account is locked"));
-        } catch (org.springframework.security.authentication.AccountStatusException e) {
-            log.warn("Login attempt for inactive account: {}", request.getUsername());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(new MessageResponse("Account is not active"));
-        } catch (Exception e) {
-            log.error("Unexpected error during login: ", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new MessageResponse("Login failed"));
         }
     }
 
