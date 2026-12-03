@@ -33,6 +33,9 @@ public class NotificationServiceImpl implements NotificationService {
     @Autowired(required = false)
     private JavaMailSender mailSender;
 
+    @Autowired(required = false)
+    private List<WhatsAppProvider> whatsAppProviders;
+
     private final NotificationDispatchLogRepository dispatchLogRepository;
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
@@ -137,6 +140,27 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     private void logWhatsAppDispatch(String toPhoneNumber, String messageText, String type, Long refId, String refNumber) {
+        if (whatsAppProviders != null) {
+            for (WhatsAppProvider provider : whatsAppProviders) {
+                if (provider != null && provider.isConfigured()) {
+                    var res = provider.send(toPhoneNumber, messageText);
+                    dispatchLogRepository.save(NotificationDispatchLog.builder()
+                            .channel("WHATSAPP")
+                            .recipient(toPhoneNumber != null ? toPhoneNumber : "0000000000")
+                            .subject("WhatsApp Alert - " + type)
+                            .messageContent(messageText)
+                            .notificationType(type)
+                            .deliveryStatus(res.getStatus())
+                            .errorDetail("SENT".equals(res.getStatus()) ? null : res.getDetail())
+                            .referenceId(refId)
+                            .referenceNumber(refNumber)
+                            .externalMessageId(res.getMessageId())
+                            .sentAt("FAILED".equals(res.getStatus()) ? null : res.getTimestamp())
+                            .build());
+                    return;
+                }
+            }
+        }
         if (!isTwilioConfigured()) {
             log.info("WhatsApp notification simulated/skipped (Twilio unconfigured): to={}", toPhoneNumber);
             dispatchLogRepository.save(NotificationDispatchLog.builder()

@@ -25,8 +25,10 @@ public class OrderController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'SALES')")
-    public ResponseEntity<OrderDTO> createOrder(@RequestBody @Valid OrderDTO orderDTO) {
-        return ResponseEntity.ok(orderService.createOrder(orderDTO));
+    public ResponseEntity<OrderDTO> createOrder(
+            @RequestBody @Valid OrderDTO orderDTO,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return ResponseEntity.ok(key == null ? orderService.createOrder(orderDTO) : orderService.createOrder(orderDTO, key));
     }
 
     @PostMapping("/from-quotation/{quotationId}")

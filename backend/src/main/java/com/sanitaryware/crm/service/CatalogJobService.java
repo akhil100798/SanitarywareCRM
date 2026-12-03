@@ -1,17 +1,24 @@
 package com.sanitaryware.crm.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sanitaryware.crm.dto.BulkUploadResponse;
 import com.sanitaryware.crm.dto.CatalogImportPreviewResponse;
 import com.sanitaryware.crm.dto.CatalogJobProgressDTO;
 import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.entity.CatalogImportJob;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.BrandRepository;
+import com.sanitaryware.crm.repository.CatalogImportJobRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -19,6 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -30,6 +38,8 @@ public class CatalogJobService {
     private final CatalogPdfImportService catalogPdfImportService;
     private final BrandRepository brandRepository;
     private final AuditService auditService;
+    private final CatalogImportJobRepository jobRepository;
+    private final ObjectMapper objectMapper;
 
     private final ExecutorService executor = Executors.newFixedThreadPool(4);
     private final Map<String, CatalogJobState> jobs = new ConcurrentHashMap<>();
@@ -74,6 +84,7 @@ public class CatalogJobService {
         state.status = "PROCESSING";
         state.stageMessage = "Catalog uploaded. Starting analysis...";
         jobs.put(jobId, state);
+        persistState(state);
 
         executor.submit(() -> {
             try {
@@ -87,12 +98,14 @@ public class CatalogJobService {
                 state.progressPercent = 100;
                 state.stageMessage = "Analysis complete! " + response.candidateCount() + " products identified.";
                 state.updatedAt = System.currentTimeMillis();
+                persistState(state);
                 notifyEmitters(jobId, toDto(state));
             } catch (Throwable t) {
                 log.error("Async catalog preview job failed: " + jobId, t);
                 state.status = "FAILED";
                 state.errorMessage = t.getMessage() != null ? t.getMessage() : "Failed to parse catalog PDF";
                 state.updatedAt = System.currentTimeMillis();
+                persistState(state);
                 notifyEmitters(jobId, toDto(state));
             } finally {
                 try {
@@ -125,6 +138,7 @@ public class CatalogJobService {
         state.status = "PROCESSING";
         state.stageMessage = "Starting database import...";
         jobs.put(jobId, state);
+        persistState(state);
 
         executor.submit(() -> {
             try {
@@ -142,12 +156,14 @@ public class CatalogJobService {
                 auditService.logEvent("BULK_IMPORT_ASYNC", "PRODUCT", brand.getId(),
                         "Async imported " + response.getTotalProcessed() + " products for brand " + brand.getName());
 
+                persistState(state);
                 notifyEmitters(jobId, toDto(state));
             } catch (Throwable t) {
                 log.error("Async catalog import job failed: " + jobId, t);
                 state.status = "FAILED";
                 state.errorMessage = t.getMessage() != null ? t.getMessage() : "Failed to import catalog products";
                 state.updatedAt = System.currentTimeMillis();
+                persistState(state);
                 notifyEmitters(jobId, toDto(state));
             } finally {
                 try {
@@ -160,19 +176,34 @@ public class CatalogJobService {
         return toDto(state);
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void recoverOrphanedJobsAfterRestart() {
+        List<CatalogImportJob> inFlight = jobRepository.findByStatusIn(List.of("PENDING", "PROCESSING"));
+        LocalDateTime now = LocalDateTime.now();
+        for (CatalogImportJob job : inFlight) {
+            if (!jobs.containsKey(job.getJobId())) {
+                job.setStatus("FAILED");
+                job.setStageMessage("Server restarted while job was in progress.");
+                job.setErrorMessage("Job interrupted by server restart; please re-upload and retry.");
+                job.setUpdatedAt(now);
+                jobRepository.save(job);
+            }
+        }
+    }
+
     public CatalogJobProgressDTO getJobProgress(String jobId) {
         CatalogJobState state = jobs.get(jobId);
-        if (state == null) {
-            throw new ResourceNotFoundException("Catalog job not found: " + jobId);
+        if (state != null) {
+            return toDto(state);
         }
-        return toDto(state);
+        return jobRepository.findById(jobId)
+                .map(this::toDto)
+                .orElseThrow(() -> new ResourceNotFoundException("Catalog job not found: " + jobId));
     }
 
     public SseEmitter registerEmitter(String jobId) {
-        CatalogJobState state = jobs.get(jobId);
-        if (state == null) {
-            throw new ResourceNotFoundException("Catalog job not found: " + jobId);
-        }
+        CatalogJobProgressDTO snapshot = getJobProgress(jobId);
 
         SseEmitter emitter = new SseEmitter(10 * 60 * 1000L); // 10 minutes timeout
         emitters.computeIfAbsent(jobId, k -> new CopyOnWriteArrayList<>()).add(emitter);
@@ -182,8 +213,8 @@ public class CatalogJobService {
         emitter.onError((ex) -> removeEmitter(jobId, emitter));
 
         try {
-            emitter.send(SseEmitter.event().name("progress").data(toDto(state)));
-            if ("COMPLETED".equals(state.status) || "FAILED".equals(state.status)) {
+            emitter.send(SseEmitter.event().name("progress").data(snapshot));
+            if ("COMPLETED".equals(snapshot.status()) || "FAILED".equals(snapshot.status())) {
                 emitter.complete();
             }
         } catch (IOException ignored) {}
@@ -203,6 +234,7 @@ public class CatalogJobService {
             state.progressPercent = Math.min(99, Math.max(1, (int) Math.round(((double) current / total) * 100.0)));
         }
         state.updatedAt = System.currentTimeMillis();
+        persistState(state);
         notifyEmitters(jobId, toDto(state));
     }
 
@@ -228,10 +260,48 @@ public class CatalogJobService {
         }
     }
 
+    private void persistState(CatalogJobState s) {
+        try {
+            CatalogImportJob entity = jobRepository.findById(s.jobId).orElseGet(CatalogImportJob::new);
+            entity.setJobId(s.jobId);
+            entity.setJobType(s.jobType);
+            entity.setBrandId(s.brandId);
+            entity.setBrandName(s.brandName);
+            entity.setFileName(s.fileName);
+            entity.setStatus(s.status);
+            entity.setCurrentPage(s.currentPage);
+            entity.setTotalPages(s.totalPages);
+            entity.setProgressPercent(s.progressPercent);
+            entity.setStageMessage(s.stageMessage);
+            entity.setProductsFound(s.productsFound);
+            entity.setImagesCropped(s.imagesCropped);
+            entity.setErrorMessage(s.errorMessage);
+            LocalDateTime now = LocalDateTime.now();
+            if (entity.getCreatedAt() == null) {
+                entity.setCreatedAt(now);
+            }
+            entity.setUpdatedAt(now);
+            if (s.previewResult != null) {
+                entity.setPreviewResultJson(objectMapper.writeValueAsString(s.previewResult));
+            }
+            if (s.importResult != null) {
+                entity.setImportResultJson(objectMapper.writeValueAsString(s.importResult));
+            }
+            jobRepository.save(entity);
+        } catch (Exception ex) {
+            log.warn("Failed to persist catalog job {}: {}", s.jobId, ex.getMessage());
+        }
+    }
+
     private void cleanupOldJobs() {
         long cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2);
         jobs.entrySet().removeIf(entry -> entry.getValue().createdAt < cutoff);
         emitters.entrySet().removeIf(entry -> !jobs.containsKey(entry.getKey()));
+        try {
+            jobRepository.deleteTerminalJobsOlderThan(LocalDateTime.now().minusHours(24));
+        } catch (Exception ex) {
+            log.debug("Catalog job pruning skipped: {}", ex.getMessage());
+        }
     }
 
     private Path saveToTemp(MultipartFile file) {
@@ -250,6 +320,31 @@ public class CatalogJobService {
                 s.currentPage, s.totalPages, s.progressPercent, s.stageMessage,
                 s.productsFound, s.imagesCropped, s.previewResult, s.importResult, s.errorMessage
         );
+    }
+
+    private CatalogJobProgressDTO toDto(CatalogImportJob entity) {
+        CatalogImportPreviewResponse preview = deserializeJson(
+                entity.getPreviewResultJson(), CatalogImportPreviewResponse.class, entity.getJobId());
+        BulkUploadResponse imported = deserializeJson(
+                entity.getImportResultJson(), BulkUploadResponse.class, entity.getJobId());
+        return new CatalogJobProgressDTO(
+                entity.getJobId(), entity.getJobType(), entity.getBrandName(), entity.getFileName(),
+                entity.getStatus(), entity.getCurrentPage(), entity.getTotalPages(), entity.getProgressPercent(),
+                entity.getStageMessage(), entity.getProductsFound(), entity.getImagesCropped(),
+                preview, imported, entity.getErrorMessage()
+        );
+    }
+
+    private <T> T deserializeJson(String json, Class<T> type, String jobId) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (JsonProcessingException ex) {
+            log.warn("Could not deserialize persisted result for catalog job {}: {}", jobId, ex.getMessage());
+            return null;
+        }
     }
 
     private static class PreservedMultipartFile implements MultipartFile {

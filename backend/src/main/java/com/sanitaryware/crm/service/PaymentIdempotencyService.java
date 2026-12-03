@@ -31,19 +31,26 @@ public class PaymentIdempotencyService {
 
     public <T> Optional<T> replay(Long actorId, String operation, String key, String fingerprint,
                                   Class<T> responseType, LongPredicate receiptExists) {
+        return replay(actorId, operation, key, fingerprint, responseType, receiptExists, "payment");
+    }
+
+    public <T> Optional<T> replay(Long actorId, String operation, String key, String fingerprint,
+                                  Class<T> responseType, LongPredicate recordExists, String entityLabel) {
         if (key == null) return Optional.empty();
         validateKey(key);
+        String label = (entityLabel == null || entityLabel.isBlank()) ? "payment" : entityLabel;
         return repository.findByActorIdAndOperationAndKeyHash(actorId, operation, hash(key)).map(record -> {
             if (!record.getRequestHash().equals(fingerprint)) {
-                throw new ConflictException("This payment request key was already used for different payment details. Refresh and review the payment before submitting a new request.");
+                throw new ConflictException("This " + label + " request key was already used for different " + label
+                        + " details. Refresh and review the " + label + " before submitting a new request.");
             }
-            if (!receiptExists.test(record.getPaymentId())) {
-                throw new ConflictException("This payment was reversed. Its request key cannot be used to record another payment.");
+            if (!recordExists.test(record.getPaymentId())) {
+                throw new ConflictException("This " + label + " was reversed. Its request key cannot be used to record another " + label + ".");
             }
             try {
                 return mapper.readValue(record.getResponseJson(), responseType);
             } catch (JsonProcessingException e) {
-                throw new IllegalStateException("Cannot read stored payment response", e);
+                throw new IllegalStateException("Cannot read stored " + label + " response", e);
             }
         });
     }

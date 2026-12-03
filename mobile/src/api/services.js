@@ -746,8 +746,8 @@ export const orderService = {
     return response.data;
   },
 
-  async create(payload) {
-    const response = await api.post('/orders', payload);
+  async create(payload, key) {
+    const response = await api.post('/orders', payload, key ? { headers: { 'Idempotency-Key': key } } : {});
     return response.data;
   },
 

@@ -36,7 +36,10 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.SalesSummaryReport getSalesSummary(LocalDate startDate, LocalDate endDate, Long customerId, Order.OrderStatus status) {
-        List<Order> orders = orderRepository.findAll().stream()
+        List<Order> sourceOrders = (startDate != null && endDate != null)
+                ? orderRepository.findReportOrdersBetweenDates(startDate, endDate)
+                : orderRepository.findAll();
+        List<Order> orders = sourceOrders.stream()
                 .filter(o -> startDate == null || (o.getOrderDate() != null && !o.getOrderDate().isBefore(startDate)))
                 .filter(o -> endDate == null || (o.getOrderDate() != null && !o.getOrderDate().isAfter(endDate)))
                 .filter(o -> customerId == null || (o.getCustomer() != null && customerId.equals(o.getCustomer().getId())))
@@ -345,7 +348,10 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.GstTaxSummaryReport getGstTaxSummary(LocalDate startDate, LocalDate endDate) {
-        List<Order> orders = orderRepository.findAll().stream()
+        List<Order> sourceOrders = (startDate != null && endDate != null)
+                ? orderRepository.findReportOrdersBetweenDates(startDate, endDate)
+                : orderRepository.findAll();
+        List<Order> orders = sourceOrders.stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .filter(o -> startDate == null || (o.getOrderDate() != null && !o.getOrderDate().isBefore(startDate)))
                 .filter(o -> endDate == null || (o.getOrderDate() != null && !o.getOrderDate().isAfter(endDate)))

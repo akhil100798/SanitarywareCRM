@@ -52,6 +52,9 @@ public class NotificationDispatchLog {
     @Column(name = "reference_number", length = 100)
     private String referenceNumber;
 
+    @Column(name = "external_message_id", length = 160)
+    private String externalMessageId;
+
     @Column(name = "sent_at")
     private LocalDateTime sentAt;
 

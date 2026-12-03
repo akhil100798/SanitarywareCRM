@@ -51,6 +51,9 @@ public class OrderServiceImpl implements OrderService {
     @Autowired
     private FinancialConsistencyService financialConsistency;
 
+    @Autowired(required = false)
+    private PaymentIdempotencyService idempotency;
+
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
 
@@ -58,7 +61,27 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderDTO createOrder(OrderDTO orderDTO) {
+        return createOrder(orderDTO, null);
+    }
+
+    @Override
+    public OrderDTO createOrder(OrderDTO orderDTO, String key) {
         validateOrderDTO(orderDTO);
+        User currentUser = null;
+        String fingerprint = null;
+        if (key != null) {
+            if (idempotency == null) {
+                throw new IllegalStateException("Idempotency service is unavailable");
+            }
+            currentUser = accessControlService.currentUser();
+            fingerprint = buildOrderIdempotencyFingerprint(orderDTO);
+            var replay = idempotency.replay(currentUser.getId(), "CREATE_ORDER", key, fingerprint,
+                    OrderDTO.class, orderRepository::existsById, "order");
+            if (replay.isPresent()) {
+                return replay.get();
+            }
+        }
+
         Order order = orderMapper.toEntity(orderDTO);
         
         if (order.getOrderNumber() == null || order.getOrderNumber().isEmpty()) {
@@ -72,7 +95,10 @@ public class OrderServiceImpl implements OrderService {
         }
         OrderStateValidator.validateCreation(order.getStatus());
 
-        order.setCreatedBy(accessControlService.currentUser());
+        if (currentUser == null) {
+            currentUser = accessControlService.currentUser();
+        }
+        order.setCreatedBy(currentUser);
 
         if (orderDTO.getItems() != null) {
             List<OrderItem> items = orderDTO.getItems().stream()
@@ -92,7 +118,40 @@ public class OrderServiceImpl implements OrderService {
         auditService.logEvent("CREATE", "ORDER", savedOrder.getId(),
                 "Created order " + savedOrder.getOrderNumber() + " with total Rs. " + savedOrder.getTotal() + " (status: " + savedOrder.getStatus() + ")");
 
-        return orderMapper.toDTO(savedOrder);
+        OrderDTO response = orderMapper.toDTO(savedOrder);
+        if (key != null) {
+            orderRepository.flush();
+            idempotency.remember(currentUser.getId(), "CREATE_ORDER", key, fingerprint, savedOrder.getId(), response);
+        }
+        return response;
+    }
+
+    private String buildOrderIdempotencyFingerprint(OrderDTO orderDTO) {
+        List<List<Object>> itemParts = orderDTO.getItems() == null ? List.of() : orderDTO.getItems().stream()
+                .map(item -> List.<Object>of(
+                        item.getProductId() != null ? item.getProductId() : "",
+                        item.getQuantity() != null ? item.getQuantity() : "",
+                        normalizeDecimal(item.getUnitPrice()),
+                        normalizeDecimal(item.getDiscountPercentage()),
+                        normalizeDecimal(item.getGstRate())
+                ))
+                .collect(Collectors.toList());
+        return idempotency.fingerprint(
+                orderDTO.getCustomerId(),
+                orderDTO.getOrderDate(),
+                orderDTO.getDeliveryDate(),
+                orderDTO.getStatus(),
+                normalizeDecimal(orderDTO.getTaxPercentage()),
+                normalizeDecimal(orderDTO.getDiscount()),
+                normalizeDecimal(orderDTO.getShippingCharge()),
+                orderDTO.getShippingAddress(),
+                orderDTO.getNotes(),
+                itemParts
+        );
+    }
+
+    private String normalizeDecimal(BigDecimal value) {
+        return value == null ? "" : value.stripTrailingZeros().toPlainString();
     }
 
     @Override
