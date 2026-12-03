@@ -14,6 +14,7 @@ import {
     RefreshCw
 } from 'lucide-react';
 import dashboardService from '../services/dashboardService';
+import checkDatabaseHealth from '../services/healthService';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
 
@@ -53,9 +54,7 @@ const DashboardPage = () => {
 
     const checkHealth = async () => {
         try {
-            const res = await fetch('/api/health');
-            const data = await res.json();
-            setDbHealthy(data.database === 'UP' && data.status === 'UP');
+            setDbHealthy(await checkDatabaseHealth());
         } catch (err) {
             setDbHealthy(false);
         }

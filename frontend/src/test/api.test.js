@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import api from '../services/api';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import api, { normalizeApiBaseUrl } from '../services/api';
+import checkDatabaseHealth from '../services/healthService';
 
 describe('api service interceptors', () => {
     const originalLocation = window.location;
@@ -12,6 +13,34 @@ describe('api service interceptors', () => {
 
     afterEach(() => {
         window.location = originalLocation;
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        ['https://sanitarywarecrm.onrender.com', 'https://sanitarywarecrm.onrender.com/api'],
+        ['https://sanitarywarecrm.onrender.com/api', 'https://sanitarywarecrm.onrender.com/api'],
+        ['https://sanitarywarecrm.onrender.com/', 'https://sanitarywarecrm.onrender.com/api'],
+        ['https://sanitarywarecrm.onrender.com/api///', 'https://sanitarywarecrm.onrender.com/api'],
+    ])('normalizes API base URL %s to %s', (value, expected) => {
+        expect(normalizeApiBaseUrl(value)).toBe(expected);
+    });
+
+    it('uses /api as the default API base URL', () => {
+        expect(normalizeApiBaseUrl()).toBe('/api');
+        expect(normalizeApiBaseUrl('  ')).toBe('/api');
+    });
+
+    it('checks database health once through the shared client at /health', async () => {
+        const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+            data: { database: 'UP', status: 'UP' },
+        });
+
+        await expect(checkDatabaseHealth()).resolves.toBe(true);
+
+        expect(api.defaults.baseURL).toMatch(/\/api$/);
+        expect(api.defaults.baseURL).not.toMatch(/\/api\/api$/);
+        expect(getSpy).toHaveBeenCalledTimes(1);
+        expect(getSpy).toHaveBeenCalledWith('/health');
     });
 
     it('attaches Bearer token to request header when token exists in sessionStorage', async () => {
