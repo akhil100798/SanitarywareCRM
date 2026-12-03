@@ -99,6 +99,24 @@ class JwtAuthenticationFilterTest {
                 assertNull(SecurityContextHolder.getContext().getAuthentication()));
     }
 
+    @Test
+    void rejectsNonCanonicalTrailingBase64UrlPaddingBitsInSignature() throws Exception {
+        String validToken = tokenProvider.generateToken("sales", "SALES");
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        char lastChar = validToken.charAt(validToken.length() - 1);
+        int idx = alphabet.indexOf(lastChar);
+        // Flip bit 1 (unused padding bit in 32-byte HS256 Base64URL signatures)
+        char nonCanonicalLastChar = alphabet.charAt(idx ^ 2);
+        String tamperedToken = validToken.substring(0, validToken.length() - 1) + nonCanonicalLastChar;
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + tamperedToken);
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) ->
+                assertNull(SecurityContextHolder.getContext().getAuthentication()));
+        verifyNoInteractions(users);
+        verifyNoInteractions(revokedTokens);
+    }
+
     private void authenticate(boolean disabled) throws Exception {
         when(users.loadUserByUsername("sales")).thenReturn(User.withUsername("sales")
                 .password("unused").roles("SALES").disabled(disabled).build());

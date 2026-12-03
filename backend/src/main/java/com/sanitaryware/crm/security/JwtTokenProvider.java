@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -104,11 +105,31 @@ public class JwtTokenProvider {
         if (token == null || token.trim().isEmpty()) {
             throw new IllegalArgumentException("JWT token cannot be null or empty");
         }
+        String trimmed = token.trim();
+        assertCanonicalBase64UrlSegments(trimmed);
         return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()
-                .parseSignedClaims(token.trim())
+                .parseSignedClaims(trimmed)
                 .getPayload();
+    }
+
+    private void assertCanonicalBase64UrlSegments(String jwt) {
+        String[] parts = jwt.split("\\.", -1);
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Malformed JWT structure");
+        }
+        Base64.Decoder decoder = Base64.getUrlDecoder();
+        Base64.Encoder canonicalEncoder = Base64.getUrlEncoder().withoutPadding();
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                throw new IllegalArgumentException("Malformed JWT segment");
+            }
+            byte[] decoded = decoder.decode(part);
+            if (!canonicalEncoder.encodeToString(decoded).equals(part)) {
+                throw new IllegalArgumentException("Non-canonical JWT Base64URL encoding");
+            }
+        }
     }
 
     public Boolean validateToken(String token, UserDetails userDetails) {
