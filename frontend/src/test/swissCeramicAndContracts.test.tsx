@@ -137,6 +137,7 @@ describe('Phase 4 Swiss Ceramic UI, Navigation, Shortcuts, and TypeScript Contra
         );
 
         expect(container.firstElementChild?.className).toContain('bg-[#F8FAFC]');
+        expect(screen.getByRole('link', { name: /Store Admin ADMIN/i })).toHaveAttribute('href', '/profile');
         const brandsLink = screen.getByRole('link', { name: /^brands$/i });
         expect(brandsLink).toHaveAttribute('href', '/brands');
         expect(brandsLink).toHaveAttribute('aria-current', 'page');

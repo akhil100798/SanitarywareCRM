@@ -119,7 +119,6 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                     {/* User info */}
                     <Link
                         to="/profile"
-                        aria-label="Open my profile and account settings"
                         className="block px-5 py-4 border-b border-slate-200 hover:bg-[#F8FAFC] transition-colors cursor-pointer"
                     >
                         <div className="flex items-center space-x-3">
