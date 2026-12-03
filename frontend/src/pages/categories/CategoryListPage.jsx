@@ -5,6 +5,9 @@ import { categoryService } from '../../services/productService';
 import toast from 'react-hot-toast';
 import CategoryFormModal from './CategoryFormModal';
 import { useAuthStore } from '../../store/authStore';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const CategoryListPage = () => {
     const navigate = useNavigate();
@@ -77,23 +80,27 @@ const CategoryListPage = () => {
                 </div>
                 {canManageCategories && (
                     <button
+                        type="button"
                         onClick={handleCreate}
-                        className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+                        aria-label="Add Category"
+                        className="btn-primary text-sm"
                     >
-                        <Plus size={20} />
+                        <Plus size={18} aria-hidden="true" />
                         <span>Add Category</span>
                     </button>
                 )}
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-4 border-b border-gray-100">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-200">
                     <div className="relative max-w-md">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search categories..."
-                            className="w-full pl-10 pr-9 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            data-search-input="true"
+                            aria-label="Search categories"
+                            placeholder="Search categories... (Press /)"
+                            className="input-field pl-10 pr-9 py-2 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -113,7 +120,7 @@ const CategoryListPage = () => {
 
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-gray-600 text-sm font-medium uppercase tracking-wider text-center">
+                        <thead className="bg-[#F8FAFC] text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                             <tr>
                                 <th className="px-6 py-4 text-left">Category Name</th>
                                 <th className="px-6 py-4 text-left">Parent Category</th>
@@ -122,62 +129,65 @@ const CategoryListPage = () => {
                                 <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 text-sm">
+                        <tbody className="divide-y divide-slate-100 text-sm">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="5" className="px-6 py-10 text-center text-gray-400">
-                                        Loading categories...
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={5} label="Loading categories..." />
                             ) : filteredCategories.length === 0 ? (
                                 <tr>
-                                    <td colSpan="5" className="px-6 py-10 text-center text-gray-400">
-                                        No categories found
+                                    <td colSpan="5">
+                                        <EmptyState
+                                            icon={FolderTree}
+                                            title="No categories found"
+                                            description={searchQuery ? 'No categories matched your search.' : 'Create product categories to structure your sanitaryware catalog.'}
+                                            actionLabel={canManageCategories ? 'Add Category' : undefined}
+                                            onAction={canManageCategories ? handleCreate : undefined}
+                                            secondaryActionLabel={searchQuery ? 'Clear search' : undefined}
+                                            onSecondaryAction={searchQuery ? () => setSearchQuery('') : undefined}
+                                        />
                                     </td>
                                 </tr>
                             ) : (
                                 filteredCategories.map((c) => (
-                                    <tr key={c.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-6 py-4 font-semibold text-gray-900 text-left">
+                                    <tr key={c.id} className="hover:bg-[#F8FAFC] transition-colors">
+                                        <td className="px-6 py-4 font-semibold text-slate-900 text-left">
                                             <div className="flex items-center space-x-2">
-                                                <FolderTree size={16} className="text-blue-500" />
+                                                <FolderTree size={16} className="text-[#0F766E]" aria-hidden="true" />
                                                 <span>{c.name}</span>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 text-gray-500 text-left">
+                                        <td className="px-6 py-4 text-slate-600 text-left">
                                             {c.parentName ? (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-800">
-                                                    {c.parentName}
-                                                </span>
+                                                <StatusPill label={c.parentName} type="info" />
                                             ) : (
-                                                <span className="text-gray-400 italic">None (Root)</span>
+                                                <span className="text-slate-400 italic">None (Root)</span>
                                             )}
                                         </td>
-                                        <td className="px-6 py-4 text-gray-600 text-left max-w-xs truncate" title={c.description}>
+                                        <td className="px-6 py-4 text-slate-600 text-left max-w-xs truncate" title={c.description}>
                                             {c.description || '-'}
                                         </td>
                                         <td className="px-6 py-4 text-center">
-                                            <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                                                }`}>
-                                                {c.isActive ? 'Active' : 'Inactive'}
-                                            </span>
+                                            <StatusPill label={c.isActive ? 'Active' : 'Inactive'} />
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             {canManageCategories && (
-                                                <div className="flex items-center justify-end space-x-3">
+                                                <div className="flex items-center justify-end space-x-2">
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleEdit(c)}
-                                                        className="text-blue-600 hover:text-blue-900"
+                                                        className="p-1.5 text-slate-500 hover:text-[#0F766E] rounded-lg hover:bg-[#F0FDFA] transition-colors"
                                                         title="Edit Category"
+                                                        aria-label={`Edit category ${c.name}`}
                                                     >
-                                                        <Edit size={18} />
+                                                        <Edit size={18} aria-hidden="true" />
                                                     </button>
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleDelete(c.id)}
-                                                        className="text-red-600 hover:text-red-900"
+                                                        className="p-1.5 text-slate-500 hover:text-[#DC2626] rounded-lg hover:bg-[#FEF2F2] transition-colors"
                                                         title="Deactivate Category"
+                                                        aria-label={`Deactivate category ${c.name}`}
                                                     >
-                                                        <Trash2 size={18} />
+                                                        <Trash2 size={18} aria-hidden="true" />
                                                     </button>
                                                 </div>
                                             )}

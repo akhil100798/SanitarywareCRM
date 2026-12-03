@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { Plus, Search, Edit, Trash2, ArrowUpRight } from 'lucide-react';
 import distributorPaymentService from '../../services/distributorPaymentService';
 import toast from 'react-hot-toast';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const DistributorPaymentListPage = () => {
     const [payments, setPayments] = useState([]);
@@ -38,13 +41,13 @@ const DistributorPaymentListPage = () => {
         }
     };
 
-    const getPaymentMethodBadgeClass = (method) => {
+    const getPaymentMethodTone = (method) => {
         switch (method) {
-            case 'CASH': return 'bg-green-100 text-green-800';
-            case 'BANK_TRANSFER': return 'bg-blue-100 text-blue-800';
-            case 'UPI': return 'bg-purple-100 text-purple-800';
-            case 'CHEQUE': return 'bg-yellow-100 text-yellow-800';
-            default: return 'bg-gray-100 text-gray-800';
+            case 'CASH': return 'success';
+            case 'BANK_TRANSFER': return 'info';
+            case 'UPI': return 'info';
+            case 'CHEQUE': return 'warning';
+            default: return 'neutral';
         }
     };
 
@@ -64,21 +67,24 @@ const DistributorPaymentListPage = () => {
                 </div>
                 <Link
                     to="/distributor-payments/new"
-                    className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+                    aria-label="Record Distributor Payment"
+                    className="btn-primary text-sm"
                 >
-                    <Plus size={20} />
+                    <Plus size={18} aria-hidden="true" />
                     <span>Record Payment</span>
                 </Link>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex flex-col md:flex-row gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row gap-4">
                     <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search by Payment #, Distributor, or Reference..."
-                            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            data-search-input="true"
+                            aria-label="Search distributor payments"
+                            placeholder="Search by Payment #, Distributor, or Reference... (Press /)"
+                            className="input-field pl-10 pr-4 py-2 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -87,7 +93,7 @@ const DistributorPaymentListPage = () => {
 
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-gray-600 text-sm font-medium uppercase tracking-wider">
+                        <thead className="bg-[#F8FAFC] text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                             <tr>
                                 <th className="px-6 py-4">Payment Info</th>
                                 <th className="px-6 py-4">Distributor & PO</th>
@@ -96,59 +102,64 @@ const DistributorPaymentListPage = () => {
                                 <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="5" className="px-6 py-10 text-center text-gray-500">
-                                        Loading payments...
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={5} label="Loading distributor payments..." />
                             ) : filteredPayments.length === 0 ? (
                                 <tr>
-                                    <td colSpan="5" className="px-6 py-10 text-center text-gray-500">
-                                        No payments found.
+                                    <td colSpan="5">
+                                        <EmptyState
+                                            icon={ArrowUpRight}
+                                            title="No supplier payments found"
+                                            description={searchQuery ? 'Try clearing your search filter.' : 'Record a payout against an existing purchase order.'}
+                                            actionLabel="Record Payment"
+                                            actionTo="/distributor-payments/new"
+                                            secondaryActionLabel={searchQuery ? 'Clear search' : undefined}
+                                            onSecondaryAction={searchQuery ? () => setSearchQuery('') : undefined}
+                                        />
                                     </td>
                                 </tr>
                             ) : (
                                 filteredPayments.map((payment) => (
-                                    <tr key={payment.id} className="hover:bg-gray-50 transition-colors">
+                                    <tr key={payment.id} className="hover:bg-[#F8FAFC] transition-colors">
                                         <td className="px-6 py-4">
-                                            <div className="font-semibold text-gray-900">{payment.paymentNumber}</div>
-                                            <div className="text-sm text-gray-500">{new Date(payment.paymentDate).toLocaleDateString()}</div>
+                                            <div className="font-semibold text-slate-900">{payment.paymentNumber}</div>
+                                            <div className="text-sm text-slate-500">{new Date(payment.paymentDate).toLocaleDateString()}</div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <div className="text-sm font-medium text-gray-900">{payment.distributorName}</div>
+                                            <div className="text-sm font-medium text-slate-900">{payment.distributorName}</div>
                                             {payment.poNumber && (
-                                                <div className="text-xs text-blue-600 font-medium">For PO: {payment.poNumber}</div>
+                                                <div className="text-xs text-[#0F766E] font-medium">For PO: {payment.poNumber}</div>
                                             )}
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="mb-1">
-                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getPaymentMethodBadgeClass(payment.paymentMethod)}`}>
-                                                    {payment.paymentMethod.replace('_', ' ')}
-                                                </span>
+                                                <StatusPill label={payment.paymentMethod.replace('_', ' ')} type={getPaymentMethodTone(payment.paymentMethod)} />
                                             </div>
-                                            <div className="text-xs text-gray-500">{payment.referenceNumber || 'N/A'}</div>
+                                            <div className="text-xs text-slate-500">{payment.referenceNumber || 'N/A'}</div>
                                         </td>
-                                        <td className="px-6 py-4 font-bold text-red-600 flex items-center">
-                                            <ArrowUpRight size={14} className="mr-1" />
+                                        <td className="px-6 py-4 font-bold text-[#DC2626] tabular-nums flex items-center">
+                                            <ArrowUpRight size={14} className="mr-1" aria-hidden="true" />
                                             ₹{payment.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end space-x-2">
                                                 <Link
                                                     to={`/distributor-payments/edit/${payment.id}`}
-                                                    className="p-1 text-gray-400 hover:text-blue-600 transition-colors rounded"
+                                                    className="p-1.5 text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] transition-colors rounded-lg"
                                                     title="View Detail"
+                                                    aria-label={`View payment ${payment.paymentNumber}`}
                                                 >
-                                                    <Edit size={18} />
+                                                    <Edit size={18} aria-hidden="true" />
                                                 </Link>
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleDelete(payment.id)}
-                                                    className="p-1 text-gray-400 hover:text-red-600 transition-colors rounded"
+                                                    className="p-1.5 text-slate-500 hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors rounded-lg"
                                                     title="Revert Payment"
+                                                    aria-label={`Revert payment ${payment.paymentNumber}`}
                                                 >
-                                                    <Trash2 size={18} />
+                                                    <Trash2 size={18} aria-hidden="true" />
                                                 </button>
                                             </div>
                                         </td>

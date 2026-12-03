@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { X, Upload, FileText, CheckCircle, AlertTriangle, Loader2, Package, TrendingUp, TrendingDown, Minus, Sparkles } from 'lucide-react';
 import { brandService, productService } from '../../services/productService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
 const MAX_FILE_SIZE_BYTES = 160 * 1024 * 1024;
 
@@ -22,6 +23,10 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
     const [_uploadProgressPercent, setUploadProgressPercent] = useState(0);
     const [uploadTimeoutError, setUploadTimeoutError] = useState(false);
     const pollIntervalRef = useRef(null);
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
+    });
 
     const stopPolling = () => {
         if (pollIntervalRef.current) {
@@ -245,11 +250,16 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
     });
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bulk Catalog PDF Import"
+        >
                     <div className={`bg-white rounded-2xl shadow-2xl w-full ${preview ? 'max-w-6xl' : 'max-w-xl'} max-h-[90vh] flex flex-col overflow-hidden transition-all duration-200 animate-in fade-in zoom-in`}>
                         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
                             <div className="flex items-center space-x-2">
-                                <FileText className="text-blue-600" size={24} />
+                                <FileText className="text-teal-700" size={24} />
                                 <h2 className="text-xl font-bold text-gray-900">Bulk Import Catalog (PDF)</h2>
                             </div>
                             <button onClick={onClose} disabled={previewing || uploading} className="p-2 hover:bg-gray-100 rounded-full transition-colors disabled:opacity-40">
@@ -260,21 +270,21 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                             <div className="p-6 overflow-y-auto flex-1">
                                 {/* Live Progress Bar Container for Async Operations */}
                                 {(previewing || uploading) && jobProgress && (
-                                    <div className="mb-6 p-5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/70 rounded-2xl shadow-xs space-y-4 animate-in fade-in">
+                                    <div className="mb-6 p-5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-teal-200/70 rounded-2xl shadow-xs space-y-4 animate-in fade-in">
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center space-x-2.5">
-                                                <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center animate-spin">
+                                                <div className="w-8 h-8 rounded-full bg-teal-700 text-white flex items-center justify-center animate-spin">
                                                     <Loader2 size={18} />
                                                 </div>
                                                 <div>
                                                     <div className="font-bold text-gray-900 text-sm">
                                                         {previewing ? 'Analyzing Catalog Structure & Extracting Products' : 'Importing Products into Database'}
                                                     </div>
-                                                    <div className="text-xs text-blue-800 font-medium">{jobProgress.stageMessage || 'Processing...'}</div>
+                                                    <div className="text-xs text-teal-800 font-medium">{jobProgress.stageMessage || 'Processing...'}</div>
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="text-xl font-black text-blue-700">{jobProgress.progressPercent || 0}%</div>
+                                                <div className="text-xl font-black text-teal-700">{jobProgress.progressPercent || 0}%</div>
                                                 {jobProgress.totalPages > 0 && (
                                                     <div className="text-[11px] text-gray-500 font-medium">
                                                         Page {jobProgress.currentPage || 1} of {jobProgress.totalPages}
@@ -284,7 +294,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                         </div>
 
                                         {/* Progress bar track & filler */}
-                                        <div className="w-full bg-blue-100/80 rounded-full h-3 overflow-hidden shadow-inner">
+                                        <div className="w-full bg-teal-50/80 rounded-full h-3 overflow-hidden shadow-inner">
                                             <div
                                                 className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 h-3 rounded-full transition-all duration-300 ease-out"
                                                 style={{ width: `${Math.max(5, Math.min(100, jobProgress.progressPercent || 5))}%` }}
@@ -293,11 +303,11 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
 
                                         {/* Live Stats Chips */}
                                         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                                            <div className="bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-lg border border-blue-100 font-medium text-slate-700 flex items-center space-x-1.5 shadow-2xs">
-                                                <Package size={14} className="text-blue-500" />
+                                            <div className="bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-lg border border-teal-100 font-medium text-slate-700 flex items-center space-x-1.5 shadow-2xs">
+                                                <Package size={14} className="text-teal-600" />
                                                 <span>Products Discovered: <strong>{jobProgress.productsFound || 0}</strong></span>
                                             </div>
-                                            <div className="bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-lg border border-blue-100 font-medium text-slate-700 flex items-center space-x-1.5 shadow-2xs">
+                                            <div className="bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-lg border border-teal-100 font-medium text-slate-700 flex items-center space-x-1.5 shadow-2xs">
                                                 <Sparkles size={14} className="text-indigo-500" />
                                                 <span>Images Cropped: <strong>{jobProgress.imagesCropped || 0}</strong></span>
                                             </div>
@@ -338,7 +348,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                         setFile(null);
                                                     }
                                                 }}
-                                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                                 required
                                             >
                                                 <option value="">Select a brand</option>
@@ -350,7 +360,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                             </select>
                                         </div>
 
-                                        <div className="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center hover:border-blue-400 transition-all cursor-pointer relative">
+                                        <div className="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center hover:border-teal-500 transition-all cursor-pointer relative">
                                             <input
                                                 type="file"
                                                 accept=".pdf"
@@ -359,15 +369,15 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                 disabled={uploading || previewing}
                                             />
                                             <div className="space-y-2">
-                                                <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto">
+                                                <div className="w-12 h-12 bg-teal-50 text-teal-700 rounded-full flex items-center justify-center mx-auto">
                                                     <Upload size={24} />
                                                 </div>
                                                 <div className="text-sm text-gray-600">
                                                     {file ? (
-                                                        <span className="font-medium text-blue-600 underline">{file.name}</span>
+                                                        <span className="font-medium text-teal-700 underline">{file.name}</span>
                                                     ) : (
                                                         <>
-                                                            <span className="font-medium text-blue-600 underline">Click to upload</span> or drag and drop
+                                                            <span className="font-medium text-teal-700 underline">Click to upload</span> or drag and drop
                                                         </>
                                                     )}
                                                 </div>
@@ -402,7 +412,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                         <button
                                             type="submit"
                                             disabled={previewing || uploading || !file || !selectedBrand}
-                                            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2"
+                                            className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 rounded-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2"
                                         >
                                             {previewing ? (
                                                 <>
@@ -454,7 +464,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                 type="button"
                                                 onClick={() => setActiveDiffTab('ALL')}
                                                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center space-x-1.5 ${activeDiffTab === 'ALL'
-                                                        ? 'bg-blue-600 text-white shadow-xs'
+                                                        ? 'bg-teal-700 text-white shadow-xs'
                                                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                                     }`}
                                             >
@@ -563,7 +573,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                                         }}
                                                                     />
                                                                     <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${item.action === 'CREATE' ? 'bg-emerald-100 text-emerald-800' :
-                                                                            item.action === 'UPDATE' ? 'bg-blue-100 text-blue-800' :
+                                                                            item.action === 'UPDATE' ? 'bg-teal-50 text-teal-800' :
                                                                                 'bg-rose-100 text-rose-800'
                                                                         }`}>
                                                                         {item.action}
@@ -600,7 +610,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                             </td>
                                                             <td className="p-2.5 whitespace-nowrap">
                                                                 {item.size && item.size !== '--' && item.size !== 'null' ? (
-                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200/60">
                                                                         {item.size}
                                                                     </span>
                                                                 ) : (
@@ -689,7 +699,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                     type="button"
                                                     disabled={uploading || (!preview.importAllowed && preview.conflictCount > 0) || selectedSkus.length === 0}
                                                     onClick={handleUpload}
-                                                    className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 transition-colors shadow-md"
+                                                    className="w-full rounded-xl bg-teal-700 hover:bg-teal-800 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 transition-colors shadow-md"
                                                 >
                                                     {uploading ? 'Importing products in background...' : `Confirm and Import (${selectedSkus.length} products)`}
                                                 </button>
@@ -706,9 +716,9 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                             </div>
 
                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                                <div className="bg-blue-50 p-4 rounded-xl text-center">
-                                                    <div className="text-2xl font-bold text-blue-600">{result.totalProcessed}</div>
-                                                    <div className="text-xs text-blue-600 uppercase font-bold tracking-wider">Total</div>
+                                                <div className="bg-teal-50 p-4 rounded-xl text-center">
+                                                    <div className="text-2xl font-bold text-teal-700">{result.totalProcessed}</div>
+                                                    <div className="text-xs text-teal-700 uppercase font-bold tracking-wider">Total</div>
                                                 </div>
                                                 <div className="bg-green-50 p-4 rounded-xl text-center">
                                                     <div className="text-2xl font-bold text-green-600">{result.createdCount}</div>

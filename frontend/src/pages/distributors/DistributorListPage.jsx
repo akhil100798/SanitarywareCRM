@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Filter, Edit, Trash2, Mail, Phone, MapPin, X } from 'lucide-react';
+import { Plus, Search, Filter, Edit, Trash2, Mail, Phone, MapPin, X, Truck } from 'lucide-react';
 import distributorService from '../../services/distributorService';
 import toast from 'react-hot-toast';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const DistributorListPage = () => {
     const [distributors, setDistributors] = useState([]);
@@ -71,21 +74,24 @@ const DistributorListPage = () => {
                 </div>
                 <Link
                     to="/distributors/new"
-                    className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+                    aria-label="Add Distributor"
+                    className="btn-primary text-sm"
                 >
-                    <Plus size={20} />
+                    <Plus size={18} aria-hidden="true" />
                     <span>Add Distributor</span>
                 </Link>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex flex-col md:flex-row gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="p-4 border-b border-slate-200 flex flex-col md:flex-row gap-4">
                     <form onSubmit={handleSearch} className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="Search distributors by name, phone..."
-                            className="w-full pl-10 pr-9 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            data-search-input="true"
+                            aria-label="Search distributors"
+                            placeholder="Search distributors by name, phone... (Press /)"
+                            className="input-field pl-10 pr-9 py-2 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -112,7 +118,7 @@ const DistributorListPage = () => {
 
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-gray-600 text-sm font-medium uppercase tracking-wider">
+                        <thead className="bg-[#F8FAFC] text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                             <tr>
                                 <th className="px-6 py-4">Distributor</th>
                                 <th className="px-6 py-4">Contact Info</th>
@@ -122,17 +128,24 @@ const DistributorListPage = () => {
                                 <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="6" className="px-6 py-10 text-center text-gray-500">
-                                        Loading distributors...
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={6} label="Loading distributors..." />
                             ) : distributors.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-6 py-10 text-center text-gray-500">
-                                        No distributors found.
+                                    <td colSpan="6">
+                                        <EmptyState
+                                            icon={Truck}
+                                            title="No distributors found"
+                                            description={searchQuery ? 'No suppliers matched your search.' : 'Add your first sanitaryware supplier or distributor.'}
+                                            actionLabel="Add Distributor"
+                                            actionTo="/distributors/new"
+                                            secondaryActionLabel={searchQuery ? 'Clear search' : undefined}
+                                            onSecondaryAction={searchQuery ? () => {
+                                                setSearchQuery('');
+                                                fetchDistributors();
+                                            } : undefined}
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -172,30 +185,32 @@ const DistributorListPage = () => {
                                         </td>
                                         <td className="px-6 py-4">
                                             <button
+                                                type="button"
                                                 onClick={() => handleToggleStatus(distributor.id)}
-                                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${distributor.isActive
-                                                        ? 'bg-green-100 text-green-800 hover:bg-green-200'
-                                                        : 'bg-red-100 text-red-800 hover:bg-red-200'
-                                                    } transition-colors`}
+                                                aria-label={`Toggle status for ${distributor.name}`}
+                                                className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded-full"
                                             >
-                                                {distributor.isActive ? 'Active' : 'Inactive'}
+                                                <StatusPill label={distributor.isActive ? 'Active' : 'Inactive'} />
                                             </button>
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end space-x-2">
                                                 <Link
                                                     to={`/distributors/edit/${distributor.id}`}
-                                                    className="p-1 hover:text-blue-600 transition-colors rounded"
+                                                    className="p-1.5 text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] transition-colors rounded-lg"
                                                     title="Edit"
+                                                    aria-label={`Edit distributor ${distributor.name}`}
                                                 >
-                                                    <Edit size={18} />
+                                                    <Edit size={18} aria-hidden="true" />
                                                 </Link>
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleDelete(distributor.id)}
-                                                    className="p-1 hover:text-red-600 transition-colors rounded"
+                                                    className="p-1.5 text-slate-500 hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors rounded-lg"
                                                     title="Delete"
+                                                    aria-label={`Delete distributor ${distributor.name}`}
                                                 >
-                                                    <Trash2 size={18} />
+                                                    <Trash2 size={18} aria-hidden="true" />
                                                 </button>
                                             </div>
                                         </td>

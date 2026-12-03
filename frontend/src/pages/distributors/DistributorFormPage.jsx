@@ -116,7 +116,7 @@ const DistributorFormPage = () => {
                                     type="text"
                                     name="name"
                                     required
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.name}
                                     onChange={handleChange}
                                 />
@@ -126,7 +126,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="contactPerson"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.contactPerson}
                                     onChange={handleChange}
                                 />
@@ -137,7 +137,7 @@ const DistributorFormPage = () => {
                                     type="text"
                                     name="phoneNumber"
                                     required
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.phoneNumber}
                                     onChange={handleChange}
                                 />
@@ -147,7 +147,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="alternatePhone"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.alternatePhone}
                                     onChange={handleChange}
                                 />
@@ -157,7 +157,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="email"
                                     name="email"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.email}
                                     onChange={handleChange}
                                 />
@@ -167,7 +167,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="gstNumber"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.gstNumber}
                                     onChange={handleChange}
                                 />
@@ -184,7 +184,7 @@ const DistributorFormPage = () => {
                                 <textarea
                                     name="address"
                                     rows="3"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none resize-none"
                                     value={formData.address}
                                     onChange={handleChange}
                                 ></textarea>
@@ -194,7 +194,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="city"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.city}
                                     onChange={handleChange}
                                 />
@@ -204,7 +204,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="state"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.state}
                                     onChange={handleChange}
                                 />
@@ -216,7 +216,7 @@ const DistributorFormPage = () => {
                                     name="pincode"
                                     maxLength={6}
                                     placeholder="6-digit PIN code (e.g. 560001)"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.pincode}
                                     onChange={handleChange}
                                 />
@@ -233,7 +233,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="bankName"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.bankName}
                                     onChange={handleChange}
                                 />
@@ -244,7 +244,7 @@ const DistributorFormPage = () => {
                                     <button
                                         type="button"
                                         onClick={() => setShowAccount(!showAccount)}
-                                        className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                                        className="text-xs text-teal-700 hover:text-teal-800 flex items-center gap-1"
                                     >
                                         {showAccount ? <EyeOff size={14} /> : <Eye size={14} />}
                                         <span>{showAccount ? 'Mask' : 'Reveal'}</span>
@@ -254,7 +254,7 @@ const DistributorFormPage = () => {
                                     <input
                                         type={showAccount ? "text" : "password"}
                                         name="bankAccountNumber"
-                                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-mono text-sm tracking-wider"
+                                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none font-mono text-sm tracking-wider"
                                         value={formData.bankAccountNumber}
                                         onChange={handleChange}
                                         placeholder="•••• •••• •••• ••••"
@@ -266,7 +266,7 @@ const DistributorFormPage = () => {
                                 <input
                                     type="text"
                                     name="bankIfsc"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                     value={formData.bankIfsc}
                                     onChange={handleChange}
                                 />
@@ -278,7 +278,7 @@ const DistributorFormPage = () => {
                                         type="number"
                                         step="0.01"
                                         name="outstandingBalance"
-                                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                        className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                         value={formData.outstandingBalance}
                                         onChange={handleChange}
                                     />
@@ -297,7 +297,7 @@ const DistributorFormPage = () => {
                                     type="checkbox"
                                     id="isActive"
                                     name="isActive"
-                                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                    className="w-4 h-4 text-teal-700 border-gray-300 rounded focus:ring-teal-600"
                                     checked={formData.isActive}
                                     onChange={handleChange}
                                 />
@@ -307,7 +307,7 @@ const DistributorFormPage = () => {
                                 <textarea
                                     name="notes"
                                     rows="3"
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-600 outline-none resize-none"
                                     value={formData.notes}
                                     onChange={handleChange}
                                 ></textarea>
@@ -326,7 +326,7 @@ const DistributorFormPage = () => {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-8 py-2 rounded-lg transition-colors disabled:opacity-50"
+                            className="flex items-center space-x-2 bg-teal-700 hover:bg-teal-800 text-white px-8 py-2 rounded-lg transition-colors disabled:opacity-50"
                         >
                             <Save size={20} />
                             <span>{loading ? 'Saving...' : 'Save Distributor'}</span>

@@ -338,7 +338,7 @@ const ProductDetailModal = ({ product, isOpen, onClose, onRefresh }) => {
                                 <button
                                     type="button"
                                     onClick={() => setShowStockAdjust(!showStockAdjust)}
-                                    className="text-xs text-blue-600 font-semibold hover:underline inline-flex items-center gap-1"
+                                    className="text-xs text-teal-700 font-semibold hover:underline inline-flex items-center gap-1"
                                 >
                                     <Sliders size={13} />
                                     <span>{showStockAdjust ? 'Cancel Adjustment' : 'Adjust Stock'}</span>

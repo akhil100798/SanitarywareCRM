@@ -17,6 +17,8 @@ import dashboardService from '../services/dashboardService';
 import checkDatabaseHealth from '../services/healthService';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
+import { KpiCard } from '../components/ui/KpiCard';
+import { StatusPill } from '../components/ui/StatusPill';
 
 const fallbackName = {
     ADMIN: 'Administrator',
@@ -24,10 +26,6 @@ const fallbackName = {
     SALES: 'Sales Staff',
     WAREHOUSE: 'Warehouse Staff'
 };
-
-const DashboardLink = ({ allowed = true, to, children, ...props }) => allowed
-    ? <Link to={to} {...props}>{children}</Link>
-    : <div {...props}>{children}</div>;
 
 const DashboardPage = () => {
     const navigate = useNavigate();
@@ -96,44 +94,42 @@ const DashboardPage = () => {
 
     return (
         <div className="space-y-8">
-            {/* Top Banner Hero */}
-            <div className="relative bg-slate-900 rounded-3xl p-8 overflow-hidden shadow-md border border-slate-800">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-teal/10 rounded-full blur-3xl -mr-20 -mt-20"></div>
-                <div className="absolute bottom-0 left-1/3 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl"></div>
-                <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            {/* Top Banner Header — Swiss Ceramic Hairline Surface */}
+            <div className="bg-white rounded-2xl p-6 md:p-8 border border-slate-200">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
                     <div className="space-y-2">
-                        <div className="flex items-center gap-3">
-                            <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${dbHealthy
-                                        ? 'bg-slate-800/80 text-teal-400 border-slate-700'
-                                        : 'bg-red-950/80 text-red-400 border-red-800'
-                            }`}>
-                                <span className={`w-2 h-2 rounded-full ${dbHealthy ? 'bg-teal-400 animate-pulse' : 'bg-red-500'}`} />
-                                <span>{dbHealthy ? 'Database Connected: Healthy' : 'Database Disconnected / Offline'}</span>
-                            </div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <StatusPill
+                                label={dbHealthy ? 'Database Connected: Healthy' : 'Database Disconnected / Offline'}
+                                type={dbHealthy ? 'success' : 'danger'}
+                                size="md"
+                            />
                             <button
+                                type="button"
                                 onClick={handleRefresh}
                                 disabled={refreshing}
                                 title="Refresh Analytics"
-                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-800/80 hover:bg-slate-700 rounded-full text-xs font-bold text-slate-300 border border-slate-700 transition-all cursor-pointer disabled:opacity-50"
+                                aria-label="Refresh dashboard analytics"
+                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#F8FAFC] hover:bg-slate-100 rounded-full text-xs font-bold text-slate-700 border border-slate-200 transition-all cursor-pointer disabled:opacity-50"
                             >
-                                <RefreshCw size={12} className={refreshing ? 'animate-spin text-teal-400' : ''} />
+                                <RefreshCw size={12} className={refreshing ? 'animate-spin text-[#0F766E]' : ''} aria-hidden="true" />
                                 <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
                             </button>
                         </div>
-                        <h1 className="text-3xl font-extrabold tracking-tight text-white">Hello, {displayName}</h1>
-                        <p className="text-slate-400 text-sm max-w-lg">
+                        <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">Hello, {displayName}</h1>
+                        <p className="text-slate-600 text-sm max-w-lg">
                             Monitor catalog changes, track purchase orders, analyze customer conversions, and record payments in real-time.
                         </p>
                     </div>
                     {lowStockAlert && (
-                        <div className="flex items-center gap-4 bg-red-950/30 border border-red-900/50 rounded-2xl p-4.5 max-w-sm md:self-center">
-                            <div className="p-2.5 bg-red-900/30 text-red-400 rounded-xl">
-                                <AlertCircle size={22} className="animate-bounce" />
+                        <div className="flex items-center gap-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-4 max-w-sm md:self-center">
+                            <div className="p-2.5 bg-white border border-[#FECACA] text-[#DC2626] rounded-xl">
+                                <AlertCircle size={20} aria-hidden="true" />
                             </div>
                             <div>
-                                <h4 className="font-bold text-red-200 text-sm">Low Stock Alert!</h4>
-                                <p className="text-red-300 text-xs mt-0.5">
-                                    There are <span className="font-extrabold">{stats?.lowStockProducts}</span> items below reorder levels.
+                                <h4 className="font-bold text-[#991B1B] text-sm">Low Stock Alert</h4>
+                                <p className="text-[#DC2626] text-xs mt-0.5">
+                                    There are <span className="font-extrabold tabular-nums">{stats?.lowStockProducts}</span> items below reorder levels.
                                 </p>
                             </div>
                         </div>
@@ -141,77 +137,68 @@ const DashboardPage = () => {
                 </div>
             </div>
 
-            {/* KPI Cards Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {/* Customers */}
-                {canViewCustomerData && <DashboardLink allowed={canManageSales} to="/customers" className="card-container flex flex-col justify-between group">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <span className="text-slate-600 text-xs font-bold uppercase tracking-wider">Total Customers</span>
-                            <h3 className="text-3xl font-extrabold text-slate-900 mt-1">{(stats?.totalCustomers || 0).toLocaleString()}</h3>
-                        </div>
-                        <div className="bg-blue-50 text-blue-600 p-3 rounded-xl shadow-sm group-hover:scale-110 transition-transform">
-                            <Users size={20} />
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-slate-50 flex items-center gap-1 text-xs text-blue-600 font-semibold">
-                        <span>{canManageSales ? 'View Directory' : 'Customer count'}</span>
-                        <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                    </div>
-                </DashboardLink>}
+            {/* KPI Cards Grid — Unified KpiCard */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {canViewCustomerData && (
+                    <KpiCard
+                        label="Total Customers"
+                        value={(stats?.totalCustomers || 0).toLocaleString()}
+                        icon={Users}
+                        tone="teal"
+                        to={canManageSales ? '/customers' : undefined}
+                        footer={
+                            <div className="flex items-center gap-1 text-xs text-[#0F766E] font-semibold">
+                                <span>{canManageSales ? 'View Directory' : 'Customer count'}</span>
+                                <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" aria-hidden="true" />
+                            </div>
+                        }
+                    />
+                )}
 
-                {/* Orders */}
-                <Link to="/orders" className="card-container flex flex-col justify-between group">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <span className="text-slate-600 text-xs font-bold uppercase tracking-wider">Total Orders</span>
-                            <h3 className="text-3xl font-extrabold text-slate-900 mt-1">{(stats?.totalOrders || 0).toLocaleString()}</h3>
-                        </div>
-                        <div className="bg-purple-50 text-purple-600 p-3 rounded-xl shadow-sm group-hover:scale-110 transition-transform">
-                            <ShoppingCart size={20} />
-                        </div>
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-slate-50 text-slate-500 text-xs font-medium">
-                        <span className="text-purple-600 font-bold">{stats?.pendingOrders}</span> pending deliveries
-                    </div>
-                </Link>
+                <KpiCard
+                    label="Total Orders"
+                    value={(stats?.totalOrders || 0).toLocaleString()}
+                    icon={ShoppingCart}
+                    tone="slate"
+                    to="/orders"
+                    footer={
+                        <span className="text-slate-600 text-xs font-medium">
+                            <span className="text-[#0F766E] font-bold tabular-nums">{stats?.pendingOrders || 0}</span> pending deliveries
+                        </span>
+                    }
+                />
 
-                {/* Revenue */}
-                {canViewFinancials && <DashboardLink allowed={canManageSales} to="/payments" className="card-container flex flex-col justify-between group">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <span className="text-slate-600 text-xs font-bold uppercase tracking-wider">Gross Revenue</span>
-                            {loading || !stats ? (
-                                <div className="h-9 w-32 bg-slate-200 animate-pulse rounded-lg mt-1" />
-                            ) : (
-                                <h3 className="text-3xl font-extrabold text-slate-900 mt-1">₹{(stats?.totalRevenue || 0).toLocaleString('en-IN')}</h3>
-                            )}
-                        </div>
-                        <div className="bg-emerald-50 text-emerald-600 p-3 rounded-xl shadow-sm group-hover:scale-110 transition-transform">
-                            <TrendingUp size={20} />
-                        </div>
-                    </div>
-                        <div className="mt-4 pt-3 border-t border-slate-50 flex items-center gap-1 text-xs text-emerald-700 font-semibold">
-                            <span>Recorded Payments</span>
-                            <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                        </div>
-                </DashboardLink>}
+                {canViewFinancials && (
+                    <KpiCard
+                        label="Gross Revenue"
+                        value={`₹${(stats?.totalRevenue || 0).toLocaleString('en-IN')}`}
+                        loading={loading || !stats}
+                        icon={TrendingUp}
+                        tone="emerald"
+                        to={canManageSales ? '/payments' : undefined}
+                        footer={
+                            <div className="flex items-center gap-1 text-xs text-[#059669] font-semibold">
+                                <span>Recorded Payments</span>
+                                <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" aria-hidden="true" />
+                            </div>
+                        }
+                    />
+                )}
 
-                {/* Payables */}
-                {canViewFinancials && <DashboardLink allowed={canManageSuppliers} to="/distributor-payments" className="card-container flex flex-col justify-between group">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <span className="text-slate-600 text-xs font-bold uppercase tracking-wider">Supplier Payments</span>
-                            <h3 className="text-3xl font-extrabold text-slate-900 mt-1">₹{(stats?.distributorPaymentsTotal || 0).toLocaleString('en-IN')}</h3>
-                        </div>
-                        <div className="bg-amber-50 text-amber-600 p-3 rounded-xl shadow-sm group-hover:scale-110 transition-transform">
-                            <CreditCard size={20} />
-                        </div>
-                    </div>
-                        <div className="mt-4 pt-3 border-t border-slate-50 text-slate-600 text-xs font-medium">
-                            To pay: <span className="text-amber-700 font-bold">₹{(stats?.totalPayables || 0).toLocaleString('en-IN')}</span>
-                        </div>
-                </DashboardLink>}
+                {canViewFinancials && (
+                    <KpiCard
+                        label="Supplier Payments"
+                        value={`₹${(stats?.distributorPaymentsTotal || 0).toLocaleString('en-IN')}`}
+                        icon={CreditCard}
+                        tone="amber"
+                        to={canManageSuppliers ? '/distributor-payments' : undefined}
+                        footer={
+                            <span className="text-slate-600 text-xs font-medium">
+                                To pay: <span className="text-[#D97706] font-bold tabular-nums">₹{(stats?.totalPayables || 0).toLocaleString('en-IN')}</span>
+                            </span>
+                        }
+                    />
+                )}
             </div>
 
             {/* Financial Overview & Interactive charts */}
@@ -407,15 +394,8 @@ const DashboardPage = () => {
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <p className="font-extrabold text-slate-900 text-sm">₹{Number(order.total ?? 0).toLocaleString('en-IN')}</p>
-                                        <span className={`inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${order.status === 'DELIVERED'
-                                                ? 'bg-emerald-50 text-emerald-700'
-                                                : order.status === 'CONFIRMED'
-                                                    ? 'bg-blue-50 text-blue-700'
-                                                    : 'bg-amber-50 text-amber-700'
-                                            }`}>
-                                            {order.status}
-                                        </span>
+                                        <p className="font-extrabold text-slate-900 text-sm tabular-nums">₹{Number(order.total ?? 0).toLocaleString('en-IN')}</p>
+                                        <StatusPill status={order.status} size="sm" className="mt-1" />
                                     </div>
                                 </button>
                             ))

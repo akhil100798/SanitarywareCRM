@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, ShoppingBag, Truck, CreditCard, ChevronRight, Download, X, RotateCcw, AlertCircle, Printer } from 'lucide-react';
+import { Plus, Search, ShoppingBag, Truck, ChevronRight, Download, X, RotateCcw, AlertCircle, Printer } from 'lucide-react';
 import orderService from '../../services/orderService';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
+import { StatusPill } from '../../components/ui/StatusPill';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 const OrderListPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -115,28 +118,6 @@ const OrderListPage = () => {
             return (o.orderNumber || '').toLowerCase().includes(q) || (o.customerName || '').toLowerCase().includes(q);
         });
 
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'PENDING': return 'bg-amber-50 text-amber-700 border-amber-100';
-            case 'CONFIRMED': return 'bg-blue-50 text-blue-700 border-blue-100';
-            case 'PROCESSING': return 'bg-purple-50 text-purple-700 border-purple-100';
-            case 'READY_TO_SHIP': return 'bg-indigo-50 text-indigo-700 border-indigo-100';
-            case 'SHIPPED': return 'bg-cyan-50 text-cyan-700 border-cyan-100';
-            case 'DELIVERED': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-            case 'CANCELLED': return 'bg-rose-50 text-rose-700 border-rose-100';
-            default: return 'bg-slate-50 text-slate-600 border-slate-200';
-        }
-    };
-
-    const getPaymentStatusColor = (status) => {
-        switch (status) {
-            case 'UNPAID': return 'badge-unpaid';
-            case 'PARTIAL': return 'badge-pending';
-            case 'PAID': return 'badge-paid';
-            default: return 'badge-neutral';
-        }
-    };
-
     return (
         <div className="space-y-8">
             {/* Page Header */}
@@ -182,7 +163,9 @@ const OrderListPage = () => {
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                         <input
                             type="text"
-                            placeholder="Search by order # or customer name..."
+                            data-search-input="true"
+                            aria-label="Search orders"
+                            placeholder="Search by order # or customer name... (Press /)"
                             className="input-field pl-10 pr-9 py-2.5 text-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -215,17 +198,12 @@ const OrderListPage = () => {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
-                                <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400 text-sm">
-                                        <div className="inline-block w-6 h-6 border-2 border-teal border-t-transparent rounded-full animate-spin mr-2 align-middle"></div>
-                                        <span>Fetching order directory...</span>
-                                    </td>
-                                </tr>
+                                <TableSkeleton rows={5} columns={6} label="Fetching order directory..." />
                             ) : error ? (
                                 <tr>
                                     <td colSpan="6" className="px-6 py-12 text-center">
                                         <div className="flex flex-col items-center justify-center space-y-3">
-                                            <AlertCircle className="w-8 h-8 text-amber-500" />
+                                            <AlertCircle className="w-8 h-8 text-amber-500" aria-hidden="true" />
                                             <div className="text-sm font-semibold text-slate-700">
                                                 {!navigator.onLine ? 'Network disconnected. Please check your internet connection.' : 'Failed to fetch order directory.'}
                                             </div>
@@ -234,15 +212,26 @@ const OrderListPage = () => {
                                                 onClick={() => fetchOrders(false)}
                                                 className="btn-primary text-xs px-4 py-2"
                                             >
-                                                <RotateCcw size={14} /> Retry
+                                                <RotateCcw size={14} aria-hidden="true" /> Retry
                                             </button>
                                         </div>
                                     </td>
                                 </tr>
                             ) : filteredOrders.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400 text-sm">
-                                        No order files matching filters.
+                                    <td colSpan="6">
+                                        <EmptyState
+                                            icon={ShoppingBag}
+                                            title="No customer orders found"
+                                            description={searchQuery || selectedStatusTab !== 'ALL' ? 'No order records match your active search or status tab.' : 'Create a customer order or convert an accepted quotation.'}
+                                            actionLabel={canManageOrders ? 'New Order' : undefined}
+                                            actionTo={canManageOrders ? '/orders/new' : undefined}
+                                            secondaryActionLabel={searchQuery || selectedStatusTab !== 'ALL' ? 'Reset filters' : undefined}
+                                            onSecondaryAction={searchQuery || selectedStatusTab !== 'ALL' ? () => {
+                                                setSearchQuery('');
+                                                setSelectedStatusTab('ALL');
+                                            } : undefined}
+                                        />
                                     </td>
                                 </tr>
                             ) : (
@@ -279,18 +268,13 @@ const OrderListPage = () => {
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <div className="font-extrabold text-slate-950">₹{o.total.toLocaleString()}</div>
+                                                <div className="font-extrabold text-slate-950 tabular-nums">₹{o.total.toLocaleString()}</div>
                                                 <div className="inline-block mt-1">
-                                                    <span className={`inline-flex items-center gap-1 font-bold ${getPaymentStatusColor(o.paymentStatus)}`}>
-                                                        <CreditCard size={10} />
-                                                        <span>{o.paymentStatus}</span>
-                                                    </span>
+                                                    <StatusPill status={o.paymentStatus} />
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold border uppercase tracking-wider ${getStatusColor(o.status)}`}>
-                                                    {o.status}
-                                                </span>
+                                                <StatusPill status={o.status} />
                                                 {canUpdateFulfillment && o.status !== 'CANCELLED' && (
                                                     <select
                                                         aria-label={`Update status for ${o.orderNumber}`}

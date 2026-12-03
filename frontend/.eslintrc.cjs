@@ -27,4 +27,24 @@ module.exports = {
     'react/prop-types': 'off',
     'react/no-unescaped-entities': 'off',
   },
+  overrides: [
+    {
+      files: ['**/*.ts', '**/*.tsx'],
+      parser: '@typescript-eslint/parser',
+      plugins: ['@typescript-eslint'],
+      extends: [
+        'eslint:recommended',
+        'plugin:@typescript-eslint/recommended',
+        'plugin:react/recommended',
+        'plugin:react/jsx-runtime',
+      ],
+      rules: {
+        'no-unused-vars': 'off',
+        '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+        'react/prop-types': 'off',
+        'react/no-unescaped-entities': 'off',
+      },
+    },
+  ],
+  ignorePatterns: ['src/types/openapi.generated.ts'],
 };

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import quotationService from '../../services/quotationService';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
 export default function ShareWhatsAppModal({ isOpen, onClose, quotation, onSuccess }) {
     const initialPhone = quotation?.customerPhone || quotation?.customer?.phoneNumber || '';
@@ -24,6 +25,10 @@ export default function ShareWhatsAppModal({ isOpen, onClose, quotation, onSucce
     const [downloadingPdf, setDownloadingPdf] = useState(false);
     const [copiedMessage, setCopiedMessage] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
+    });
 
     useEffect(() => {
         if (!quotation) return;
@@ -157,7 +162,12 @@ Thank you for choosing us!
     };
 
     return (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+            className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Share Quotation via WhatsApp"
+        >
             <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 {/* Header Banner */}
                 <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-6 text-white relative">

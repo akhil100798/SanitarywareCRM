@@ -1,6 +1,11 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
+import type { AuthUserSession } from '../types/dto';
 
-export const normalizeApiBaseUrl = (value) => {
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+    _retry?: boolean;
+}
+
+export const normalizeApiBaseUrl = (value?: string): string => {
     const trimmedValue = typeof value === 'string' ? value.trim() : '';
     if (!trimmedValue) return '/api';
 
@@ -32,12 +37,12 @@ export const refreshClient = axios.create({
     },
 });
 
-let inflightRefreshPromise = null;
+let inflightRefreshPromise: Promise<string> | null = null;
 
-export const refreshAccessToken = () => {
+export const refreshAccessToken = (): Promise<string> => {
     if (!inflightRefreshPromise) {
         inflightRefreshPromise = refreshClient
-            .post('/auth/refresh', {})
+            .post<AuthUserSession>('/auth/refresh', {})
             .then((res) => {
                 const nextToken = res?.data?.token;
                 if (!nextToken) {
@@ -59,7 +64,6 @@ export const refreshAccessToken = () => {
     return inflightRefreshPromise;
 };
 
-// Request interceptor to add auth token
 api.interceptors.request.use(
     (config) => {
         const token = sessionStorage.getItem('token');
@@ -68,12 +72,10 @@ api.interceptors.request.use(
         }
         return config;
     },
-    (error) => {
-        return Promise.reject(error);
-    }
+    (error) => Promise.reject(error)
 );
 
-const shouldSkipRefresh = (url = '') => (
+const shouldSkipRefresh = (url = ''): boolean => (
     url.includes('/auth/login')
     || url.includes('/auth/refresh')
     || url.includes('/auth/forgot-password')
@@ -82,30 +84,28 @@ const shouldSkipRefresh = (url = '') => (
     || url.includes('/portal/')
 );
 
-// Response interceptor to refresh expired access tokens once on 401 before redirecting
 api.interceptors.response.use(
     (response) => response,
     async (error) => {
-        // Parse Blob error responses into structured JSON
         if (error.response?.data instanceof Blob) {
             try {
                 const text = await error.response.data.text();
                 error.response.data = JSON.parse(text);
-            } catch (e) {
+            } catch {
                 // Keep original blob data if not valid JSON
             }
         }
-        const originalConfig = error.config || {};
+        const originalConfig = (error.config || {}) as RetryableRequestConfig;
         const url = originalConfig.url || '';
         if (error.response?.status === 401 && !shouldSkipRefresh(url)) {
             if (!originalConfig._retry) {
                 originalConfig._retry = true;
                 try {
                     const newToken = await refreshAccessToken();
-                    originalConfig.headers = {
+                    originalConfig.headers = axios.AxiosHeaders.from({
                         ...(originalConfig.headers || {}),
                         Authorization: `Bearer ${newToken}`,
-                    };
+                    });
                     return api(originalConfig);
                 } catch {
                     // Refresh failed or no valid cookie; fall through to clear session

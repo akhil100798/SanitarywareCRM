@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, History, RotateCcw, Download, Calendar, FileText, AlertTriangle, Loader2 } from 'lucide-react';
 import { catalogVersionService } from '../../services/productService';
 import toast from 'react-hot-toast';
+import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
 const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
     const [versions, setVersions] = useState([]);
@@ -9,6 +10,10 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
     const [rollingBackId, setRollingBackId] = useState(null);
     const [downloadingId, setDownloadingId] = useState(null);
     const [confirmRollbackVersion, setConfirmRollbackVersion] = useState(null);
+
+    useKeyboardShortcuts({
+        onEscape: isOpen ? onClose : undefined,
+    });
 
     useEffect(() => {
         if (isOpen && brand?.id) {
@@ -69,12 +74,17 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden transition-all duration-200 animate-in fade-in zoom-in">
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Catalog Versions and Price History"
+        >
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-3xl overflow-hidden transition-all duration-200">
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-gray-100 bg-slate-50/50">
                     <div className="flex items-center space-x-3">
-                        <div className="p-2.5 bg-blue-100/70 text-blue-700 rounded-xl">
+                        <div className="p-2.5 bg-teal-50/70 text-teal-700 rounded-xl">
                             <History size={22} />
                         </div>
                         <div>
@@ -91,7 +101,7 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                 <div className="p-6 max-h-[70vh] overflow-y-auto space-y-4">
                     {loading ? (
                         <div className="py-12 flex flex-col items-center justify-center space-y-3 text-slate-400">
-                            <Loader2 size={32} className="animate-spin text-blue-500" />
+                            <Loader2 size={32} className="animate-spin text-teal-600" />
                             <p className="text-sm font-medium">Loading catalog history...</p>
                         </div>
                     ) : versions.length === 0 ? (
@@ -110,7 +120,7 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                                     className={`p-4 rounded-xl border transition-all ${
                                         ver.status === 'ROLLED_BACK'
                                             ? 'bg-slate-50/70 border-slate-200 opacity-75'
-                                            : 'bg-white border-gray-200 hover:border-blue-300 hover:shadow-xs'
+                                            : 'bg-white border-gray-200 hover:border-teal-300 hover:shadow-xs'
                                     }`}
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -144,7 +154,7 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                                                 type="button"
                                                 disabled={downloadingId === ver.id}
                                                 onClick={() => handleDownloadCircular(ver)}
-                                                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors flex items-center space-x-1 border border-blue-200/60"
+                                                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-50 transition-colors flex items-center space-x-1 border border-teal-200/60"
                                                 title="Download dealer price circular CSV"
                                             >
                                                 {downloadingId === ver.id ? (
@@ -180,9 +190,9 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                                             <span className="text-emerald-700 block text-[10px] uppercase font-bold">New Created</span>
                                             <span className="font-bold text-emerald-800">+{ver.createdCount}</span>
                                         </div>
-                                        <div className="bg-blue-50/70 p-2 rounded-lg">
-                                            <span className="text-blue-700 block text-[10px] uppercase font-bold">Prices Revised</span>
-                                            <span className="font-bold text-blue-800">{ver.updatedCount}</span>
+                                        <div className="bg-teal-50/70 p-2 rounded-lg">
+                                            <span className="text-teal-700 block text-[10px] uppercase font-bold">Prices Revised</span>
+                                            <span className="font-bold text-teal-800">{ver.updatedCount}</span>
                                         </div>
                                     </div>
                                 </div>

@@ -39,37 +39,34 @@ const RegisterPage = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-950 relative overflow-hidden py-12 px-4 sm:px-6 lg:px-8">
-            {/* Background glowing elements */}
-            <div className="absolute top-0 right-0 w-[45rem] h-[45rem] bg-teal/10 rounded-full blur-3xl -mr-32 -mt-32"></div>
-            <div className="absolute bottom-0 left-0 w-[35rem] h-[35rem] bg-blue-600/5 rounded-full blur-3xl -ml-20 -mb-20"></div>
-
-            <div className="bg-slate-900 border border-slate-800 p-8 rounded-3xl shadow-2xl w-full max-w-md relative z-10 transition-all duration-300">
+        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] py-12 px-4 sm:px-6 lg:px-8">
+            <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm w-full max-w-md transition-all duration-300">
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center bg-teal p-3.5 rounded-2xl text-white shadow-xl shadow-teal/20 mb-4">
-                        <Droplet size={28} className="fill-current" />
+                    <div className="inline-flex items-center justify-center bg-[#0F766E] p-3.5 rounded-2xl text-white shadow-sm mb-4">
+                        <Droplet size={28} className="fill-current" aria-hidden="true" />
                     </div>
-                    <h1 className="text-2xl font-extrabold text-white tracking-tight">Create Account</h1>
-                    <p className="text-slate-400 text-sm mt-1.5">Join HydroSleek Sanitaryware CRM</p>
+                    <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Create Account</h1>
+                    <p className="text-slate-600 text-sm mt-1.5">Join HydroSleek Sanitaryware CRM</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     {/* Full Name */}
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="reg-fullname" className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
                             Full Name
                         </label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                                <User size={16} />
+                                <User size={16} aria-hidden="true" />
                             </span>
                             <input
+                                id="reg-fullname"
                                 name="fullName"
                                 type="text"
                                 autoComplete="name"
                                 value={formData.fullName}
                                 onChange={handleChange}
-                                className="w-full pl-10 pr-4 py-2.5 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-slate-950 text-slate-100 transition-all placeholder:text-slate-600 text-sm"
+                                className="input-field pl-10 pr-4 py-2.5 text-sm"
                                 placeholder="John Doe"
                                 required
                             />
@@ -78,20 +75,21 @@ const RegisterPage = () => {
 
                     {/* Username */}
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="reg-username" className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
                             Username
                         </label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                                <User size={16} />
+                                <User size={16} aria-hidden="true" />
                             </span>
                             <input
+                                id="reg-username"
                                 name="username"
                                 type="text"
                                 autoComplete="username"
                                 value={formData.username}
                                 onChange={handleChange}
-                                className="w-full pl-10 pr-4 py-2.5 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-slate-950 text-slate-100 transition-all placeholder:text-slate-600 text-sm"
+                                className="input-field pl-10 pr-4 py-2.5 text-sm"
                                 placeholder="johndoe"
                                 required
                             />
@@ -100,20 +98,21 @@ const RegisterPage = () => {
 
                     {/* Email */}
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="reg-email" className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
                             Email Address
                         </label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                                <Mail size={16} />
+                                <Mail size={16} aria-hidden="true" />
                             </span>
                             <input
+                                id="reg-email"
                                 name="email"
                                 type="email"
                                 autoComplete="email"
                                 value={formData.email}
                                 onChange={handleChange}
-                                className="w-full pl-10 pr-4 py-2.5 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-slate-950 text-slate-100 transition-all placeholder:text-slate-600 text-sm"
+                                className="input-field pl-10 pr-4 py-2.5 text-sm"
                                 placeholder="john@example.com"
                                 required
                             />
@@ -122,20 +121,21 @@ const RegisterPage = () => {
 
                     {/* Phone Number */}
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="reg-phone" className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
                             Phone Number
                         </label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                                <Phone size={16} />
+                                <Phone size={16} aria-hidden="true" />
                             </span>
                             <input
+                                id="reg-phone"
                                 name="phoneNumber"
                                 type="text"
                                 autoComplete="tel"
                                 value={formData.phoneNumber}
                                 onChange={handleChange}
-                                className="w-full pl-10 pr-4 py-2.5 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-slate-950 text-slate-100 transition-all placeholder:text-slate-600 text-sm"
+                                className="input-field pl-10 pr-4 py-2.5 text-sm"
                                 placeholder="9000000000"
                             />
                         </div>
@@ -143,21 +143,22 @@ const RegisterPage = () => {
 
                     {/* Password */}
                     <div className="space-y-1.5">
-                        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        <label htmlFor="reg-password" className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
                             Password
                         </label>
                         <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                                <Lock size={16} />
+                                <Lock size={16} aria-hidden="true" />
                             </span>
                             <input
+                                id="reg-password"
                                 name="password"
                                 type="password"
                                 autoComplete="new-password"
                                 value={formData.password}
                                 onChange={handleChange}
-                                className="w-full pl-10 pr-4 py-2.5 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal bg-slate-950 text-slate-100 transition-all placeholder:text-slate-600 text-sm"
-                                placeholder="••••••••"
+                                className="input-field pl-10 pr-4 py-2.5 text-sm"
+                                placeholder="At least 6 characters"
                                 required
                                 minLength={6}
                             />
@@ -167,11 +168,11 @@ const RegisterPage = () => {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full bg-teal text-white py-3 rounded-xl hover:bg-teal-800 transition-all font-semibold active:scale-[0.98] duration-150 flex items-center justify-center gap-2 mt-4 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-teal/10 animate-fade-in"
+                        className="btn-primary w-full py-3 mt-4 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {loading ? (
                             <>
-                                <Loader2 size={18} className="animate-spin" />
+                                <Loader2 size={18} className="animate-spin" aria-hidden="true" />
                                 <span>Creating Account...</span>
                             </>
                         ) : (
@@ -180,9 +181,9 @@ const RegisterPage = () => {
                     </button>
                 </form>
 
-                <p className="mt-8 text-center text-xs text-slate-400 font-medium">
+                <p className="mt-8 text-center text-xs text-slate-500 font-medium">
                     Already have an account?{' '}
-                    <Link to="/login" className="text-teal font-bold hover:text-teal-400 transition-colors">
+                    <Link to="/login" className="text-[#0F766E] font-bold hover:text-[#115E59] transition-colors">
                         Sign In
                     </Link>
                 </p>

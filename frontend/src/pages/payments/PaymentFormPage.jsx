@@ -109,7 +109,7 @@ const PaymentFormPage = () => {
 
             <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
                 <h2 className="text-xl font-bold flex items-center">
-                    <CreditCard size={24} className="mr-2 text-blue-600" />
+                    <CreditCard size={24} className="mr-2 text-teal-700" />
                     Record Payment
                 </h2>
                 {paymentError && <div role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{paymentError}</div>}
@@ -122,19 +122,19 @@ const PaymentFormPage = () => {
 
                 {loading && (
                     <div className="bg-gray-50 p-4 rounded-lg flex justify-center items-center py-8">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-700"></div>
                     </div>
                 )}
 
                 {order && (
-                    <div className="bg-blue-50 p-4 rounded-lg flex justify-between items-center text-sm">
+                    <div className="bg-teal-50 p-4 rounded-lg flex justify-between items-center text-sm">
                         <div>
-                            <p className="text-blue-800 font-semibold">{order.orderNumber}</p>
-                            <p className="text-blue-600">Total: ₹{(order.total || 0).toLocaleString()}</p>
+                            <p className="text-teal-800 font-semibold">{order.orderNumber}</p>
+                            <p className="text-teal-700">Total: ₹{(order.total || 0).toLocaleString()}</p>
                         </div>
                         <div className="text-right">
-                            <p className="text-blue-800 font-semibold">Balance Due</p>
-                            <p className="text-lg font-bold text-blue-900">₹{(order.balanceAmount || 0).toLocaleString()}</p>
+                            <p className="text-teal-800 font-semibold">Balance Due</p>
+                            <p className="text-lg font-bold text-teal-900">₹{(order.balanceAmount || 0).toLocaleString()}</p>
                         </div>
                     </div>
                 )}
@@ -146,7 +146,7 @@ const PaymentFormPage = () => {
                             <select
                                 required
                                 aria-label="Select Order"
-                                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
+                                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-600 bg-white"
                                 value={formData.orderId}
                                 onChange={(e) => {
                                     const selectedId = e.target.value;
@@ -189,7 +189,7 @@ const PaymentFormPage = () => {
                                 type="number" step="0.01" required
                                 name="amount"
                                 onWheel={(e) => e.target.blur()}
-                                className="w-full pl-8 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                className="w-full pl-8 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                 value={formData.amount}
                                 onChange={(e) => setFormData({ ...formData, amount: parseFloat(e.target.value) || 0 })}
                             />
@@ -202,7 +202,7 @@ const PaymentFormPage = () => {
                             <input
                                 type="date" required
                                 max={new Date().toISOString().split('T')[0]}
-                                className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                 value={formData.paymentDate}
                                 onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
                             />
@@ -210,7 +210,7 @@ const PaymentFormPage = () => {
                         <div className="space-y-2">
                             <label className="text-sm font-medium">Method</label>
                             <select
-                                className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                 value={formData.paymentMethod}
                                 onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
                             >
@@ -231,7 +231,7 @@ const PaymentFormPage = () => {
                         <input
                             type="text"
                             required={formData.paymentMethod === 'CHEQUE'}
-                            className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                            className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                             placeholder={formData.paymentMethod === 'CHEQUE' ? "Cheque number (Required)" : "e.g. TXN123456"}
                             value={formData.referenceNumber}
                             onChange={(e) => setFormData({ ...formData, referenceNumber: e.target.value })}
@@ -251,7 +251,7 @@ const PaymentFormPage = () => {
                 <button
                     type="submit"
                     disabled={loading}
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg flex justify-center items-center shadow-md transition-colors"
+                    className="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 rounded-lg flex justify-center items-center shadow-md transition-colors"
                 >
                     <Save size={20} className="mr-2" />
                     {loading ? 'Processing...' : 'Record Receipt'}
