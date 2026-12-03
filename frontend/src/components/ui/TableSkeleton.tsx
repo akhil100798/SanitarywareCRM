@@ -44,7 +44,9 @@ export const TableSkeleton: React.FC<TableSkeletonProps> = ({
                     </tr>
                 ))}
                 <tr className="sr-only" role="status" aria-live="polite">
-                    <td colSpan={columns}>{label}</td>
+                    <td colSpan={columns}>
+                        <span>{label}</span>
+                    </td>
                 </tr>
             </>
         );

@@ -35,7 +35,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             >
                 <Icon size={22} />
             </div>
-            <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+            <p className="text-sm font-bold text-slate-900">{title}</p>
             {description && (
                 <p className="text-xs text-slate-500 mt-1 max-w-sm">{description}</p>
             )}
