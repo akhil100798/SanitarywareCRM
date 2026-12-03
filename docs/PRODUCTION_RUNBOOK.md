@@ -37,7 +37,26 @@ Sanitaryware CRM in production runs as a containerized stack:
    - `CORS_ALLOWED_ORIGIN_PATTERNS`: Exact HTTPS FQDNs (e.g. `https://crm.yourcompany.com`).
    - `APP_BOOTSTRAP_SECRET`: Configure this as a secret environment variable on the Render backend before the first admin registration. While the user table is empty, `/api/auth/register` requires the matching `X-Bootstrap-Secret` header. Keep it unset in dev/qa; after the first admin exists, the secret is no longer used for registration.
 
-### Step 2.2 — TLS Certificate Configuration (Let's Encrypt / Commercial)
+### Step 2.2 — Production Integration Environment Variables
+
+Configure variables in the hosting service that consumes them. Keep secret values in Render/Vercel environment settings or an approved secret manager; never add live values to this runbook or a committed `.env` file.
+
+| Service / feature | Environment variables | Notes |
+| --- | --- | --- |
+| Backend database and authentication (Render) | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGIN_PATTERNS`, `APP_BOOTSTRAP_SECRET` | Required for production. Use the JDBC MySQL URL, a strong random JWT secret, exact Vercel origin(s), and a strong bootstrap secret for initial admin registration. |
+| Backend error tracking (Render) | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `APP_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE` | `SENTRY_DSN` enables backend reporting; the remaining values are optional labels/tuning. |
+| Frontend error tracking (Vercel) | `VITE_SENTRY_DSN`, `VITE_APP_RELEASE` | `VITE_SENTRY_DSN` is a public client DSN, not an auth token. Set it in the Vercel project and redeploy. |
+| Frontend and mobile API URL | `VITE_API_URL` or `VITE_API_BASE_URL`; `EXPO_PUBLIC_API_BASE_URL` | Set the web API origin/base URL to the Render API. Mobile builds require the public API URL at build time. |
+| WhatsApp Cloud API (Render) | `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION`, `WHATSAPP_API_BASE_URL`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Meta Cloud credentials. The version and base URL default to the supported Graph API values; set webhook values when webhooks are enabled. |
+| WhatsApp via Twilio (Render, optional fallback) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER` | Configure all three to enable the Twilio provider. |
+| Cloudflare R2 files (Render, optional) | `STORAGE_PROVIDER=r2`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` | Set all four R2 credentials/locations together when R2 storage is enabled. Keep the secret access key private. |
+| SMTP notifications (Render, optional) | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Configure an SMTP relay and its credentials. The application defaults to Gmail SMTP on port 587. |
+| Resend password-reset email (Render, optional) | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | When configured, Resend is used for password-reset email. `RESEND_FROM_EMAIL` must be a verified sender. |
+| Redis rate limiting/cache (Render, optional) | `RATE_LIMITER_STORE=redis`, `CACHE_PROVIDER=redis`, `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PORT`, `SPRING_DATA_REDIS_USERNAME`, `SPRING_DATA_REDIS_PASSWORD` | Configure a reachable Redis service and credentials before selecting Redis. Otherwise keep the in-memory/Caffeine defaults. |
+
+For container deployments, use the equivalent names in `.env` or the orchestration environment. `SERVER_PORT`, `FILE_UPLOAD_DIR`, multipart limits, TLS paths, and database-container variables are documented in `.env.example` and the deployment-specific runbooks.
+
+### Step 2.3 — TLS Certificate Configuration (Let's Encrypt / Commercial)
 The container provides internal self-signed certificates out-of-the-box. To deploy real trusted certificates:
 
 1. Obtain certificates using Certbot:
@@ -59,7 +78,7 @@ The container provides internal self-signed certificates out-of-the-box. To depl
      - ./certs/tls.key:/etc/nginx/certs/tls.key:ro
    ```
 
-### Step 2.3 — Build & Launch Containers
+### Step 2.4 — Build & Launch Containers
 ```bash
 docker compose -f docker-compose.prod.yml build
 docker compose -f docker-compose.prod.yml up -d

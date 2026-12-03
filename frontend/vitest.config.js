@@ -16,5 +16,15 @@ export default defineConfig({
     setupFiles: './src/test/setup.js',
     include: ['src/test/**/*.test.{js,jsx,ts,tsx}', 'src/utils/**/*.test.{js,jsx,ts,tsx}'],
     exclude: ['tests/**', 'node_modules/**'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      thresholds: {
+        statements: 35,
+        branches: 25,
+        functions: 25,
+        lines: 35,
+      },
+    },
   },
 })

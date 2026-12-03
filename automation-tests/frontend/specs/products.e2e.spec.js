@@ -134,14 +134,18 @@ test.describe('Frontend Product E2E Suite', () => {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
       'base64'
     );
-    await page.setInputFiles('input[type="file"]', {
+    const imageFileInput = page.getByLabel('Select product image file to upload');
+    await expect(imageFileInput).toBeAttached();
+    await imageFileInput.setInputFiles({
       name: 'product-tile.png',
       mimeType: 'image/png',
       buffer: buffer
     });
 
-    await expect(page.locator('button:has-text("Confirm Upload")')).toBeVisible();
-    await page.click('button:has-text("Confirm Upload")');
+    await expect(page.getByText('product-tile.png')).toBeVisible();
+    const confirmUploadButton = page.getByRole('button', { name: 'Confirm image upload' });
+    await expect(confirmUploadButton).toBeVisible();
+    await confirmUploadButton.click();
     await expect(page.locator('span:has-text("1 uploaded")')).toBeVisible({ timeout: 15000 });
 
     // Delete uploaded image
