@@ -1,11 +1,14 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.CategoryDTO;
 import com.sanitaryware.crm.entity.Category;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.CategoryMapper;
 import com.sanitaryware.crm.repository.CategoryRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +24,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final AuditService auditService;
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, allEntries = true)
     public CategoryDTO createCategory(CategoryDTO categoryDTO) {
         Category parent = null;
         if (categoryDTO.getParentId() != null) {
@@ -37,6 +41,7 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, allEntries = true)
     public CategoryDTO updateCategory(Long id, CategoryDTO categoryDTO) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + id));
@@ -110,6 +115,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, key = "'roots'")
     public List<CategoryDTO> getRootCategories() {
         return categoryRepository.findAll().stream()
                 .filter(c -> c.getParent() == null)
@@ -128,6 +134,7 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, allEntries = true)
     public void deleteCategory(Long id) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + id));

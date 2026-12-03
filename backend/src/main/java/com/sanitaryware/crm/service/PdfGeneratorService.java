@@ -35,6 +35,9 @@ public class PdfGeneratorService {
     @Autowired
     private SystemSettingsRepository systemSettingsRepository;
 
+    @Autowired(required = false)
+    private CrmMetricsService crmMetricsService;
+
     @Value("${app.portal.base-url:http://localhost:5173}")
     private String portalBaseUrl;
 
@@ -58,6 +61,10 @@ public class PdfGeneratorService {
     }
 
     public byte[] generateQuotationPdf(Quotation quotation) {
+        return CrmMetricsService.timePdf(crmMetricsService, "quotation", () -> buildQuotationPdf(quotation));
+    }
+
+    private byte[] buildQuotationPdf(Quotation quotation) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);
@@ -433,6 +440,10 @@ public class PdfGeneratorService {
     }
 
     public byte[] generateOrderInvoicePdf(Order order) {
+        return CrmMetricsService.timePdf(crmMetricsService, "order_invoice", () -> buildOrderInvoicePdf(order));
+    }
+
+    private byte[] buildOrderInvoicePdf(Order order) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);
@@ -614,6 +625,10 @@ public class PdfGeneratorService {
     }
 
     public byte[] generatePurchaseOrderPdf(PurchaseOrder po) {
+        return CrmMetricsService.timePdf(crmMetricsService, "purchase_order", () -> buildPurchaseOrderPdf(po));
+    }
+
+    private byte[] buildPurchaseOrderPdf(PurchaseOrder po) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);

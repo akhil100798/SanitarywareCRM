@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.PaymentDTO;
 import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.Payment;
@@ -9,6 +10,7 @@ import com.sanitaryware.crm.mapper.PaymentMapper;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,12 +36,14 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PaymentDTO recordPayment(PaymentDTO dto) {
         return recordPayment(dto, null);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PaymentDTO recordPayment(PaymentDTO dto, String key) {
         Order order = orderRepository.findByIdForUpdate(dto.getOrderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + dto.getOrderId()));
@@ -113,6 +117,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deletePayment(Long id) {
         Long orderId = paymentRepository.findOrderIdById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));

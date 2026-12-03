@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.BulkUploadResponse;
 import com.sanitaryware.crm.dto.CatalogImportPreviewResponse;
 import com.sanitaryware.crm.dto.ProductDTO;
@@ -20,6 +21,7 @@ import com.sanitaryware.crm.repository.ProductImageRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.specification.ProductSpecification;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -47,6 +49,7 @@ public class ProductServiceImpl implements ProductService {
     private final jakarta.persistence.EntityManager entityManager;
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public ProductDTO createProduct(ProductDTO productDTO) {
         validatePricing(productDTO);
         if (productDTO.getSku() != null && !productDTO.getSku().isBlank()) {
@@ -76,6 +79,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public ProductDTO updateProduct(Long id, ProductDTO productDTO) {
         validatePricing(productDTO);
         Product product = productRepository.findById(id)
@@ -208,6 +212,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
@@ -220,12 +225,14 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void updateStock(Long id, Integer quantity) {
         updateStock(id, quantity, "MANUAL_ADJUSTMENT", null);
     }
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void updateStock(Long id, Integer quantity, String reason, String rmaCode) {
         if (reason == null || reason.trim().isEmpty()) {
             throw new BusinessValidationException("Reason for adjustment is mandatory");
@@ -258,11 +265,13 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public BulkUploadResponse bulkCatalogUpload(Long brandId, MultipartFile file, String reviewedSha256) {
         return bulkCatalogUpload(brandId, file, reviewedSha256, null, java.util.Set.of());
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public BulkUploadResponse bulkCatalogUpload(Long brandId, MultipartFile file, String reviewedSha256,
                                                 List<String> selectedSkus, java.util.Set<String> unavailableSkus) {
         Brand brand = brandRepository.findById(brandId)
@@ -278,6 +287,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public ProductDTO updateProductAvailability(Long id, boolean available) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
@@ -407,6 +417,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteAllProducts() {
         productImageRepository.deleteAll();
         productRepository.deleteAll();

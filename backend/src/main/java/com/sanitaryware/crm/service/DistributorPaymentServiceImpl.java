@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.DistributorPaymentDTO;
 import com.sanitaryware.crm.entity.Distributor;
 import com.sanitaryware.crm.entity.DistributorPayment;
@@ -10,6 +11,7 @@ import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
 import com.sanitaryware.crm.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -41,12 +43,14 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public DistributorPaymentDTO createPayment(DistributorPaymentDTO dto) {
         return createPayment(dto, null);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public DistributorPaymentDTO createPayment(DistributorPaymentDTO dto, String key) {
         if (dto.getAmount() == null || dto.getAmount().signum() <= 0) {
             throw new com.sanitaryware.crm.exception.BusinessValidationException("Payment amount must be greater than zero");
@@ -134,6 +138,7 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deletePayment(Long id) {
         DistributorPayment initial = paymentRepository.findById(id)
                 .orElseThrow(() -> new com.sanitaryware.crm.exception.ResourceNotFoundException("Payment not found with id: " + id));

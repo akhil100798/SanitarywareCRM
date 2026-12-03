@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.DashboardDTO;
 import com.sanitaryware.crm.dto.OrderDTO;
 import com.sanitaryware.crm.entity.Order;
@@ -7,6 +8,7 @@ import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -33,8 +35,19 @@ public class DashboardServiceImpl implements DashboardService {
     private final OrderMapper orderMapper;
     private final AccessControlService accessControlService;
 
+    public String dashboardCacheKey() {
+        var user = accessControlService.currentUser();
+        if (user == null || user.getRole() == null) {
+            return "ANON";
+        }
+        return user.getRole() == User.UserRole.SALES
+                ? user.getRole().name() + ":" + user.getUsername()
+                : user.getRole().name();
+    }
+
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, key = "#root.target.dashboardCacheKey()")
     public DashboardDTO getDashboardStats() {
         var currentUser = accessControlService.currentUser();
         boolean warehouse = currentUser.getRole() == User.UserRole.WAREHOUSE;

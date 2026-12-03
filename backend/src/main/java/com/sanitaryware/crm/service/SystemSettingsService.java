@@ -1,9 +1,12 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.SystemSettingsDTO;
 import com.sanitaryware.crm.entity.SystemSettings;
 import com.sanitaryware.crm.repository.SystemSettingsRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -13,6 +16,7 @@ public class SystemSettingsService {
     private final SystemSettingsRepository systemSettingsRepository;
     private final AuditService auditService;
 
+    @Cacheable(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE, key = "'default'")
     public SystemSettingsDTO getSettings() {
         SystemSettings settings = systemSettingsRepository.findTopByOrderByIdAsc();
         if (settings == null) {
@@ -25,6 +29,7 @@ public class SystemSettingsService {
         return mapToDTO(settings);
     }
 
+    @CacheEvict(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE, allEntries = true)
     public SystemSettingsDTO updateSettings(SystemSettingsDTO dto) {
         SystemSettings settings = systemSettingsRepository.findTopByOrderByIdAsc();
         if (settings == null) {

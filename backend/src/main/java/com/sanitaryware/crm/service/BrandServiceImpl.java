@@ -1,5 +1,6 @@
 package com.sanitaryware.crm.service;
 
+import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.entity.Brand;
 import com.sanitaryware.crm.exception.BusinessValidationException;
@@ -8,6 +9,8 @@ import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.BrandMapper;
 import com.sanitaryware.crm.repository.BrandRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +29,7 @@ public class BrandServiceImpl implements BrandService {
     private final FileUploadService fileUploadService;
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
     public BrandDTO createBrand(BrandDTO brandDTO) {
         String name = normalizedBrandName(brandDTO);
         if (brandRepository.findByName(name).isPresent()) {
@@ -42,6 +46,7 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
     public BrandDTO updateBrand(Long id, BrandDTO brandDTO) {
         Brand brand = brandRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
@@ -88,6 +93,7 @@ public class BrandServiceImpl implements BrandService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, key = "'active'")
     public List<BrandDTO> getActiveBrands() {
         // Assuming findByIsActiveTrue exists in Repo, let's check
         return brandRepository.findAll().stream()
@@ -97,6 +103,7 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
     public BrandDTO attachCatalog(Long id, MultipartFile file) {
         Brand brand = brandRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
@@ -122,6 +129,7 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
     public void deleteBrand(Long id) {
         Brand brand = brandRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
