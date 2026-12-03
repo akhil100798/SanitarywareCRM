@@ -8,7 +8,9 @@ import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.BootstrapLockRepository;
 import com.sanitaryware.crm.repository.UserRepository;
 import com.sanitaryware.crm.security.JwtTokenProvider;
+import com.sanitaryware.crm.security.RefreshTokenService;
 import com.sanitaryware.crm.security.TokenRevocationService;
+import com.sanitaryware.crm.security.TotpService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,15 +18,19 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -60,6 +66,12 @@ class AuthControllerTest {
 
     @Mock
     private com.sanitaryware.crm.security.LoginRateLimiter loginRateLimiter;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private TotpService totpService;
 
     @InjectMocks
     private AuthController authController;
@@ -234,5 +246,136 @@ class AuthControllerTest {
         request.setPassword("Admin@123");
         request.setFullName("Owner User");
         return request;
+    }
+
+    @Test
+    void login_SetsHttpOnlySecureLaxRefreshCookieAndOmitsRefreshTokenForWeb() {
+        ReflectionTestUtils.setField(authController, "refreshTokenService", refreshTokenService);
+        ReflectionTestUtils.setField(authController, "refreshCookieSecure", true);
+        User user = activeAdminUser(false);
+        when(authenticationManager.authenticate(any())).thenReturn(new UsernamePasswordAuthenticationToken("admin", "pw"));
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
+        when(jwtTokenProvider.generateToken("admin", "ADMIN")).thenReturn("access-15m");
+        when(refreshTokenService.issueInitialToken(user)).thenReturn(
+                new RefreshTokenService.RotationResult(user, "raw-refresh-1", 604800L));
+
+        com.sanitaryware.crm.dto.LoginRequest req = new com.sanitaryware.crm.dto.LoginRequest();
+        req.setUsername("admin");
+        req.setPassword("Password@123");
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+        httpReq.setRemoteAddr("10.0.0.1");
+
+        ResponseEntity<?> res = authController.login(req, httpReq);
+
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        String cookie = res.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertTrue(cookie != null && cookie.contains("crm_refresh_token=raw-refresh-1"));
+        assertTrue(cookie.contains("HttpOnly"));
+        assertTrue(cookie.contains("Secure"));
+        assertTrue(cookie.contains("SameSite=Lax"));
+        AuthResponse body = (AuthResponse) res.getBody();
+        assertEquals("access-15m", body.getToken());
+        assertNull(body.getRefreshToken());
+    }
+
+    @Test
+    void login_UsesConfiguredNoneSameSiteForCrossSiteWebRefreshCookie() {
+        ReflectionTestUtils.setField(authController, "refreshTokenService", refreshTokenService);
+        ReflectionTestUtils.setField(authController, "refreshCookieSecure", true);
+        ReflectionTestUtils.setField(authController, "refreshCookieSameSite", "None");
+        User user = activeAdminUser(false);
+        when(authenticationManager.authenticate(any())).thenReturn(new UsernamePasswordAuthenticationToken("admin", "pw"));
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
+        when(jwtTokenProvider.generateToken("admin", "ADMIN")).thenReturn("access-15m");
+        when(refreshTokenService.issueInitialToken(user)).thenReturn(
+                new RefreshTokenService.RotationResult(user, "raw-refresh-cross-site", 604800L));
+
+        com.sanitaryware.crm.dto.LoginRequest req = new com.sanitaryware.crm.dto.LoginRequest();
+        req.setUsername("admin");
+        req.setPassword("Password@123");
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+        httpReq.setRemoteAddr("10.0.0.3");
+
+        ResponseEntity<?> res = authController.login(req, httpReq);
+
+        String cookie = res.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertTrue(cookie != null && cookie.contains("HttpOnly"));
+        assertTrue(cookie.contains("Secure"));
+        assertTrue(cookie.contains("SameSite=None"));
+    }
+
+    @Test
+    void login_MobileHeaderIncludesRefreshTokenInResponseBody() {
+        ReflectionTestUtils.setField(authController, "refreshTokenService", refreshTokenService);
+        User user = activeAdminUser(false);
+        when(authenticationManager.authenticate(any())).thenReturn(new UsernamePasswordAuthenticationToken("admin", "pw"));
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
+        when(jwtTokenProvider.generateToken("admin", "ADMIN")).thenReturn("access-15m");
+        when(refreshTokenService.issueInitialToken(user)).thenReturn(
+                new RefreshTokenService.RotationResult(user, "mobile-refresh-1", 604800L));
+
+        com.sanitaryware.crm.dto.LoginRequest req = new com.sanitaryware.crm.dto.LoginRequest();
+        req.setUsername("admin");
+        req.setPassword("Password@123");
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+        httpReq.setRemoteAddr("10.0.0.2");
+        httpReq.addHeader("X-Client-Platform", "mobile");
+
+        ResponseEntity<?> res = authController.login(req, httpReq);
+
+        assertEquals("mobile-refresh-1", ((AuthResponse) res.getBody()).getRefreshToken());
+    }
+
+    @Test
+    void login_AdminWithTotpEnabledWithoutCode_ReturnsChallengeWithoutJwt() {
+        ReflectionTestUtils.setField(authController, "totpService", totpService);
+        User admin = activeAdminUser(true);
+        admin.setTotpSecret("JBSWY3DPEHPK3PXP");
+        when(authenticationManager.authenticate(any())).thenReturn(new UsernamePasswordAuthenticationToken("admin", "pw"));
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(jwtTokenProvider.generateTwoFactorChallengeToken("admin")).thenReturn("challenge-jwt");
+
+        com.sanitaryware.crm.dto.LoginRequest req = new com.sanitaryware.crm.dto.LoginRequest();
+        req.setUsername("admin");
+        req.setPassword("Password@123");
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+
+        ResponseEntity<?> res = authController.login(req, httpReq);
+
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        AuthResponse body = (AuthResponse) res.getBody();
+        assertTrue(Boolean.TRUE.equals(body.getRequiresTwoFactor()));
+        assertEquals("challenge-jwt", body.getChallengeToken());
+        assertNull(body.getToken());
+    }
+
+    @Test
+    void refresh_RotatesCookieAndIssuesFreshAccessToken() {
+        ReflectionTestUtils.setField(authController, "refreshTokenService", refreshTokenService);
+        User user = activeAdminUser(false);
+        when(refreshTokenService.rotate("old-cookie")).thenReturn(
+                new RefreshTokenService.RotationResult(user, "new-cookie", 604800L));
+        when(jwtTokenProvider.generateToken("admin", "ADMIN")).thenReturn("new-access");
+
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+        httpReq.setCookies(new jakarta.servlet.http.Cookie("crm_refresh_token", "old-cookie"));
+
+        ResponseEntity<?> res = authController.refresh(null, httpReq);
+
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertTrue(res.getHeaders().getFirst(HttpHeaders.SET_COOKIE).contains("crm_refresh_token=new-cookie"));
+        assertEquals("new-access", ((AuthResponse) res.getBody()).getToken());
+    }
+
+    private User activeAdminUser(boolean totpEnabled) {
+        User user = new User();
+        user.setId(1L);
+        user.setUsername("admin");
+        user.setEmail("admin@example.com");
+        user.setFullName("Admin");
+        user.setRole(User.UserRole.ADMIN);
+        user.setIsActive(true);
+        user.setTotpEnabled(totpEnabled);
+        return user;
     }
 }

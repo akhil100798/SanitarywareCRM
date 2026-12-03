@@ -7,9 +7,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
@@ -54,17 +51,6 @@ public class TokenRevocationService {
     }
 
     private String tokenFingerprint(String token) {
-        String normalizedToken = token == null ? "" : token.trim();
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(normalizedToken.getBytes(StandardCharsets.UTF_8));
-            StringBuilder fingerprint = new StringBuilder(digest.length * 2);
-            for (byte value : digest) {
-                fingerprint.append(String.format("%02x", value));
-            }
-            return fingerprint.toString();
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is unavailable", ex);
-        }
+        return TokenHashUtil.sha256Hex(token);
     }
 }

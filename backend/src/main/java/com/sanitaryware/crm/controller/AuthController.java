@@ -1,34 +1,48 @@
 package com.sanitaryware.crm.controller;
 
 import com.sanitaryware.crm.dto.AuthResponse;
+import com.sanitaryware.crm.dto.ForgotPasswordRequest;
 import com.sanitaryware.crm.dto.LoginRequest;
 import com.sanitaryware.crm.dto.MessageResponse;
+import com.sanitaryware.crm.dto.RefreshTokenRequest;
 import com.sanitaryware.crm.dto.RegisterRequest;
+import com.sanitaryware.crm.dto.ResetPasswordRequest;
+import com.sanitaryware.crm.dto.TotpCodeRequest;
+import com.sanitaryware.crm.dto.TotpSetupResponse;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.BootstrapLockRepository;
 import com.sanitaryware.crm.repository.UserRepository;
 import com.sanitaryware.crm.security.JwtTokenProvider;
+import com.sanitaryware.crm.security.LoginRateLimiter;
+import com.sanitaryware.crm.security.RefreshTokenService;
+import com.sanitaryware.crm.security.TokenRevocationService;
+import com.sanitaryware.crm.security.TotpService;
+import com.sanitaryware.crm.service.AuditService;
+import com.sanitaryware.crm.service.PasswordResetService;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -41,20 +55,40 @@ public class AuthController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
-    private final com.sanitaryware.crm.security.TokenRevocationService tokenRevocationService;
-    private final com.sanitaryware.crm.security.LoginRateLimiter loginRateLimiter;
-    private final com.sanitaryware.crm.service.AuditService auditService;
+    private final TokenRevocationService tokenRevocationService;
+    private final LoginRateLimiter loginRateLimiter;
+    private final AuditService auditService;
+
+    @Autowired(required = false)
+    private RefreshTokenService refreshTokenService;
+
+    @Autowired(required = false)
+    private PasswordResetService passwordResetService;
+
+    @Autowired(required = false)
+    private TotpService totpService;
 
     @Value("${app.bootstrap.secret:}")
     private String bootstrapSecret;
 
+    @Value("${app.auth.refresh-cookie-name:crm_refresh_token}")
+    private String refreshCookieName = "crm_refresh_token";
+
+    @Value("${app.auth.refresh-cookie-secure:true}")
+    private boolean refreshCookieSecure = true;
+
+    @Value("${app.auth.refresh-cookie-same-site:Lax}")
+    private String refreshCookieSameSite = "Lax";
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
-        if (request.getUsername() == null || request.getUsername().contains("\0") || (request.getPassword() != null && request.getPassword().contains("\0"))) {
+        if (request.getUsername() == null || request.getUsername().contains("\0")
+                || (request.getPassword() != null && request.getPassword().contains("\0"))) {
             return ResponseEntity.badRequest().body(new MessageResponse("Invalid characters in credentials"));
         }
         String cleanUsername = request.getUsername().trim().toLowerCase();
-        String ipUserKey = httpRequest.getRemoteAddr() + ":" + cleanUsername;
+        String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : "unknown";
+        String ipUserKey = clientIp + ":" + cleanUsername;
         String userKey = "user:" + cleanUsername;
         loginRateLimiter.checkAllowed(ipUserKey);
         loginRateLimiter.checkAllowed(userKey);
@@ -73,30 +107,35 @@ public class AuthController {
             User user = userRepository.findByUsername(request.getUsername())
                     .orElseThrow(() -> new RuntimeException("User not found after successful auth"));
 
-            if (!user.getIsActive()) {
+            if (!Boolean.TRUE.equals(user.getIsActive())) {
                 log.warn("Login attempt for deactivated account: {}", request.getUsername());
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(new MessageResponse("Account is deactivated"));
             }
 
-            String jwt = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
-            log.info("JWT generated for: {}", request.getUsername());
+            if (User.UserRole.ADMIN.equals(user.getRole())
+                    && Boolean.TRUE.equals(user.getTotpEnabled())
+                    && totpService != null) {
+                String suppliedCode = request.getTotpCode();
+                if (suppliedCode == null || suppliedCode.isBlank()) {
+                    String challenge = jwtTokenProvider.generateTwoFactorChallengeToken(user.getUsername());
+                    return ResponseEntity.ok(AuthResponse.twoFactorChallenge(
+                            challenge,
+                            new AuthResponse.UserSummary(user.getId(), user.getUsername(), user.getEmail(),
+                                    user.getFullName(), user.getPhoneNumber(), user.getRole().name())
+                    ));
+                }
+                if (!totpService.verifyCode(user.getTotpSecret(), suppliedCode)) {
+                    loginRateLimiter.recordFailure(ipUserKey);
+                    loginRateLimiter.recordFailure(userKey);
+                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                            .body(new MessageResponse("Invalid two-factor authentication code"));
+                }
+            }
+
             loginRateLimiter.reset(ipUserKey);
             loginRateLimiter.reset(userKey);
-
-            // Update last login
-            user.setLastLogin(LocalDateTime.now());
-            userRepository.save(user);
-
-            return ResponseEntity.ok(new AuthResponse(
-                    jwt,
-                    user.getId(),
-                    user.getUsername(),
-                    user.getEmail(),
-                    user.getFullName(),
-                    user.getPhoneNumber(),
-                    user.getRole().name()
-            ));
+            return buildAuthenticatedSessionResponse(user, httpRequest);
 
         } catch (BadCredentialsException e) {
             loginRateLimiter.recordFailure(ipUserKey);
@@ -123,13 +162,157 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refresh(@RequestBody(required = false) RefreshTokenRequest request,
+                                     HttpServletRequest httpRequest) {
+        if (refreshTokenService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(new MessageResponse("Refresh service unavailable"));
+        }
+        String rawRefreshToken = extractRefreshCookie(httpRequest);
+        if ((rawRefreshToken == null || rawRefreshToken.isBlank()) && request != null) {
+            rawRefreshToken = request.getRefreshToken();
+        }
+        try {
+            RefreshTokenService.RotationResult rotated = refreshTokenService.rotate(rawRefreshToken);
+            User user = rotated.user();
+            String accessJwt = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
+
+            AuthResponse body = new AuthResponse(
+                    accessJwt,
+                    user.getId(),
+                    user.getUsername(),
+                    user.getEmail(),
+                    user.getFullName(),
+                    user.getPhoneNumber(),
+                    user.getRole().name()
+            );
+            body.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
+            if (isMobileClient(httpRequest)) {
+                body.setRefreshToken(rotated.rawToken());
+            }
+
+            ResponseCookie cookie = buildRefreshCookie(rotated.rawToken(), rotated.ttlSeconds());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                    .body(body);
+        } catch (ResponseStatusException ex) {
+            ResponseCookie cleared = buildRefreshCookie("", 0);
+            return ResponseEntity.status(ex.getStatusCode())
+                    .header(HttpHeaders.SET_COOKIE, cleared.toString())
+                    .body(new MessageResponse(ex.getReason() != null ? ex.getReason() : "Invalid refresh token"));
+        }
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                                          HttpServletRequest httpRequest) {
+        String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : "unknown";
+        passwordResetService.requestPasswordReset(request.getEmail(), clientIp);
+        return ResponseEntity.ok(new MessageResponse(
+                "If an account exists for this email, password reset instructions have been sent."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+                                                         HttpServletRequest httpRequest) {
+        String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : "unknown";
+        passwordResetService.resetPassword(request.getToken(), request.getNewPassword(), clientIp);
+        return ResponseEntity.ok(new MessageResponse(
+                "Password reset successfully. You can now sign in with your new password."));
+    }
+
+    @PostMapping("/2fa/setup")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<TotpSetupResponse> setupTwoFactor() {
+        User user = getAuthenticatedUserEntity();
+        String secret = totpService.generateSecret();
+        user.setTotpSecret(secret);
+        user.setTotpEnabled(false);
+        userRepository.save(user);
+        String uri = totpService.buildOtpAuthUri(user.getUsername(), secret);
+        return ResponseEntity.ok(new TotpSetupResponse(secret, uri, totpService.getIssuer()));
+    }
+
+    @PostMapping("/2fa/enable")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<MessageResponse> enableTwoFactor(@Valid @RequestBody TotpCodeRequest request) {
+        User user = getAuthenticatedUserEntity();
+        if (user.getTotpSecret() == null || user.getTotpSecret().isBlank()) {
+            throw new IllegalArgumentException("Run 2FA setup before verifying and enabling 2FA");
+        }
+        if (!totpService.verifyCode(user.getTotpSecret(), request.getCode())) {
+            throw new IllegalArgumentException("Invalid verification code");
+        }
+        user.setTotpEnabled(true);
+        userRepository.save(user);
+        auditService.logEvent("ENABLE_2FA", "USER", user.getId(),
+                "Enabled TOTP two-factor authentication for " + user.getUsername());
+        return ResponseEntity.ok(new MessageResponse("Two-factor authentication enabled successfully"));
+    }
+
+    @PostMapping("/2fa/disable")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public ResponseEntity<MessageResponse> disableTwoFactor(@Valid @RequestBody TotpCodeRequest request) {
+        User user = getAuthenticatedUserEntity();
+        if (!Boolean.TRUE.equals(user.getTotpEnabled()) || user.getTotpSecret() == null) {
+            throw new IllegalArgumentException("Two-factor authentication is not enabled");
+        }
+        if (!totpService.verifyCode(user.getTotpSecret(), request.getCode())) {
+            throw new IllegalArgumentException("Invalid verification code");
+        }
+        user.setTotpEnabled(false);
+        user.setTotpSecret(null);
+        userRepository.save(user);
+        auditService.logEvent("DISABLE_2FA", "USER", user.getId(),
+                "Disabled TOTP two-factor authentication for " + user.getUsername());
+        return ResponseEntity.ok(new MessageResponse("Two-factor authentication disabled"));
+    }
+
+    @PostMapping("/2fa/verify")
+    public ResponseEntity<?> verifyTwoFactorChallenge(@Valid @RequestBody TotpCodeRequest request,
+                                                      HttpServletRequest httpRequest) {
+        if (request.getChallengeToken() == null || request.getChallengeToken().isBlank()) {
+            return ResponseEntity.badRequest().body(new MessageResponse("Two-factor challenge token is required"));
+        }
+        String username;
+        try {
+            username = jwtTokenProvider.extractTwoFactorUsername(request.getChallengeToken());
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(new MessageResponse("Two-factor challenge expired or invalid"));
+        }
+
+        String rateKey = "2fa:" + username.toLowerCase();
+        loginRateLimiter.checkAllowed(rateKey);
+
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid challenge"));
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Account is deactivated"));
+        }
+        if (!Boolean.TRUE.equals(user.getTotpEnabled())
+                || totpService == null
+                || !totpService.verifyCode(user.getTotpSecret(), request.getCode())) {
+            loginRateLimiter.recordFailure(rateKey);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(new MessageResponse("Invalid two-factor authentication code"));
+        }
+
+        loginRateLimiter.reset(rateKey);
+        return buildAuthenticatedSessionResponse(user, httpRequest);
+    }
+
     @PostMapping("/register")
     @Transactional
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request,
                                       @RequestHeader(value = "X-Bootstrap-Secret", required = false) String suppliedBootstrapSecret) {
         log.info("Registering new user: {}", request.getUsername());
-        if (request.getUsername() == null || request.getUsername().contains("\0") 
-                || (request.getEmail() != null && request.getEmail().contains("\0")) 
+        if (request.getUsername() == null || request.getUsername().contains("\0")
+                || (request.getEmail() != null && request.getEmail().contains("\0"))
                 || (request.getPassword() != null && request.getPassword().contains("\0"))) {
             return ResponseEntity.badRequest().body(new MessageResponse("Invalid characters in registration"));
         }
@@ -184,8 +367,70 @@ public class AuthController {
                     .body(new MessageResponse("User registered successfully"));
         } catch (Exception e) {
             log.error("Error during user registration: ", e);
-            throw e; // Let global handler take it
+            throw e;
         }
+    }
+
+    private ResponseEntity<?> buildAuthenticatedSessionResponse(User user, HttpServletRequest httpRequest) {
+        String jwt = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
+        log.info("JWT generated for: {}", user.getUsername());
+
+        user.setLastLogin(LocalDateTime.now());
+        userRepository.save(user);
+
+        AuthResponse body = new AuthResponse(
+                jwt,
+                user.getId(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getPhoneNumber(),
+                user.getRole().name()
+        );
+        body.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
+
+        if (refreshTokenService != null) {
+            RefreshTokenService.RotationResult issued = refreshTokenService.issueInitialToken(user);
+            if (isMobileClient(httpRequest)) {
+                body.setRefreshToken(issued.rawToken());
+            }
+            ResponseCookie cookie = buildRefreshCookie(issued.rawToken(), issued.ttlSeconds());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                    .body(body);
+        }
+
+        return ResponseEntity.ok(body);
+    }
+
+    private ResponseCookie buildRefreshCookie(String value, long maxAgeSeconds) {
+        return ResponseCookie.from(refreshCookieName, value)
+                .httpOnly(true)
+                .secure(refreshCookieSecure)
+                .sameSite(refreshCookieSameSite)
+                .path("/api/auth")
+                .maxAge(maxAgeSeconds)
+                .build();
+    }
+
+    private String extractRefreshCookie(HttpServletRequest request) {
+        if (request == null || request.getCookies() == null) {
+            return null;
+        }
+        for (Cookie cookie : request.getCookies()) {
+            if (refreshCookieName.equals(cookie.getName())) {
+                return cookie.getValue();
+            }
+        }
+        return null;
+    }
+
+    private boolean isMobileClient(HttpServletRequest request) {
+        if (request == null) {
+            return false;
+        }
+        String platform = request.getHeader("X-Client-Platform");
+        return platform != null && "mobile".equalsIgnoreCase(platform.trim());
     }
 
     private boolean matchesBootstrapSecret(String expected, String provided) {
@@ -196,9 +441,16 @@ public class AuthController {
                 provided.getBytes(StandardCharsets.UTF_8));
     }
 
+    public ResponseEntity<Void> logout(String authorization) {
+        return logout(authorization, null, null);
+    }
+
     @PostMapping("/logout")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<Void> logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+    public ResponseEntity<Void> logout(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestBody(required = false) RefreshTokenRequest refreshBody,
+            HttpServletRequest httpRequest) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new IllegalArgumentException("Authorization header must contain a bearer token");
         }
@@ -207,7 +459,19 @@ public class AuthController {
             throw new IllegalArgumentException("Authorization header must contain a bearer token");
         }
         tokenRevocationService.revoke(token);
-        return ResponseEntity.noContent().build();
+
+        if (refreshTokenService != null) {
+            String rawRefresh = extractRefreshCookie(httpRequest);
+            if ((rawRefresh == null || rawRefresh.isBlank()) && refreshBody != null) {
+                rawRefresh = refreshBody.getRefreshToken();
+            }
+            refreshTokenService.revokeByRawToken(rawRefresh);
+        }
+
+        ResponseCookie cleared = buildRefreshCookie("", 0);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cleared.toString())
+                .build();
     }
 
     private boolean isCurrentUserAdminOrManager() {
@@ -218,20 +482,25 @@ public class AuthController {
                         "ROLE_ADMIN".equals(authority.getAuthority()) || "ROLE_MANAGER".equals(authority.getAuthority()));
     }
 
+    private User getAuthenticatedUserEntity() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = authentication.getName();
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+    }
+
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<?> getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getPrincipal().equals("anonymousUser")) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(new MessageResponse("Not authenticated"));
         }
-        
-        String username = authentication.getName();
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("User not found"));
 
-        return ResponseEntity.ok(new AuthResponse(
+        User user = getAuthenticatedUserEntity();
+        AuthResponse response = new AuthResponse(
                 null,
                 user.getId(),
                 user.getUsername(),
@@ -239,16 +508,15 @@ public class AuthController {
                 user.getFullName(),
                 user.getPhoneNumber(),
                 user.getRole().name()
-        ));
+        );
+        response.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
+        return ResponseEntity.ok(response);
     }
+
     @PutMapping("/profile")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<?> updateProfile(@Valid @RequestBody com.sanitaryware.crm.dto.UpdateProfileRequest request) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        String username = authentication.getName();
-        
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        User user = getAuthenticatedUserEntity();
 
         if (request.getFullName() != null) {
             String cleanName = request.getFullName().trim();
@@ -273,7 +541,7 @@ public class AuthController {
                         .body(new MessageResponse("Email cannot be blank"));
             }
             if (!cleanEmail.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmailIgnoreCase(cleanEmail)) {
-                 return ResponseEntity.badRequest()
+                return ResponseEntity.badRequest()
                         .body(new MessageResponse("Email already in use by another account"));
             }
             user.setEmail(cleanEmail);
@@ -294,7 +562,7 @@ public class AuthController {
         auditService.logEvent("UPDATE_PROFILE", "USER", updatedUser.getId(),
                 "Updated profile for " + updatedUser.getUsername() + (passwordChanged ? " (password changed)" : ""));
 
-        return ResponseEntity.ok(new AuthResponse(
+        AuthResponse response = new AuthResponse(
                 null,
                 updatedUser.getId(),
                 updatedUser.getUsername(),
@@ -302,6 +570,8 @@ public class AuthController {
                 updatedUser.getFullName(),
                 updatedUser.getPhoneNumber(),
                 updatedUser.getRole().name()
-        ));
+        );
+        response.setTotpEnabled(Boolean.TRUE.equals(updatedUser.getTotpEnabled()));
+        return ResponseEntity.ok(response);
     }
 }

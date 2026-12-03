@@ -1,4 +1,5 @@
 export const createSecureSessionStorage = (secureStore, legacyStorage, tokenKey, options = {}) => {
+  const secureKeys = new Set([tokenKey, ...(options.secureKeys || [])].filter(Boolean));
   const isAvailable = async () => {
     if (options.isWeb || options.platform === 'web' || !secureStore) return false;
     if (typeof secureStore.isAvailableAsync === 'function') {
@@ -13,7 +14,7 @@ export const createSecureSessionStorage = (secureStore, legacyStorage, tokenKey,
 
   return {
     async getItem(key) {
-      if (key !== tokenKey) return legacyStorage.getItem(key);
+      if (!secureKeys.has(key)) return legacyStorage.getItem(key);
 
       const available = await isAvailable();
       if (!available) {
@@ -31,7 +32,7 @@ export const createSecureSessionStorage = (secureStore, legacyStorage, tokenKey,
       return legacyToken;
     },
     async setItem(key, value) {
-      if (key !== tokenKey) {
+      if (!secureKeys.has(key)) {
         return legacyStorage.setItem(key, value);
       }
       const available = await isAvailable();
@@ -43,7 +44,7 @@ export const createSecureSessionStorage = (secureStore, legacyStorage, tokenKey,
     async multiRemove(keys) {
       const available = await isAvailable();
       await Promise.all(keys.map(async (key) => {
-        if (key === tokenKey) {
+        if (secureKeys.has(key)) {
           const ops = [legacyStorage.removeItem(key)];
           if (available) {
             ops.push(secureStore.deleteItemAsync(key));

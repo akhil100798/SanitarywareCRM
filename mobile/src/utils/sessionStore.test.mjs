@@ -54,3 +54,18 @@ test('missing token does not clear session and unsubscribed listener is not call
   assert.equal(await store.getToken(), 'current');
   assert.equal(await store.rejectToken('current'), true);
 });
+
+test('refresh token is persisted and wiped on clear and rejectToken', async () => {
+  const store = setup();
+  await store.setToken('acc-1');
+  await store.setRefreshToken('ref-1');
+  assert.equal(await store.getRefreshToken(), 'ref-1');
+
+  await store.rejectToken('acc-1');
+  assert.equal(await store.getRefreshToken(), null);
+
+  await store.setRefreshToken('ref-2');
+  assert.equal(await store.getRefreshToken(), 'ref-2');
+  await store.clear();
+  assert.equal(await store.getRefreshToken(), null);
+});

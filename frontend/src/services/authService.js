@@ -4,6 +4,9 @@ const authChannel = typeof BroadcastChannel === 'undefined'
     ? null
     : new BroadcastChannel('sanitaryware-crm-auth');
 
+const LOGIN_TIMEOUT_MS = 65000;
+const COLD_START_NOTICE_DELAY_MS = 5000;
+
 const clearSession = () => {
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('user');
@@ -11,18 +14,85 @@ const clearSession = () => {
 
 const withoutToken = (user) => {
     if (!user || typeof user !== 'object') return user;
-    const { token: _token, ...safeUser } = user;
+    const { token: _token, refreshToken: _refreshToken, challengeToken: _challengeToken, ...safeUser } = user;
     return safeUser;
 };
 
+const isTransientTimeoutOrNetworkError = (error) => (
+    error?.code === 'ECONNABORTED'
+    || error?.code === 'ERR_NETWORK'
+    || (!error?.response && Boolean(error?.request))
+);
+
+const persistAuthenticatedSession = (payload) => {
+    if (payload?.token) {
+        sessionStorage.setItem('token', payload.token);
+        sessionStorage.setItem('user', JSON.stringify(withoutToken(payload)));
+    }
+    return withoutToken(payload);
+};
+
 export const authService = {
-    login: async (username, password) => {
-        const response = await api.post('/auth/login', { username, password });
-        if (response.data.token) {
-            sessionStorage.setItem('token', response.data.token);
-            sessionStorage.setItem('user', JSON.stringify(withoutToken(response.data)));
+    login: async (username, password, options = {}) => {
+        const { totpCode, onSlowWakeup } = options;
+        let wakeupTimer = null;
+        if (typeof onSlowWakeup === 'function') {
+            wakeupTimer = setTimeout(() => onSlowWakeup(true), COLD_START_NOTICE_DELAY_MS);
         }
-        return withoutToken(response.data);
+
+        const payload = totpCode ? { username, password, totpCode } : { username, password };
+        const postLogin = () => api.post('/auth/login', payload, { timeout: LOGIN_TIMEOUT_MS });
+
+        try {
+            let response;
+            try {
+                response = await postLogin();
+            } catch (firstError) {
+                if (isTransientTimeoutOrNetworkError(firstError)) {
+                    onSlowWakeup?.(true);
+                    response = await postLogin();
+                } else {
+                    throw firstError;
+                }
+            }
+
+            if (response.data?.requiresTwoFactor) {
+                return response.data;
+            }
+            return persistAuthenticatedSession(response.data);
+        } finally {
+            if (wakeupTimer) clearTimeout(wakeupTimer);
+        }
+    },
+
+    verifyTwoFactor: async (challengeToken, code) => {
+        const response = await api.post('/auth/2fa/verify', { challengeToken, code });
+        return persistAuthenticatedSession(response.data);
+    },
+
+    setupTwoFactor: async () => {
+        const response = await api.post('/auth/2fa/setup');
+        return response.data;
+    },
+
+    enableTwoFactor: async (code) => {
+        const response = await api.post('/auth/2fa/enable', { code });
+        return response.data;
+    },
+
+    disableTwoFactor: async (code) => {
+        const response = await api.post('/auth/2fa/disable', { code });
+        return response.data;
+    },
+
+    requestPasswordReset: async (email) => {
+        const response = await api.post('/auth/forgot-password', { email });
+        return response.data;
+    },
+
+    resetPassword: async (token, newPassword) => {
+        const response = await api.post('/auth/reset-password', { token, newPassword });
+        return response.data;
     },
 
     register: async (userData) => {
@@ -47,7 +117,6 @@ export const authService = {
 
         const user = JSON.parse(userStr);
         const safeUser = withoutToken(user);
-        // Migrate sessions created by versions that stored the bearer token twice.
         if (user?.token) {
             sessionStorage.setItem('user', JSON.stringify(safeUser));
         }
@@ -73,7 +142,6 @@ export const authService = {
     updateProfile: async (data) => {
         const response = await api.put('/auth/profile', data);
         if (response.data) {
-            // Update stored user data without overwriting token
             const currentUser = JSON.parse(sessionStorage.getItem('user'));
             const updatedUser = withoutToken({ ...currentUser, ...response.data });
             sessionStorage.setItem('user', JSON.stringify(updatedUser));

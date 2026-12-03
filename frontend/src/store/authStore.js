@@ -5,8 +5,19 @@ export const useAuthStore = create((set) => ({
     user: authService.getCurrentUser(),
     isAuthenticated: authService.isAuthenticated(),
 
-    login: async (username, password) => {
-        const data = await authService.login(username, password);
+    login: async (username, password, options) => {
+        const data = options
+            ? await authService.login(username, password, options)
+            : await authService.login(username, password);
+        if (data?.requiresTwoFactor) {
+            return data;
+        }
+        set({ user: data, isAuthenticated: true });
+        return data;
+    },
+
+    verifyTwoFactor: async (challengeToken, code) => {
+        const data = await authService.verifyTwoFactor(challengeToken, code);
         set({ user: data, isAuthenticated: true });
         return data;
     },

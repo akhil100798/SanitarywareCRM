@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TOKEN_KEY,
+  REFRESH_TOKEN_KEY,
   USER_KEY,
   createWebStorage,
   createStorageManager
@@ -124,4 +125,12 @@ test('createStorageManager on native platform routes token to secureStore and us
   const restoredUser = await manager.getUser();
   assert.equal(restoredToken, 'native-jwt-token');
   assert.equal(restoredUser.role, 'WAREHOUSE');
+
+  await manager.setRefreshToken('native-refresh-token');
+  assert.equal(secureMap.get(REFRESH_TOKEN_KEY), 'native-refresh-token');
+  assert.equal(asyncMap.has(REFRESH_TOKEN_KEY), false);
+  assert.equal(await manager.getRefreshToken(), 'native-refresh-token');
+
+  await manager.clear();
+  assert.equal(secureMap.has(REFRESH_TOKEN_KEY), false);
 });

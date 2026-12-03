@@ -48,6 +48,12 @@ public class User {
     @Column(length = 255)
     private String profileImage;
 
+    @Column(length = 128)
+    private String totpSecret;
+
+    @Column(nullable = false)
+    private Boolean totpEnabled = false;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

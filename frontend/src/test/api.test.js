@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import api, { normalizeApiBaseUrl } from '../services/api';
+import api, { normalizeApiBaseUrl, refreshClient } from '../services/api';
 import checkDatabaseHealth from '../services/healthService';
 
 describe('api service interceptors', () => {
@@ -62,9 +62,10 @@ describe('api service interceptors', () => {
         expect(result.headers.Authorization).toBeUndefined();
     });
 
-    it('clears sessionStorage and redirects to /login on 401 for protected endpoints', async () => {
+    it('clears sessionStorage and redirects to /login on 401 when refresh fails', async () => {
         sessionStorage.setItem('token', 'expired-token');
         sessionStorage.setItem('user', JSON.stringify({ username: 'user1' }));
+        vi.spyOn(refreshClient, 'post').mockRejectedValue(new Error('Refresh expired'));
 
         const responseErrorInterceptor = api.interceptors.response.handlers[0].rejected;
         const error = {
@@ -74,9 +75,39 @@ describe('api service interceptors', () => {
 
         await expect(responseErrorInterceptor(error)).rejects.toBe(error);
 
+        expect(refreshClient.post).toHaveBeenCalledWith('/auth/refresh', {});
         expect(sessionStorage.getItem('token')).toBeNull();
         expect(sessionStorage.getItem('user')).toBeNull();
         expect(window.location.href).toBe('/login');
+    });
+
+    it('silently refreshes access token once on 401 and replays request', async () => {
+        sessionStorage.setItem('token', 'expired-token');
+        const refreshSpy = vi.spyOn(refreshClient, 'post').mockResolvedValue({
+            data: { token: 'rotated-access-token', username: 'admin', role: 'ADMIN' },
+        });
+        const originalAdapter = api.defaults.adapter;
+        let replayedHeader = null;
+        api.defaults.adapter = async (cfg) => {
+            replayedHeader = cfg.headers.Authorization;
+            return { status: 200, data: { ok: true }, headers: {}, config: cfg };
+        };
+
+        try {
+            const responseErrorInterceptor = api.interceptors.response.handlers[0].rejected;
+            const res = await responseErrorInterceptor({
+                config: { url: '/orders', method: 'get', headers: {} },
+                response: { status: 401, data: { message: 'Expired' } },
+            });
+
+            expect(refreshSpy).toHaveBeenCalledTimes(1);
+            expect(sessionStorage.getItem('token')).toBe('rotated-access-token');
+            expect(replayedHeader).toBe('Bearer rotated-access-token');
+            expect(res.data).toEqual({ ok: true });
+            expect(window.location.href).toBe('http://localhost/');
+        } finally {
+            api.defaults.adapter = originalAdapter;
+        }
     });
 
     it('does not clear sessionStorage or redirect on 401 for /auth/login', async () => {

@@ -2,11 +2,14 @@ import { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { authService } from '../services/authService';
 import toast from 'react-hot-toast';
-import { User, Mail, Phone, Lock, Save, Eye, EyeOff } from 'lucide-react';
+import { User, Mail, Phone, Lock, Save, Eye, EyeOff, ShieldCheck, KeyRound } from 'lucide-react';
 
 const ProfilePage = () => {
     const { user, setUser } = useAuthStore();
     const [loading, setLoading] = useState(false);
+    const [totpSetup, setTotpSetup] = useState(null);
+    const [totpCode, setTotpCode] = useState('');
+    const [totpBusy, setTotpBusy] = useState(false);
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -234,6 +237,129 @@ const ProfilePage = () => {
                     </div>
                 </form>
             </div>
+
+            {user?.role === 'ADMIN' && (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <ShieldCheck size={22} className="text-teal-700" />
+                            <div>
+                                <h3 className="text-lg font-semibold text-gray-900">Two-Factor Authentication (TOTP)</h3>
+                                <p className="text-sm text-gray-500">Optional authenticator app protection for ADMIN logins.</p>
+                            </div>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${user?.totpEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                            {user?.totpEnabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                    </div>
+
+                    {!user?.totpEnabled && !totpSetup && (
+                        <button
+                            type="button"
+                            disabled={totpBusy}
+                            onClick={async () => {
+                                try {
+                                    setTotpBusy(true);
+                                    const data = await authService.setupTwoFactor();
+                                    setTotpSetup(data);
+                                    setTotpCode('');
+                                } catch (err) {
+                                    toast.error(err.response?.data?.message || 'Unable to start 2FA setup');
+                                } finally {
+                                    setTotpBusy(false);
+                                }
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-sm font-medium disabled:opacity-50"
+                        >
+                            <KeyRound size={16} />
+                            <span>Set Up Authenticator 2FA</span>
+                        </button>
+                    )}
+
+                    {totpSetup && !user?.totpEnabled && (
+                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                            <p className="text-xs text-slate-700 font-medium">
+                                Add this secret key to Google Authenticator, 1Password, or Authy, then enter the 6-digit code below:
+                            </p>
+                            <div className="p-2.5 bg-white border border-slate-200 rounded font-mono text-xs break-all select-all text-slate-900">
+                                Secret: {totpSetup.secret}
+                            </div>
+                            <div className="flex flex-wrap gap-2 items-center">
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    value={totpCode}
+                                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    placeholder="6-digit code"
+                                    aria-label="TOTP verification code"
+                                    className="px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm w-40"
+                                />
+                                <button
+                                    type="button"
+                                    disabled={totpBusy || totpCode.length !== 6}
+                                    onClick={async () => {
+                                        try {
+                                            setTotpBusy(true);
+                                            await authService.enableTwoFactor(totpCode);
+                                            const updated = { ...user, totpEnabled: true };
+                                            setUser(updated);
+                                            sessionStorage.setItem('user', JSON.stringify(updated));
+                                            setTotpSetup(null);
+                                            setTotpCode('');
+                                            toast.success('2FA enabled');
+                                        } catch (err) {
+                                            toast.error(err.response?.data?.message || 'Invalid verification code');
+                                        } finally {
+                                            setTotpBusy(false);
+                                        }
+                                    }}
+                                    className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium disabled:opacity-50"
+                                >
+                                    Verify & Enable
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {user?.totpEnabled && (
+                        <div className="flex flex-wrap gap-2 items-center">
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                value={totpCode}
+                                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                placeholder="Current 6-digit code"
+                                aria-label="Current TOTP code to disable"
+                                className="px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm w-44"
+                            />
+                            <button
+                                type="button"
+                                disabled={totpBusy || totpCode.length !== 6}
+                                onClick={async () => {
+                                    try {
+                                        setTotpBusy(true);
+                                        await authService.disableTwoFactor(totpCode);
+                                        const updated = { ...user, totpEnabled: false };
+                                        setUser(updated);
+                                        sessionStorage.setItem('user', JSON.stringify(updated));
+                                        setTotpCode('');
+                                        toast.success('2FA disabled');
+                                    } catch (err) {
+                                        toast.error(err.response?.data?.message || 'Invalid verification code');
+                                    } finally {
+                                        setTotpBusy(false);
+                                    }
+                                }}
+                                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium disabled:opacity-50"
+                            >
+                                Disable 2FA
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 };
