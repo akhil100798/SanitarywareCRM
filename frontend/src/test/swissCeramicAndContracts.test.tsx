@@ -44,7 +44,7 @@ describe('Phase 4 Swiss Ceramic UI, Navigation, Shortcuts, and TypeScript Contra
         const badge = container.querySelector('span');
         expect(badge).toHaveTextContent('PAID');
         expect(badge?.className).toContain('bg-[#ECFDF5]');
-        expect(badge?.className).toContain('text-[#059669]');
+        expect(badge?.className).toContain('text-[#047857]');
     });
 
     it('renders KpiCard with tabular-nums, loading skeleton, and interactive navigation', () => {

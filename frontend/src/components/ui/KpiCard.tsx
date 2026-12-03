@@ -21,9 +21,9 @@ export interface KpiCardProps {
 
 const ICON_TONE_CLASSES: Record<KpiTone, string> = {
     teal: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]/70',
-    emerald: 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]/70',
-    amber: 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]/70',
-    rose: 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]/70',
+    emerald: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]/70',
+    amber: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]/70',
+    rose: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]/70',
     slate: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]/70',
 };
 
@@ -78,7 +78,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({
                             {delta && (
                                 <span
                                     className={`font-bold ${
-                                        deltaType === 'negative' ? 'text-[#DC2626]' : 'text-[#059669]'
+                                        deltaType === 'negative' ? 'text-[#B91C1C]' : 'text-[#047857]'
                                     }`}
                                 >
                                     {delta}

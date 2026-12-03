@@ -75,15 +75,15 @@ body {
 
   /* Unified Status capsules aligned to Swiss Ceramic tokens */
   .badge-paid {
-    @apply bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0] px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide;
+    @apply bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide;
   }
 
   .badge-pending {
-    @apply bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide;
+    @apply bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide;
   }
 
   .badge-unpaid {
-    @apply bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide;
+    @apply bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide;
   }
 
   .badge-neutral {

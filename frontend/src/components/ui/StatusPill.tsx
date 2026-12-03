@@ -32,9 +32,9 @@ const NEUTRAL_STATUSES = new Set([
 ]);
 
 const TONE_CLASSES: Record<StatusTone, string> = {
-    success: 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]',
-    warning: 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]',
-    danger: 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]',
+    success: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
+    warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+    danger: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
     info: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]',
     neutral: 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]',
 };

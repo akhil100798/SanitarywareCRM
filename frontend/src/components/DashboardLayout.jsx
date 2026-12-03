@@ -170,7 +170,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                             type="button"
                             onClick={handleLogout}
                             aria-label="Logout from CRM"
-                            className="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl hover:bg-red-50 text-[#DC2626] font-semibold text-sm transition-all w-full active:scale-[0.98]"
+                            className="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl hover:bg-red-50 text-[#B91C1C] font-semibold text-sm transition-all w-full active:scale-[0.98]"
                         >
                             <LogOut size={18} aria-hidden="true" />
                             <span>Logout</span>
@@ -253,11 +253,11 @@ const DashboardLayout = ({ children }) => {
                                 aria-live="polite"
                                 className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
                                     dbHealthy
-                                        ? 'bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]'
-                                        : 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
+                                        ? 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
+                                        : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
                                 }`}
                             >
-                                <span className={`w-1.5 h-1.5 rounded-full ${dbHealthy ? 'bg-[#059669] animate-pulse' : 'bg-[#DC2626]'}`} />
+                                <span className={`w-1.5 h-1.5 rounded-full ${dbHealthy ? 'bg-[#047857] animate-pulse' : 'bg-[#B91C1C]'}`} />
                                 <span>{dbHealthy ? 'Live Database Connection' : 'Database Disconnected / Offline'}</span>
                             </div>
                             <span className="hidden sm:inline text-xs font-semibold text-slate-500">Operations workspace</span>

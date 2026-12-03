@@ -123,12 +123,12 @@ const DashboardPage = () => {
                     </div>
                     {lowStockAlert && (
                         <div className="flex items-center gap-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-4 max-w-sm md:self-center">
-                            <div className="p-2.5 bg-white border border-[#FECACA] text-[#DC2626] rounded-xl">
+                            <div className="p-2.5 bg-white border border-[#FECACA] text-[#B91C1C] rounded-xl">
                                 <AlertCircle size={20} aria-hidden="true" />
                             </div>
                             <div>
                                 <h4 className="font-bold text-[#991B1B] text-sm">Low Stock Alert</h4>
-                                <p className="text-[#DC2626] text-xs mt-0.5">
+                                <p className="text-[#B91C1C] text-xs mt-0.5">
                                     There are <span className="font-extrabold tabular-nums">{stats?.lowStockProducts}</span> items below reorder levels.
                                 </p>
                             </div>
@@ -177,7 +177,7 @@ const DashboardPage = () => {
                         tone="emerald"
                         to={canManageSales ? '/payments' : undefined}
                         footer={
-                            <div className="flex items-center gap-1 text-xs text-[#059669] font-semibold">
+                            <div className="flex items-center gap-1 text-xs text-[#047857] font-semibold">
                                 <span>Recorded Payments</span>
                                 <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" aria-hidden="true" />
                             </div>
@@ -194,7 +194,7 @@ const DashboardPage = () => {
                         to={canManageSuppliers ? '/distributor-payments' : undefined}
                         footer={
                             <span className="text-slate-600 text-xs font-medium">
-                                To pay: <span className="text-[#D97706] font-bold tabular-nums">₹{(stats?.totalPayables || 0).toLocaleString('en-IN')}</span>
+                                To pay: <span className="text-[#B45309] font-bold tabular-nums">₹{(stats?.totalPayables || 0).toLocaleString('en-IN')}</span>
                             </span>
                         }
                     />
