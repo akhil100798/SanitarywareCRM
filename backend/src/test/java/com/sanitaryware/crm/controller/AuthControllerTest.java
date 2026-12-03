@@ -249,8 +249,9 @@ class AuthControllerTest {
     }
 
     @Test
-    void login_SetsHttpOnlyStrictRefreshCookieAndOmitsRefreshTokenForWeb() {
+    void login_SetsHttpOnlySecureLaxRefreshCookieAndOmitsRefreshTokenForWeb() {
         ReflectionTestUtils.setField(authController, "refreshTokenService", refreshTokenService);
+        ReflectionTestUtils.setField(authController, "refreshCookieSecure", true);
         User user = activeAdminUser(false);
         when(authenticationManager.authenticate(any())).thenReturn(new UsernamePasswordAuthenticationToken("admin", "pw"));
         when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
@@ -270,10 +271,37 @@ class AuthControllerTest {
         String cookie = res.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertTrue(cookie != null && cookie.contains("crm_refresh_token=raw-refresh-1"));
         assertTrue(cookie.contains("HttpOnly"));
-        assertTrue(cookie.contains("SameSite=Strict"));
+        assertTrue(cookie.contains("Secure"));
+        assertTrue(cookie.contains("SameSite=Lax"));
         AuthResponse body = (AuthResponse) res.getBody();
         assertEquals("access-15m", body.getToken());
         assertNull(body.getRefreshToken());
+    }
+
+    @Test
+    void login_UsesConfiguredNoneSameSiteForCrossSiteWebRefreshCookie() {
+        ReflectionTestUtils.setField(authController, "refreshTokenService", refreshTokenService);
+        ReflectionTestUtils.setField(authController, "refreshCookieSecure", true);
+        ReflectionTestUtils.setField(authController, "refreshCookieSameSite", "None");
+        User user = activeAdminUser(false);
+        when(authenticationManager.authenticate(any())).thenReturn(new UsernamePasswordAuthenticationToken("admin", "pw"));
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
+        when(jwtTokenProvider.generateToken("admin", "ADMIN")).thenReturn("access-15m");
+        when(refreshTokenService.issueInitialToken(user)).thenReturn(
+                new RefreshTokenService.RotationResult(user, "raw-refresh-cross-site", 604800L));
+
+        com.sanitaryware.crm.dto.LoginRequest req = new com.sanitaryware.crm.dto.LoginRequest();
+        req.setUsername("admin");
+        req.setPassword("Password@123");
+        MockHttpServletRequest httpReq = new MockHttpServletRequest();
+        httpReq.setRemoteAddr("10.0.0.3");
+
+        ResponseEntity<?> res = authController.login(req, httpReq);
+
+        String cookie = res.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertTrue(cookie != null && cookie.contains("HttpOnly"));
+        assertTrue(cookie.contains("Secure"));
+        assertTrue(cookie.contains("SameSite=None"));
     }
 
     @Test

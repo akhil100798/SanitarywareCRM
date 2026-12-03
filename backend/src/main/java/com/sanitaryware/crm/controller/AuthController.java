@@ -77,8 +77,8 @@ public class AuthController {
     @Value("${app.auth.refresh-cookie-secure:true}")
     private boolean refreshCookieSecure = true;
 
-    @Value("${app.auth.refresh-cookie-same-site:Strict}")
-    private String refreshCookieSameSite = "Strict";
+    @Value("${app.auth.refresh-cookie-same-site:Lax}")
+    private String refreshCookieSameSite = "Lax";
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
