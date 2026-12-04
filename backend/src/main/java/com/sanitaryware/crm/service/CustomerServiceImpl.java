@@ -1,6 +1,6 @@
 package com.sanitaryware.crm.service;
 
-import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.CustomerDTO;
 import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.Customer.CustomerType;
@@ -8,9 +8,10 @@ import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.CustomerMapper;
 import com.sanitaryware.crm.repository.CustomerRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.util.PhoneUtil;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,39 +28,46 @@ public class CustomerServiceImpl implements CustomerService {
     private final CustomerRepository customerRepository;
     private final AuditService auditService;
 
+    @Autowired(required = false)
+    private StoreCacheEvictor storeCacheEvictor;
+
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public CustomerDTO createCustomer(CustomerDTO customerDTO) {
-        normalizeAndValidate(customerDTO, null);
+        Long storeId = TenantContext.requireStoreId();
+        normalizeAndValidate(customerDTO, null, storeId);
         Customer customer = CustomerMapper.toEntity(customerDTO);
+        customer.setStoreId(storeId);
         Customer savedCustomer = customerRepository.save(customer);
 
         auditService.logEvent("CREATE", "CUSTOMER", savedCustomer.getId(),
                 "Created customer " + savedCustomer.getName() + " (" + savedCustomer.getPhoneNumber() + ")");
 
+        evictDashboard(storeId);
         return CustomerMapper.toDTO(savedCustomer);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public CustomerDTO updateCustomer(Long id, CustomerDTO customerDTO) {
-        Customer customer = customerRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Customer customer = customerRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + id));
 
-        normalizeAndValidate(customerDTO, id);
+        normalizeAndValidate(customerDTO, id, storeId);
         CustomerMapper.updateEntity(customer, customerDTO);
         Customer updatedCustomer = customerRepository.save(customer);
 
         auditService.logEvent("UPDATE", "CUSTOMER", updatedCustomer.getId(),
                 "Updated customer " + updatedCustomer.getName() + " (" + updatedCustomer.getPhoneNumber() + ")");
 
+        evictDashboard(storeId);
         return CustomerMapper.toDTO(updatedCustomer);
     }
 
     @Override
     @Transactional(readOnly = true)
     public CustomerDTO getCustomerById(Long id) {
-        Customer customer = customerRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Customer customer = customerRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + id));
         return CustomerMapper.toDTO(customer);
     }
@@ -67,36 +75,46 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional(readOnly = true)
     public Page<CustomerDTO> getAllCustomers(Pageable pageable) {
-        return customerRepository.findAll(pageable)
+        Long storeId = TenantContext.requireStoreId();
+        return customerRepository.findByStoreId(storeId, pageable)
                 .map(CustomerMapper::toDTO);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<CustomerDTO> searchCustomers(String search, Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         String sanitized = search != null ? search.trim() : "";
         if (sanitized.length() > 50) sanitized = sanitized.substring(0, 50);
         sanitized = sanitized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return customerRepository.searchCustomers(sanitized, pageable)
+        return customerRepository.searchCustomersByStoreId(sanitized, storeId, pageable)
                 .map(CustomerMapper::toDTO);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteCustomer(Long id) {
-        Customer customer = customerRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Customer customer = customerRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + id));
         customer.setIsActive(false);
         customerRepository.save(customer);
 
         auditService.logEvent("DEACTIVATE", "CUSTOMER", id,
                 "Deactivated customer " + customer.getName() + " (" + customer.getPhoneNumber() + ")");
+        evictDashboard(storeId);
+    }
+
+    private void evictDashboard(Long storeId) {
+        if (storeCacheEvictor != null) {
+            storeCacheEvictor.evictDashboardStatsForStore(storeId);
+        }
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CustomerDTO> getActiveCustomers() {
-        return customerRepository.findByIsActiveTrue().stream()
+        Long storeId = TenantContext.requireStoreId();
+        return customerRepository.findByStoreIdAndIsActiveTrue(storeId).stream()
                 .map(CustomerMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -104,11 +122,12 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional(readOnly = true)
     public Page<CustomerDTO> getCustomersByType(CustomerType type, Pageable pageable) {
-        return customerRepository.findByCustomerType(type, pageable)
+        Long storeId = TenantContext.requireStoreId();
+        return customerRepository.findByStoreIdAndCustomerType(storeId, type, pageable)
                 .map(CustomerMapper::toDTO);
     }
 
-    private void normalizeAndValidate(CustomerDTO customerDTO, Long customerId) {
+    private void normalizeAndValidate(CustomerDTO customerDTO, Long customerId, Long storeId) {
         if (customerDTO.getName() == null || customerDTO.getName().trim().isEmpty()) {
             throw new IllegalArgumentException("Customer name cannot be blank");
         }
@@ -117,15 +136,15 @@ public class CustomerServiceImpl implements CustomerService {
 
         String email = normalizeEmail(customerDTO.getEmail());
         boolean duplicatePhone = customerId == null
-                ? customerRepository.existsByPhoneNumber(phoneNumber)
-                : customerRepository.existsByPhoneNumberAndIdNot(phoneNumber, customerId);
+                ? customerRepository.existsByPhoneNumberAndStoreId(phoneNumber, storeId)
+                : customerRepository.existsByPhoneNumberAndStoreIdAndIdNot(phoneNumber, storeId, customerId);
         if (duplicatePhone) {
             throw new ConflictException("Phone number already exists");
         }
 
         boolean duplicateEmail = email != null && (customerId == null
-                ? customerRepository.existsByEmail(email)
-                : customerRepository.existsByEmailAndIdNot(email, customerId));
+                ? customerRepository.existsByEmailAndStoreId(email, storeId)
+                : customerRepository.existsByEmailAndStoreIdAndIdNot(email, storeId, customerId));
         if (duplicateEmail) {
             throw new ConflictException("Email already exists");
         }

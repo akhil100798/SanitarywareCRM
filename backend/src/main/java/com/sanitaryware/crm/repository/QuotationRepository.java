@@ -18,24 +18,44 @@ public interface QuotationRepository extends JpaRepository<Quotation, Long> {
     @Query("select q from Quotation q where q.id = :id")
     Optional<Quotation> findByIdForUpdate(@Param("id") Long id);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select q from Quotation q where q.id = :id and q.storeId = :storeId")
+    Optional<Quotation> findByIdAndStoreIdForUpdate(@Param("id") Long id, @Param("storeId") Long storeId);
+
+    Optional<Quotation> findByIdAndStoreId(Long id, Long storeId);
     Optional<Quotation> findByQuotationNumber(String quotationNumber);
+    Optional<Quotation> findByQuotationNumberAndStoreId(String quotationNumber, Long storeId);
     Optional<Quotation> findByShareToken(String shareToken);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select q from Quotation q where q.shareToken = :shareToken")
     Optional<Quotation> findByShareTokenForUpdate(@Param("shareToken") String shareToken);
+    Page<Quotation> findByStoreId(Long storeId, Pageable pageable);
     Page<Quotation> findByCreatedByUsername(String username, Pageable pageable);
+    Page<Quotation> findByStoreIdAndCreatedByUsername(Long storeId, String username, Pageable pageable);
     Page<Quotation> findByCustomerId(Long customerId, Pageable pageable);
     List<Quotation> findByCustomerId(Long customerId);
+    List<Quotation> findByStoreIdAndCustomerId(Long storeId, Long customerId);
     List<Quotation> findByCustomerIdAndCreatedByUsername(Long customerId, String username);
+    List<Quotation> findByStoreIdAndCustomerIdAndCreatedByUsername(Long storeId, Long customerId, String username);
     Page<Quotation> findByStatus(Quotation.QuotationStatus status, Pageable pageable);
+    Page<Quotation> findByStoreIdAndStatus(Long storeId, Quotation.QuotationStatus status, Pageable pageable);
     
     @Query("SELECT q FROM Quotation q WHERE q.validUntil < :today AND q.status = 'SENT'")
     List<Quotation> findExpiredQuotations(@Param("today") LocalDate today);
 
+    @Query("SELECT q FROM Quotation q WHERE q.storeId = :storeId AND q.validUntil < :today AND q.status = 'SENT'")
+    List<Quotation> findExpiredQuotationsByStoreId(@Param("storeId") Long storeId, @Param("today") LocalDate today);
+
     @Query("SELECT q FROM Quotation q WHERE q.status IN ('DRAFT', 'SENT') AND q.validUntil BETWEEN :startDate AND :endDate ORDER BY q.validUntil ASC")
     List<Quotation> findExpiringQuotations(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT q FROM Quotation q WHERE q.storeId = :storeId AND q.status IN ('DRAFT', 'SENT') AND q.validUntil BETWEEN :startDate AND :endDate ORDER BY q.validUntil ASC")
+    List<Quotation> findExpiringQuotationsByStoreId(@Param("storeId") Long storeId, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
     
     @Query("SELECT COUNT(q) FROM Quotation q WHERE q.quotationDate = :date")
     Long countQuotationsByDate(@Param("date") LocalDate date);
+
+    @Query("SELECT COUNT(q) FROM Quotation q WHERE q.storeId = :storeId AND q.quotationDate = :date")
+    Long countQuotationsByDateAndStoreId(@Param("storeId") Long storeId, @Param("date") LocalDate date);
 }

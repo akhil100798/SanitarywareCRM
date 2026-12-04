@@ -21,6 +21,9 @@ public class NotificationDispatchLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Column(name = "channel", nullable = false, length = 50)
     private String channel; // EMAIL, WHATSAPP, IN_APP
 

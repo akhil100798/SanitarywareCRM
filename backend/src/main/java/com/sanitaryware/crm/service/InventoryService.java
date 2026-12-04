@@ -4,6 +4,7 @@ import com.sanitaryware.crm.entity.OrderItem;
 import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -37,11 +38,12 @@ public class InventoryService {
 
     /** Positive deltas are incoming stock, negative deltas are reservations. */
     public void changeStock(Map<Long, Integer> deltas) {
+        Long storeId = TenantContext.requireStoreId();
         // Every stock writer takes product locks in ascending ID order.
         for (Map.Entry<Long, Integer> entry : new TreeMap<>(deltas).entrySet()) {
             int delta = entry.getValue();
             if (delta == 0) continue;
-            Product product = productRepository.findByIdForUpdate(entry.getKey())
+            Product product = productRepository.findByIdAndStoreIdForUpdate(entry.getKey(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + entry.getKey()));
             // A mapper may already have loaded this product before the lock was
             // acquired. Refresh under the lock rather than using that stale copy.

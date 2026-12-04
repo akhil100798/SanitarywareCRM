@@ -8,6 +8,7 @@ import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.NotificationDispatchLogRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
 import com.sanitaryware.crm.repository.QuotationRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,7 +71,8 @@ public class WhatsAppServiceImpl implements WhatsAppService {
     @Override
     @Transactional
     public WhatsAppMessageResponse sendQuotation(Long quotationId, String customPhoneNumber) {
-        Quotation quotation = quotationRepository.findById(quotationId)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreId(quotationId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + quotationId));
         accessControlService.requireQuotationAccess(quotation);
 
@@ -107,7 +109,8 @@ public class WhatsAppServiceImpl implements WhatsAppService {
     @Override
     @Transactional
     public WhatsAppMessageResponse sendPaymentReceipt(Long paymentId, String customPhoneNumber) {
-        Payment payment = paymentRepository.findById(paymentId)
+        Long storeId = TenantContext.requireStoreId();
+        Payment payment = paymentRepository.findByIdAndStoreId(paymentId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + paymentId));
         accessControlService.requirePaymentAccess(payment);
 
@@ -184,7 +187,9 @@ public class WhatsAppServiceImpl implements WhatsAppService {
             return;
         }
         try {
+            Long storeId = TenantContext.getStoreId();
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId != null ? storeId : 1L)
                     .channel("WHATSAPP")
                     .recipient(recipient)
                     .subject("WhatsApp - " + notificationType)

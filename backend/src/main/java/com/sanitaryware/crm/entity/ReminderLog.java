@@ -21,6 +21,9 @@ public class ReminderLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Column(name = "reminder_type", nullable = false, length = 50)
     private String reminderType; // QUOTATION_EXPIRY, PAYMENT_BALANCE_DUE
 

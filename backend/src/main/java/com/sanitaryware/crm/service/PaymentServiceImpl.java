@@ -1,6 +1,6 @@
 package com.sanitaryware.crm.service;
 
-import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.PaymentDTO;
 import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.Payment;
@@ -9,8 +9,9 @@ import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.PaymentMapper;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,18 +35,26 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentIdempotencyService idempotency;
     private final jakarta.persistence.EntityManager entityManager;
 
+    @Autowired(required = false)
+    private StoreCacheEvictor storeCacheEvictor;
+
+    private void evictDashboard(Long storeId) {
+        if (storeCacheEvictor != null) {
+            storeCacheEvictor.evictDashboardStatsForStore(storeId);
+        }
+    }
+
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PaymentDTO recordPayment(PaymentDTO dto) {
         return recordPayment(dto, null);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PaymentDTO recordPayment(PaymentDTO dto, String key) {
-        Order order = orderRepository.findByIdForUpdate(dto.getOrderId())
+        Long storeId = TenantContext.requireStoreId();
+        Order order = orderRepository.findByIdAndStoreIdForUpdate(dto.getOrderId(), storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + dto.getOrderId()));
         entityManager.refresh(order, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         accessControlService.requireOrderAccess(order);
@@ -56,13 +65,14 @@ public class PaymentServiceImpl implements PaymentService {
                 dto.getPaymentDate(), dto.getPaymentMethod(), dto.getPaymentNumber(), dto.getReferenceNumber(), dto.getNotes());
         if (key != null) {
             var replay = idempotency.replay(currentUser.getId(), "CUSTOMER_PAYMENT", key, fingerprint,
-                    PaymentDTO.class, paymentRepository::existsById);
+                    PaymentDTO.class, id -> paymentRepository.existsByIdAndStoreId(id, storeId));
             if (replay.isPresent()) return replay.get();
         }
         financialConsistency.requireConsistent(order);
         validatePayment(dto, order);
 
         Payment payment = PaymentMapper.toEntity(dto, order, currentUser);
+        payment.setStoreId(storeId);
         if (payment.getPaymentNumber() == null) {
             payment.setPaymentNumber(generatePaymentNumber());
         }
@@ -83,12 +93,14 @@ public class PaymentServiceImpl implements PaymentService {
         paymentRepository.flush();
         PaymentDTO response = PaymentMapper.toDTO(savedPayment);
         idempotency.remember(currentUser.getId(), "CUSTOMER_PAYMENT", key, fingerprint, savedPayment.getId(), response);
+        evictDashboard(storeId);
         return response;
     }
 
     @Override
     public PaymentDTO getPaymentById(Long id) {
-        Payment payment = paymentRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Payment payment = paymentRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
         accessControlService.requireOrderAccess(payment.getOrder());
         return PaymentMapper.toDTO(payment);
@@ -96,20 +108,22 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public List<PaymentDTO> getPaymentsByOrder(Long orderId) {
-        Order order = orderRepository.findById(orderId)
+        Long storeId = TenantContext.requireStoreId();
+        Order order = orderRepository.findByIdAndStoreId(orderId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
         accessControlService.requireOrderAccess(order);
-        return paymentRepository.findByOrderId(orderId).stream()
+        return paymentRepository.findByStoreIdAndOrderId(storeId, orderId).stream()
                 .map(PaymentMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     public List<PaymentDTO> getAllPayments() {
+        Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         List<Payment> payments = accessControlService.isSales(currentUser)
-                ? paymentRepository.findByOrderCreatedByUsername(currentUser.getUsername())
-                : paymentRepository.findAll();
+                ? paymentRepository.findByStoreIdAndOrderCreatedByUsername(storeId, currentUser.getUsername())
+                : paymentRepository.findByStoreId(storeId);
         return payments.stream()
                 .map(PaymentMapper::toDTO)
                 .collect(Collectors.toList());
@@ -117,11 +131,11 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deletePayment(Long id) {
-        Long orderId = paymentRepository.findOrderIdById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Long orderId = paymentRepository.findOrderIdByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
-        Order order = orderRepository.findByIdForUpdate(orderId)
+        Order order = orderRepository.findByIdAndStoreIdForUpdate(orderId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + orderId));
         entityManager.refresh(order, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         accessControlService.requireOrderAccess(order);
@@ -129,7 +143,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (order.getStatus() == Order.OrderStatus.DELIVERED) {
             throw new com.sanitaryware.crm.exception.ConflictException("Cannot delete payment for a delivered order");
         }
-        Payment payment = paymentRepository.findByIdForUpdate(id)
+        Payment payment = paymentRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
         order.setPaidAmount(order.getPaidAmount().subtract(payment.getAmount()));
         order.calculateBalance();
@@ -140,15 +154,17 @@ public class PaymentServiceImpl implements PaymentService {
 
         auditService.logEvent("DELETE_PAYMENT", "PAYMENT", id,
                 "Deleted payment " + payment.getPaymentNumber() + " of Rs. " + payment.getAmount() + " (recalculated order " + order.getOrderNumber() + " balance to Rs. " + order.getBalanceAmount() + ")");
+        evictDashboard(storeId);
     }
 
     @Override
     public String generatePaymentNumber() {
+        Long storeId = TenantContext.requireStoreId();
         String prefix = "PAY-" + LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"));
         for (int attempts = 0; attempts < 10; attempts++) {
             String random = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
             String candidate = prefix + "-" + random;
-            if (paymentRepository.findByPaymentNumber(candidate).isEmpty()) {
+            if (paymentRepository.findByPaymentNumberAndStoreId(candidate, storeId).isEmpty()) {
                 return candidate;
             }
         }

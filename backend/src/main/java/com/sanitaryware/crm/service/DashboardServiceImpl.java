@@ -7,6 +7,7 @@ import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.*;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
@@ -36,19 +37,21 @@ public class DashboardServiceImpl implements DashboardService {
     private final AccessControlService accessControlService;
 
     public String dashboardCacheKey() {
+        Long storeId = TenantContext.requireStoreId();
         var user = accessControlService.currentUser();
         if (user == null || user.getRole() == null) {
-            return "ANON";
+            return "store:" + storeId + ":ANON";
         }
         return user.getRole() == User.UserRole.SALES
-                ? user.getRole().name() + ":" + user.getUsername()
-                : user.getRole().name();
+                ? "store:" + storeId + ":" + user.getRole().name() + ":" + user.getUsername()
+                : "store:" + storeId + ":" + user.getRole().name();
     }
 
     @Override
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, key = "#root.target.dashboardCacheKey()")
     public DashboardDTO getDashboardStats() {
+        Long storeId = TenantContext.requireStoreId();
         var currentUser = accessControlService.currentUser();
         boolean warehouse = currentUser.getRole() == User.UserRole.WAREHOUSE;
         boolean isExecutive = currentUser.getRole() == User.UserRole.ADMIN || currentUser.getRole() == User.UserRole.MANAGER;
@@ -57,23 +60,23 @@ public class DashboardServiceImpl implements DashboardService {
         LocalDate endOfMonth = now.with(TemporalAdjusters.lastDayOfMonth());
 
         BigDecimal totalRevenue = (!isExecutive || warehouse) ? null
-                : paymentRepository.getTotalPaymentsBetweenDates(startOfMonth, endOfMonth);
+                : paymentRepository.getTotalPaymentsBetweenDatesByStoreId(storeId, startOfMonth, endOfMonth);
         if (isExecutive && !warehouse && totalRevenue == null) totalRevenue = BigDecimal.ZERO;
 
-        long totalOrders = orderRepository.count();
-        Long totalCustomers = warehouse ? null : customerRepository.count();
+        long totalOrders = orderRepository.countByStoreId(storeId);
+        Long totalCustomers = warehouse ? null : customerRepository.countByStoreId(storeId);
         // Preserve the dashboard's existing <10 threshold (catalogue alerts use reorderLevel).
-        long lowStockProducts = productRepository.countByStockQuantityLessThan(10);
+        long lowStockProducts = productRepository.countByStoreIdAndStockQuantityLessThan(storeId, 10);
         BigDecimal distributorPaymentsTotal = (!isExecutive || warehouse) ? null : distributorPaymentRepository
-                .getTotalDistributorPaymentsBetweenDates(startOfMonth, endOfMonth);
-        BigDecimal totalReceivables = (!isExecutive || warehouse) ? null : orderRepository.getTotalBalance();
-        BigDecimal totalPayables = (!isExecutive || warehouse) ? null : purchaseOrderRepository.getTotalBalance();
+                .getTotalDistributorPaymentsBetweenDatesByStoreId(storeId, startOfMonth, endOfMonth);
+        BigDecimal totalReceivables = (!isExecutive || warehouse) ? null : orderRepository.getTotalBalanceByStoreId(storeId);
+        BigDecimal totalPayables = (!isExecutive || warehouse) ? null : purchaseOrderRepository.getTotalBalanceByStoreId(storeId);
 
         var recentPage = PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt"));
         List<OrderDTO> recentOrders = warehouse ? null
                 : (accessControlService.isSales(currentUser)
-                    ? orderRepository.findByCreatedByUsername(currentUser.getUsername(), recentPage)
-                    : orderRepository.findAll(recentPage))
+                    ? orderRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), recentPage)
+                    : orderRepository.findByStoreId(storeId, recentPage))
                     .stream()
                     .map(orderMapper::toDTO)
                     .collect(Collectors.toList());
@@ -84,7 +87,7 @@ public class DashboardServiceImpl implements DashboardService {
             orderStatusBreakdown.put(status.name(), 0L);
         }
 
-        orderRepository.countByStatus().forEach(row ->
+        orderRepository.countByStatusAndStoreId(storeId).forEach(row ->
                 orderStatusBreakdown.put(row.getStatus().name(), row.getCount()));
         long pendingOrders = orderStatusBreakdown.get(Order.OrderStatus.PENDING.name());
 
@@ -96,7 +99,7 @@ public class DashboardServiceImpl implements DashboardService {
                 LocalDate monthStart = monthDate.with(TemporalAdjusters.firstDayOfMonth());
                 LocalDate monthEnd = monthDate.with(TemporalAdjusters.lastDayOfMonth());
                 String monthLabel = monthDate.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
-                BigDecimal rev = i == 0 ? totalRevenue : paymentRepository.getTotalPaymentsBetweenDates(monthStart, monthEnd);
+                BigDecimal rev = i == 0 ? totalRevenue : paymentRepository.getTotalPaymentsBetweenDatesByStoreId(storeId, monthStart, monthEnd);
                 monthlyRevenue.put(monthLabel, rev != null ? rev : BigDecimal.ZERO);
             }
         }
@@ -104,7 +107,7 @@ public class DashboardServiceImpl implements DashboardService {
         List<DashboardDTO.ProductSalesDTO> topProducts = null;
         if (!warehouse) {
             topProducts = orderRepository
-                    .findTopProductSales(Order.OrderStatus.CANCELLED, PageRequest.of(0, 5)).stream()
+                    .findTopProductSalesByStoreId(storeId, Order.OrderStatus.CANCELLED, PageRequest.of(0, 5)).stream()
                     .map(row -> new DashboardDTO.ProductSalesDTO(
                             row.getProductName(),
                             row.getQuantitySold(),

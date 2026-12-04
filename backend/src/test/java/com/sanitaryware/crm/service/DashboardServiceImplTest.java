@@ -5,7 +5,10 @@ import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.*;
+import com.sanitaryware.crm.security.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -53,17 +56,27 @@ class DashboardServiceImplTest {
     @InjectMocks
     private DashboardServiceImpl dashboardService;
 
+    @BeforeEach
+    void setTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void salesDashboardNeverQueriesOtherUsersRecentOrders() {
         var sales = new com.sanitaryware.crm.entity.User();
         sales.setUsername("sales-a");
         when(accessControlService.currentUser()).thenReturn(sales);
         when(accessControlService.isSales(sales)).thenReturn(true);
-        when(orderRepository.findByCreatedByUsername(eq("sales-a"), any()))
+        when(orderRepository.findByStoreIdAndCreatedByUsername(eq(1L), eq("sales-a"), any()))
                 .thenReturn(new PageImpl<>(List.of()));
 
         assertTrue(dashboardService.getDashboardStats().getRecentOrders().isEmpty());
-        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).findAll(any(PageRequest.class));
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).findByStoreId(eq(1L), any(PageRequest.class));
     }
 
     @Test
@@ -71,16 +84,16 @@ class DashboardServiceImplTest {
         var admin = new User();
         admin.setRole(User.UserRole.ADMIN);
         when(accessControlService.currentUser()).thenReturn(admin);
-        when(paymentRepository.getTotalPaymentsBetweenDates(any(), any())).thenReturn(BigDecimal.valueOf(50000));
-        when(orderRepository.count()).thenReturn(10L);
-        when(orderRepository.countByStatus()).thenReturn(Collections.emptyList());
-        when(customerRepository.count()).thenReturn(25L);
-        when(productRepository.countByStockQuantityLessThan(10)).thenReturn(1L);
-        when(distributorPaymentRepository.getTotalDistributorPaymentsBetweenDates(any(), any())).thenReturn(BigDecimal.ZERO);
-        when(orderRepository.getTotalBalance()).thenReturn(BigDecimal.valueOf(125));
-        when(orderRepository.findTopProductSales(eq(Order.OrderStatus.CANCELLED), any())).thenReturn(List.of());
-        when(purchaseOrderRepository.getTotalBalance()).thenReturn(BigDecimal.valueOf(75));
-        when(orderRepository.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(paymentRepository.getTotalPaymentsBetweenDatesByStoreId(eq(1L), any(), any())).thenReturn(BigDecimal.valueOf(50000));
+        when(orderRepository.countByStoreId(1L)).thenReturn(10L);
+        when(orderRepository.countByStatusAndStoreId(1L)).thenReturn(Collections.emptyList());
+        when(customerRepository.countByStoreId(1L)).thenReturn(25L);
+        when(productRepository.countByStoreIdAndStockQuantityLessThan(1L, 10)).thenReturn(1L);
+        when(distributorPaymentRepository.getTotalDistributorPaymentsBetweenDatesByStoreId(eq(1L), any(), any())).thenReturn(BigDecimal.ZERO);
+        when(orderRepository.getTotalBalanceByStoreId(1L)).thenReturn(BigDecimal.valueOf(125));
+        when(orderRepository.findTopProductSalesByStoreId(eq(1L), eq(Order.OrderStatus.CANCELLED), any())).thenReturn(List.of());
+        when(purchaseOrderRepository.getTotalBalanceByStoreId(1L)).thenReturn(BigDecimal.valueOf(75));
+        when(orderRepository.findByStoreId(eq(1L), any(PageRequest.class))).thenReturn(new PageImpl<>(Collections.emptyList()));
 
         DashboardDTO stats = dashboardService.getDashboardStats();
 
@@ -105,9 +118,9 @@ class DashboardServiceImplTest {
         var warehouse = new User();
         warehouse.setRole(User.UserRole.WAREHOUSE);
         when(accessControlService.currentUser()).thenReturn(warehouse);
-        when(orderRepository.count()).thenReturn(7L);
-        when(orderRepository.countByStatus()).thenReturn(Collections.emptyList());
-        when(productRepository.countByStockQuantityLessThan(10)).thenReturn(2L);
+        when(orderRepository.countByStoreId(1L)).thenReturn(7L);
+        when(orderRepository.countByStatusAndStoreId(1L)).thenReturn(Collections.emptyList());
+        when(productRepository.countByStoreIdAndStockQuantityLessThan(1L, 10)).thenReturn(2L);
 
         DashboardDTO stats = dashboardService.getDashboardStats();
 
@@ -129,10 +142,10 @@ class DashboardServiceImplTest {
             assertFalse(json.contains("\"" + sensitiveField + "\""), sensitiveField + " must not be serialized");
         }
         org.mockito.Mockito.verifyNoInteractions(paymentRepository, distributorPaymentRepository, purchaseOrderRepository);
-        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).getTotalBalance();
-        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).findAll(any(PageRequest.class));
-        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).findTopProductSales(any(), any());
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).getTotalBalanceByStoreId(any());
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).findByStoreId(any(), any(PageRequest.class));
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never()).findTopProductSalesByStoreId(any(), any(), any());
         org.mockito.Mockito.verifyNoInteractions(orderMapper);
-        org.mockito.Mockito.verify(customerRepository, org.mockito.Mockito.never()).count();
+        org.mockito.Mockito.verify(customerRepository, org.mockito.Mockito.never()).countByStoreId(any());
     }
 }

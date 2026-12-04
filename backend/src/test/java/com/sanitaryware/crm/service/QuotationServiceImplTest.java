@@ -8,6 +8,9 @@ import com.sanitaryware.crm.entity.QuotationItem;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.mapper.QuotationMapper;
 import com.sanitaryware.crm.repository.QuotationRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -44,6 +47,16 @@ class QuotationServiceImplTest {
     @InjectMocks
     private QuotationServiceImpl quotationService;
 
+    @BeforeEach
+    void setUpTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void tearDownTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void createQuotation_ValidItems_CalculatesTotalCorrectly() {
         QuotationDTO dto = new QuotationDTO();
@@ -71,7 +84,7 @@ class QuotationServiceImplTest {
         when(quotationMapper.toEntity(dto)).thenReturn(quotation);
         when(accessControlService.currentUser()).thenReturn(new User());
         when(quotationMapper.toItemEntity(any(), any())).thenReturn(item);
-        when(quotationRepository.findByQuotationNumber(anyString())).thenReturn(Optional.empty());
+        when(quotationRepository.findByQuotationNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
         when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> inv.getArgument(0));
         when(quotationMapper.toDTO(any(Quotation.class))).thenReturn(new QuotationDTO());
 
@@ -127,7 +140,7 @@ class QuotationServiceImplTest {
         when(accessControlService.currentUser()).thenReturn(new User());
         when(quotationMapper.toItemEntity(eq(item1), any())).thenReturn(qi1);
         when(quotationMapper.toItemEntity(eq(item2), any())).thenReturn(qi2);
-        when(quotationRepository.findByQuotationNumber(anyString())).thenReturn(Optional.empty());
+        when(quotationRepository.findByQuotationNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
         when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> inv.getArgument(0));
         when(quotationMapper.toDTO(any(Quotation.class))).thenReturn(new QuotationDTO());
 
@@ -160,7 +173,7 @@ class QuotationServiceImplTest {
         quotation.setId(1L);
         quotation.setStatus(Quotation.QuotationStatus.DRAFT);
 
-        when(quotationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(quotation));
+        when(quotationRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(quotation));
         when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> inv.getArgument(0));
         when(quotationMapper.toDTO(any(Quotation.class))).thenReturn(new QuotationDTO());
 
@@ -174,6 +187,7 @@ class QuotationServiceImplTest {
     void acceptQuotationByShareToken_RejectedQuotation_ThrowsConflict() {
         Quotation quotation = new Quotation();
         quotation.setId(5L);
+        quotation.setStoreId(1L);
         quotation.setShareToken("share-rejected");
         quotation.setStatus(Quotation.QuotationStatus.REJECTED);
         quotation.setValidUntil(LocalDate.now().plusDays(5));
@@ -192,6 +206,7 @@ class QuotationServiceImplTest {
     void acceptQuotationByShareToken_ExpiredValidUntil_ThrowsConflict() {
         Quotation quotation = new Quotation();
         quotation.setId(6L);
+        quotation.setStoreId(1L);
         quotation.setShareToken("share-expired-date");
         quotation.setStatus(Quotation.QuotationStatus.SENT);
         quotation.setValidUntil(LocalDate.now().minusDays(1));
@@ -232,7 +247,7 @@ class QuotationServiceImplTest {
         when(quotationMapper.toEntity(dto)).thenReturn(quotation);
         when(accessControlService.currentUser()).thenReturn(new User());
         when(quotationMapper.toItemEntity(any(), any())).thenReturn(item);
-        when(quotationRepository.findByQuotationNumber(anyString())).thenReturn(Optional.empty());
+        when(quotationRepository.findByQuotationNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
         when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> inv.getArgument(0));
         when(quotationMapper.toDTO(any(Quotation.class))).thenReturn(new QuotationDTO());
 

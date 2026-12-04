@@ -2,6 +2,7 @@ package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.entity.AuditLog;
 import com.sanitaryware.crm.repository.AuditLogRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -38,7 +39,9 @@ public class AuditServiceImpl implements AuditService {
                 ? details.substring(0, MAX_DETAILS_LENGTH)
                 : details;
         try {
+            Long contextStoreId = TenantContext.getStoreId();
             AuditLog auditLog = AuditLog.builder()
+                    .storeId(contextStoreId != null ? contextStoreId : 1L)
                     .actorUsername(actorUsername != null ? actorUsername : "system")
                     .action(action)
                     .entityType(entityType)
@@ -65,7 +68,10 @@ public class AuditServiceImpl implements AuditService {
     @Override
     @Transactional(readOnly = true)
     public Page<AuditLog> getAuditLogs(com.sanitaryware.crm.dto.AuditLogFilterDTO filter, Pageable pageable) {
-        return auditLogRepository.findAll(com.sanitaryware.crm.repository.specification.AuditLogSpecification.withFilters(filter), pageable);
+        Long storeId = TenantContext.requireStoreId();
+        return auditLogRepository.findAll(
+                com.sanitaryware.crm.repository.specification.AuditLogSpecification.withFilters(filter, storeId),
+                pageable);
     }
 
     private String getCurrentUsername() {

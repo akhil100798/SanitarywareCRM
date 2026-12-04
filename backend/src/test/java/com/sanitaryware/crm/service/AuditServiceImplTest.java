@@ -2,6 +2,9 @@ package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.entity.AuditLog;
 import com.sanitaryware.crm.repository.AuditLogRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -27,6 +30,16 @@ class AuditServiceImplTest {
 
     @InjectMocks
     private AuditServiceImpl auditService;
+
+    @BeforeEach
+    void setTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
 
     @Test
     void logEvent_SavesAuditLogSuccessfully() {

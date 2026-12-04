@@ -93,11 +93,15 @@ public class WhatsAppWebhookController {
         String recipient = statusNode.path("recipient_id").asText("unknown");
         String errorDetail = extractErrors(statusNode.path("errors"));
 
+        Long resolvedStoreId = 1L;
         if (externalId != null && !externalId.isBlank()) {
             Optional<NotificationDispatchLog> existingOpt = dispatchLogRepository
                     .findTopByExternalMessageIdOrderByIdDesc(externalId);
             if (existingOpt.isPresent()) {
                 NotificationDispatchLog existing = existingOpt.get();
+                if (existing.getStoreId() != null) {
+                    resolvedStoreId = existing.getStoreId();
+                }
                 existing.setDeliveryStatus(mappedStatus);
                 if (errorDetail != null) {
                     existing.setErrorDetail(errorDetail);
@@ -110,6 +114,7 @@ public class WhatsAppWebhookController {
         }
 
         dispatchLogRepository.save(NotificationDispatchLog.builder()
+                .storeId(resolvedStoreId)
                 .channel("WHATSAPP")
                 .recipient(recipient)
                 .subject("Meta Webhook Delivery Status")

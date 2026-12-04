@@ -3,6 +3,9 @@ package com.sanitaryware.crm.service;
 import com.sanitaryware.crm.dto.ReportDTO;
 import com.sanitaryware.crm.entity.*;
 import com.sanitaryware.crm.repository.*;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -40,6 +43,16 @@ class ReportServiceImplTest {
     @InjectMocks
     private ReportServiceImpl reportService;
 
+    @BeforeEach
+    void setUpTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void tearDownTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void getSalesSummary_CalculatesAccurately() {
         Order order1 = new Order();
@@ -62,7 +75,7 @@ class ReportServiceImplTest {
         order2.setTotal(BigDecimal.valueOf(2360));
         order2.setStatus(Order.OrderStatus.DELIVERED);
 
-        when(orderRepository.findAll()).thenReturn(List.of(order1, order2));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order1, order2));
 
         ReportDTO.SalesSummaryReport report = reportService.getSalesSummary(null, null, null, null);
 
@@ -88,8 +101,8 @@ class ReportServiceImplTest {
         o1.setPaidAmount(BigDecimal.valueOf(2000));
         o1.setBalanceAmount(BigDecimal.valueOf(3000));
 
-        when(customerRepository.findAll()).thenReturn(List.of(c1));
-        when(orderRepository.findByCustomerId(10L)).thenReturn(List.of(o1));
+        when(customerRepository.findByStoreId(1L)).thenReturn(List.of(c1));
+        when(orderRepository.findByStoreIdAndCustomerId(1L, 10L)).thenReturn(List.of(o1));
 
         ReportDTO.CustomerOutstandingReport report = reportService.getCustomerOutstanding(null);
 
@@ -112,8 +125,8 @@ class ReportServiceImplTest {
         po1.setTotal(BigDecimal.valueOf(20000));
         po1.setPaidAmount(BigDecimal.valueOf(5000));
 
-        when(distributorRepository.findAll()).thenReturn(List.of(d1));
-        when(purchaseOrderRepository.findByDistributorId(20L)).thenReturn(List.of(po1));
+        when(distributorRepository.findByStoreId(1L)).thenReturn(List.of(d1));
+        when(purchaseOrderRepository.findByStoreIdAndDistributorId(1L, 20L)).thenReturn(List.of(po1));
 
         ReportDTO.DistributorOutstandingReport report = reportService.getDistributorOutstanding(null);
 
@@ -140,7 +153,7 @@ class ReportServiceImplTest {
         p2.setPurchasePrice(BigDecimal.valueOf(500));
         p2.setIsActive(true);
 
-        when(productRepository.findAll()).thenReturn(List.of(p1, p2));
+        when(productRepository.findByStoreId(1L)).thenReturn(List.of(p1, p2));
 
         ReportDTO.InventorySummaryReport report = reportService.getInventorySummary(null, null);
 
@@ -177,7 +190,7 @@ class ReportServiceImplTest {
         item.setLineTotal(BigDecimal.valueOf(10000));
         order.setItems(List.of(item));
 
-        when(orderRepository.findAll()).thenReturn(List.of(order));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order));
 
         ReportDTO.GstTaxSummaryReport report = reportService.getGstTaxSummary(null, null);
 
@@ -208,7 +221,7 @@ class ReportServiceImplTest {
         c.setGstNumber("@27ATTACK");
         order.setCustomer(c);
 
-        when(orderRepository.findAll()).thenReturn(List.of(order));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order));
 
         byte[] csv = reportService.exportGstTaxSummary(null, null, "csv");
         String csvContent = new String(csv);
@@ -230,7 +243,7 @@ class ReportServiceImplTest {
         c1.setPhoneNumber("9998887776");
         c1.setCustomerType(Customer.CustomerType.CONTRACTOR);
 
-        when(customerRepository.findAll()).thenReturn(List.of(c1));
+        when(customerRepository.findByStoreId(1L)).thenReturn(List.of(c1));
 
         Order o1 = new Order();
         o1.setId(1L);
@@ -248,7 +261,7 @@ class ReportServiceImplTest {
         o2.setPaidAmount(BigDecimal.valueOf(10000));
         o2.setStatus(Order.OrderStatus.DELIVERED);
 
-        when(orderRepository.findAll()).thenReturn(List.of(o1, o2));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(o1, o2));
 
         ReportDTO.PaymentAgingReport report = reportService.getPaymentAgingReport(null);
 
@@ -271,8 +284,8 @@ class ReportServiceImplTest {
         p.setStockQuantity(15);
         p.setPurchasePrice(BigDecimal.valueOf(3000));
 
-        when(productRepository.findAll()).thenReturn(List.of(p));
-        when(orderRepository.findAll()).thenReturn(List.of()); // No sales ever
+        when(productRepository.findByStoreId(1L)).thenReturn(List.of(p));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of()); // No sales ever
 
         ReportDTO.DeadStockReport report = reportService.getDeadStockReport(60);
 
@@ -305,7 +318,7 @@ class ReportServiceImplTest {
         order.setStatus(Order.OrderStatus.DELIVERED);
         order.setItems(List.of(item));
 
-        when(orderRepository.findAll()).thenReturn(List.of(order));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order));
 
         ReportDTO.BrandMarginReport report = reportService.getBrandMarginReport(null, null);
 
@@ -338,7 +351,7 @@ class ReportServiceImplTest {
         cancelledOrder.setTotal(BigDecimal.valueOf(5900));
         cancelledOrder.setStatus(Order.OrderStatus.CANCELLED);
 
-        when(orderRepository.findAll()).thenReturn(List.of(confirmedOrder, cancelledOrder));
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(confirmedOrder, cancelledOrder));
 
         ReportDTO.SalesSummaryReport sales = reportService.getSalesSummary(null, null, null, null);
         assertEquals(1, sales.getTotalOrders());
@@ -371,7 +384,7 @@ class ReportServiceImplTest {
         cancelledPo.setBalanceAmount(BigDecimal.valueOf(8000));
         cancelledPo.setStatus(PurchaseOrder.POStatus.CANCELLED);
 
-        when(purchaseOrderRepository.findAll()).thenReturn(List.of(orderedPo, cancelledPo));
+        when(purchaseOrderRepository.findByStoreId(1L)).thenReturn(List.of(orderedPo, cancelledPo));
 
         ReportDTO.PurchaseSummaryReport purchases = reportService.getPurchaseSummary(null, null, null, null);
         assertEquals(1, purchases.getTotalOrders());

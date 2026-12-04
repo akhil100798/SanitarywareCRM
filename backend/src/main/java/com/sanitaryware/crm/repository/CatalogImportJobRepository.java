@@ -11,9 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface CatalogImportJobRepository extends JpaRepository<CatalogImportJob, String> {
+
+    Optional<CatalogImportJob> findByJobIdAndStoreId(String jobId, Long storeId);
 
     List<CatalogImportJob> findByStatusIn(Collection<String> statuses);
 

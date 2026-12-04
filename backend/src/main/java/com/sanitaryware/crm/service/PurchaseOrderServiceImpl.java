@@ -1,6 +1,6 @@
 package com.sanitaryware.crm.service;
 
-import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.PurchaseOrderDTO;
 import com.sanitaryware.crm.entity.Distributor;
 import com.sanitaryware.crm.entity.Product;
@@ -11,8 +11,9 @@ import com.sanitaryware.crm.mapper.PurchaseOrderMapper;
 import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -42,11 +43,19 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final InventoryService inventoryService;
     private final FinancialConsistencyService financialConsistency;
 
+    @Autowired(required = false)
+    private StoreCacheEvictor storeCacheEvictor;
+
+    private void evictDashboard(Long storeId) {
+        if (storeCacheEvictor != null) {
+            storeCacheEvictor.evictDashboardStatsForStore(storeId);
+        }
+    }
+
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO createPurchaseOrder(PurchaseOrderDTO dto) {
         if (dto.getItems() == null || dto.getItems().isEmpty()) {
             throw new IllegalArgumentException("Purchase order must contain at least one item line");
@@ -58,6 +67,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
         Distributor distributor = resolveDistributor(dto.getDistributorId());
         PurchaseOrder po = purchaseOrderMapper.toEntity(dto);
+        po.setStoreId(TenantContext.requireStoreId());
         po.setDistributor(distributor);
         PurchaseOrder.POStatus requestedStatus = requestedStatus(dto.getStatus(), po.getStatus());
         if (requestedStatus == PurchaseOrder.POStatus.RECEIVED) po.setStatus(PurchaseOrder.POStatus.DRAFT);
@@ -101,12 +111,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         auditService.logEvent("CREATE", "PURCHASE_ORDER", savedPo.getId(),
                 "Created Purchase Order " + savedPo.getPoNumber() + " with total Rs. " + savedPo.getTotal());
 
+        evictDashboard(savedPo.getStoreId());
         return purchaseOrderMapper.toDTO(savedPo);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO updatePurchaseOrder(Long id, PurchaseOrderDTO dto) {
         PurchaseOrder existingPo = locks.purchaseOrder(id, dto.getDistributorId());
         financialConsistency.requireConsistent(existingPo);
@@ -174,24 +184,26 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         auditService.logEvent("UPDATE", "PURCHASE_ORDER", updatedPo.getId(),
                 "Updated Purchase Order " + updatedPo.getPoNumber() + " (total Rs. " + updatedPo.getTotal() + ")");
 
+        evictDashboard(updatedPo.getStoreId());
         return purchaseOrderMapper.toDTO(updatedPo);
     }
 
     @Override
     public PurchaseOrderDTO getPurchaseOrderById(Long id) {
-        PurchaseOrder po = purchaseOrderRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        PurchaseOrder po = purchaseOrderRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Order not found with id: " + id));
         return purchaseOrderMapper.toDTO(po);
     }
 
     @Override
     public Page<PurchaseOrderDTO> getAllPurchaseOrders(Pageable pageable) {
-        return purchaseOrderRepository.findAll(pageable).map(purchaseOrderMapper::toDTO);
+        Long storeId = TenantContext.requireStoreId();
+        return purchaseOrderRepository.findByStoreId(storeId, pageable).map(purchaseOrderMapper::toDTO);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deletePurchaseOrder(Long id) {
         PurchaseOrder po = locks.purchaseOrder(id, null);
         financialConsistency.requireConsistent(po);
@@ -207,11 +219,11 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         auditService.logEvent("DELETE", "PURCHASE_ORDER", id,
                 "Deleted Purchase Order " + po.getPoNumber());
+        evictDashboard(po.getStoreId());
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO updateStatus(Long id, String statusString) {
         if (statusString == null || statusString.trim().isEmpty()) {
             throw new IllegalArgumentException("Status string cannot be empty");
@@ -245,12 +257,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         auditService.logEvent("STATUS_CHANGE", "PURCHASE_ORDER", id,
                 "Changed status of Purchase Order " + po.getPoNumber() + " to " + newStatus);
 
+        evictDashboard(saved.getStoreId());
         return purchaseOrderMapper.toDTO(saved);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public PurchaseOrderDTO receivePurchaseOrder(Long id) {
         PurchaseOrder po = locks.purchaseOrder(id, null);
         financialConsistency.requireConsistent(po);
@@ -309,31 +321,35 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         auditService.logEvent("RECEIVE_PO", "PURCHASE_ORDER", savedPo.getId(),
                 "Received Purchase Order " + savedPo.getPoNumber() + " with total Rs. " + savedPo.getTotal() + " (updated stock and distributor balance)");
 
+        evictDashboard(savedPo.getStoreId());
         return purchaseOrderMapper.toDTO(savedPo);
     }
 
     @Override
     public List<PurchaseOrderDTO> getPurchaseOrdersByDistributor(Long distributorId) {
-        return purchaseOrderRepository.findByDistributorId(distributorId).stream()
+        Long storeId = TenantContext.requireStoreId();
+        return purchaseOrderRepository.findByStoreIdAndDistributorId(storeId, distributorId).stream()
                 .map(purchaseOrderMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     public byte[] getPurchaseOrderPdf(Long id) {
-        PurchaseOrder po = purchaseOrderRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        PurchaseOrder po = purchaseOrderRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Order not found with id: " + id));
         return pdfGeneratorService.generatePurchaseOrderPdf(po);
     }
 
     @Override
     public String generatePoNumber() {
+        Long storeId = TenantContext.requireStoreId();
         LocalDateTime now = LocalDateTime.now();
         String prefix = "PO-" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         for (int attempts = 0; attempts < 10; attempts++) {
             String random = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
             String candidate = prefix + "-" + random;
-            if (purchaseOrderRepository.findByPoNumber(candidate).isEmpty()) {
+            if (purchaseOrderRepository.findByPoNumberAndStoreId(candidate, storeId).isEmpty()) {
                 return candidate;
             }
         }
@@ -361,7 +377,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         if (productId == null) {
             throw new ResourceNotFoundException("Product not found");
         }
-        return productRepository.findById(productId)
+        Long storeId = TenantContext.requireStoreId();
+        return productRepository.findByIdAndStoreId(productId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Product not found with id: " + productId));
     }

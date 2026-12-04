@@ -18,12 +18,14 @@ import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.UserRepository;
+import com.sanitaryware.crm.security.TenantUserDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,6 +57,7 @@ class IdempotencyIntegrationTest {
     @Autowired private DistributorPaymentRepository distributorPaymentRepository;
 
     private String adminUsername;
+    private TenantUserDetails adminPrincipal;
     private Product savedProduct;
     private Customer savedCustomer;
     private Distributor savedDistributor;
@@ -64,6 +67,7 @@ class IdempotencyIntegrationTest {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         adminUsername = "idem_admin_" + suffix;
         User admin = new User();
+        admin.setStoreId(1L);
         admin.setUsername(adminUsername);
         admin.setPassword("$2a$10$dummyhashedpasswordvalue1234567890123456789012345678");
         admin.setEmail(adminUsername + "@store.local");
@@ -71,18 +75,23 @@ class IdempotencyIntegrationTest {
         admin.setRole(User.UserRole.ADMIN);
         admin.setIsActive(true);
         userRepository.save(admin);
+        adminPrincipal = new TenantUserDetails(adminUsername, "unused", true, true, true, true,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")), 1L);
 
         Brand brand = new Brand();
+        brand.setStoreId(1L);
         brand.setName("Brand-" + suffix);
         brand.setIsActive(true);
         brand = brandRepository.save(brand);
 
         Category category = new Category();
+        category.setStoreId(1L);
         category.setName("Cat-" + suffix);
         category.setIsActive(true);
         category = categoryRepository.save(category);
 
         Product product = new Product();
+        product.setStoreId(1L);
         product.setSku("SKU-" + suffix);
         product.setName("Wall Hung WC " + suffix);
         product.setBrand(brand);
@@ -94,12 +103,14 @@ class IdempotencyIntegrationTest {
         savedProduct = productRepository.save(product);
 
         Customer customer = new Customer();
+        customer.setStoreId(1L);
         customer.setName("Customer " + suffix);
         customer.setPhoneNumber("98" + String.valueOf(10000000 + Math.abs(suffix.hashCode() % 89999999)));
         customer.setCustomerType(Customer.CustomerType.RETAIL);
         savedCustomer = customerRepository.save(customer);
 
         Distributor distributor = new Distributor();
+        distributor.setStoreId(1L);
         distributor.setName("Distributor " + suffix);
         distributor.setPhoneNumber("97" + String.valueOf(10000000 + Math.abs(suffix.hashCode() % 89999999)));
         distributor.setOutstandingBalance(new BigDecimal("5000.00"));
@@ -124,7 +135,7 @@ class IdempotencyIntegrationTest {
         payload.setItems(List.of(item));
 
         MvcResult first = mockMvc.perform(post("/api/orders")
-                        .with(SecurityMockMvcRequestPostProcessors.user(adminUsername).roles("ADMIN"))
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
@@ -137,7 +148,7 @@ class IdempotencyIntegrationTest {
 
         // Exact retry with same Idempotency-Key returns identical order without deducting stock twice
         MvcResult replay = mockMvc.perform(post("/api/orders")
-                        .with(SecurityMockMvcRequestPostProcessors.user(adminUsername).roles("ADMIN"))
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
@@ -153,7 +164,7 @@ class IdempotencyIntegrationTest {
         // Reusing key with mutated payload returns 409 Conflict
         payload.getItems().get(0).setQuantity(5);
         mockMvc.perform(post("/api/orders")
-                        .with(SecurityMockMvcRequestPostProcessors.user(adminUsername).roles("ADMIN"))
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
@@ -173,7 +184,7 @@ class IdempotencyIntegrationTest {
         payload.setNotes("Supplier advance");
 
         MvcResult first = mockMvc.perform(post("/api/distributor-payments")
-                        .with(SecurityMockMvcRequestPostProcessors.user(adminUsername).roles("ADMIN"))
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
@@ -186,7 +197,7 @@ class IdempotencyIntegrationTest {
                 distributorRepository.findById(savedDistributor.getId()).orElseThrow().getOutstandingBalance()));
 
         MvcResult replay = mockMvc.perform(post("/api/distributor-payments")
-                        .with(SecurityMockMvcRequestPostProcessors.user(adminUsername).roles("ADMIN"))
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
@@ -203,7 +214,7 @@ class IdempotencyIntegrationTest {
         // Reusing key with mutated amount triggers 409 Conflict
         payload.setAmount(new BigDecimal("1500.00"));
         mockMvc.perform(post("/api/distributor-payments")
-                        .with(SecurityMockMvcRequestPostProcessors.user(adminUsername).roles("ADMIN"))
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))

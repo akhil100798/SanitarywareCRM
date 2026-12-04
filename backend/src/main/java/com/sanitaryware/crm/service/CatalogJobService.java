@@ -10,6 +10,7 @@ import com.sanitaryware.crm.entity.CatalogImportJob;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.BrandRepository;
 import com.sanitaryware.crm.repository.CatalogImportJobRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -47,6 +48,7 @@ public class CatalogJobService {
 
     public static class CatalogJobState {
         public String jobId;
+        public Long storeId;
         public String jobType; // "PREVIEW" or "IMPORT"
         public Long brandId;
         public String brandName;
@@ -66,7 +68,8 @@ public class CatalogJobService {
     }
 
     public CatalogJobProgressDTO submitPreviewJob(Long brandId, MultipartFile file) {
-        Brand brand = brandRepository.findById(brandId)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(brandId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + brandId));
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a PDF file to upload.");
@@ -77,6 +80,7 @@ public class CatalogJobService {
 
         CatalogJobState state = new CatalogJobState();
         state.jobId = jobId;
+        state.storeId = storeId;
         state.jobType = "PREVIEW";
         state.brandId = brand.getId();
         state.brandName = brand.getName();
@@ -86,7 +90,7 @@ public class CatalogJobService {
         jobs.put(jobId, state);
         persistState(state);
 
-        executor.submit(() -> {
+        executor.submit(() -> TenantContext.runWithStore(storeId, () -> {
             try {
                 MultipartFile preservedFile = new PreservedMultipartFile(tempPath, state.fileName, file.getContentType());
                 CatalogImportPreviewResponse response = catalogPdfImportService.previewCatalog(
@@ -117,7 +121,7 @@ public class CatalogJobService {
                     Files.deleteIfExists(tempPath);
                 } catch (IOException ignored) {}
             }
-        });
+        }));
 
         cleanupOldJobs();
         return toDto(state);
@@ -125,7 +129,8 @@ public class CatalogJobService {
 
     public CatalogJobProgressDTO submitImportJob(Long brandId, MultipartFile file, String reviewedSha256,
                                                 List<String> selectedSkus, Set<String> unavailableSkus) {
-        Brand brand = brandRepository.findById(brandId)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(brandId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + brandId));
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a PDF file to upload.");
@@ -136,6 +141,7 @@ public class CatalogJobService {
 
         CatalogJobState state = new CatalogJobState();
         state.jobId = jobId;
+        state.storeId = storeId;
         state.jobType = "IMPORT";
         state.brandId = brand.getId();
         state.brandName = brand.getName();
@@ -145,7 +151,7 @@ public class CatalogJobService {
         jobs.put(jobId, state);
         persistState(state);
 
-        executor.submit(() -> {
+        executor.submit(() -> TenantContext.runWithStore(storeId, () -> {
             try {
                 MultipartFile preservedFile = new PreservedMultipartFile(tempPath, state.fileName, file.getContentType());
                 BulkUploadResponse response = catalogPdfImportService.importCatalog(
@@ -178,7 +184,7 @@ public class CatalogJobService {
                     Files.deleteIfExists(tempPath);
                 } catch (IOException ignored) {}
             }
-        });
+        }));
 
         cleanupOldJobs();
         return toDto(state);
@@ -201,11 +207,15 @@ public class CatalogJobService {
     }
 
     public CatalogJobProgressDTO getJobProgress(String jobId) {
+        Long storeId = TenantContext.requireStoreId();
         CatalogJobState state = jobs.get(jobId);
         if (state != null) {
+            if (state.storeId != null && !storeId.equals(state.storeId)) {
+                throw new ResourceNotFoundException("Catalog job not found: " + jobId);
+            }
             return toDto(state);
         }
-        return jobRepository.findById(jobId)
+        return jobRepository.findByJobIdAndStoreId(jobId, storeId)
                 .map(this::toDto)
                 .orElseThrow(() -> new ResourceNotFoundException("Catalog job not found: " + jobId));
     }
@@ -283,6 +293,9 @@ public class CatalogJobService {
         try {
             CatalogImportJob entity = jobRepository.findById(s.jobId).orElseGet(CatalogImportJob::new);
             entity.setJobId(s.jobId);
+            if (entity.getStoreId() == null) {
+                entity.setStoreId(s.storeId != null ? s.storeId : TenantContext.getStoreId());
+            }
             entity.setJobType(s.jobType);
             entity.setBrandId(s.brandId);
             entity.setBrandName(s.brandName);

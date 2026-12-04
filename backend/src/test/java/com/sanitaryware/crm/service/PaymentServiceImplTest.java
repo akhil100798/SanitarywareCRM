@@ -6,6 +6,8 @@ import com.sanitaryware.crm.entity.Payment;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +51,12 @@ class PaymentServiceImplTest {
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
     }
 
     @Test
@@ -56,7 +64,7 @@ class PaymentServiceImplTest {
         PaymentDTO payload = paymentPayload("-500.00");
         Order order = orderWithBalance("1000.00");
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(order));
         when(accessControlService.currentUser()).thenReturn(new User());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -71,7 +79,7 @@ class PaymentServiceImplTest {
         PaymentDTO payload = paymentPayload("0.00");
         Order order = orderWithBalance("1000.00");
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(order));
         when(accessControlService.currentUser()).thenReturn(new User());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -86,7 +94,7 @@ class PaymentServiceImplTest {
         PaymentDTO payload = paymentPayload("1500.00");
         Order order = orderWithBalance("1000.00");
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(order));
         when(accessControlService.currentUser()).thenReturn(new User());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -102,7 +110,7 @@ class PaymentServiceImplTest {
         Order order = orderWithBalance("1000.00");
         order.setTotal(new BigDecimal("1000.00"));
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(order));
         when(accessControlService.currentUser()).thenReturn(new User());
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -121,7 +129,7 @@ class PaymentServiceImplTest {
         Order order = orderWithBalance("1000.00");
         order.setTotal(new BigDecimal("1000.00"));
 
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(order));
         when(accessControlService.currentUser()).thenReturn(new User());
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -141,8 +149,8 @@ class PaymentServiceImplTest {
         order.setPaidAmount(new BigDecimal("1000.00"));
         order.setStatus(Order.OrderStatus.DELIVERED);
 
-        when(paymentRepository.findOrderIdById(99L)).thenReturn(Optional.of(1L));
-        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(paymentRepository.findOrderIdByIdAndStoreId(99L, 1L)).thenReturn(Optional.of(1L));
+        when(orderRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(order));
 
         com.sanitaryware.crm.exception.ConflictException ex = assertThrows(
                 com.sanitaryware.crm.exception.ConflictException.class,

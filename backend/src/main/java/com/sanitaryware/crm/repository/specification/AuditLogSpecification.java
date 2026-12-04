@@ -12,12 +12,20 @@ import java.util.List;
 public class AuditLogSpecification {
 
     public static Specification<AuditLog> withFilters(AuditLogFilterDTO filter) {
-        return (root, query, criteriaBuilder) -> {
-            if (filter == null) {
-                return criteriaBuilder.conjunction();
-            }
+        return withFilters(filter, null);
+    }
 
+    public static Specification<AuditLog> withFilters(AuditLogFilterDTO filter, Long storeId) {
+        return (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (storeId != null) {
+                predicates.add(criteriaBuilder.equal(root.get("storeId"), storeId));
+            }
+            if (filter == null) {
+                return predicates.isEmpty()
+                        ? criteriaBuilder.conjunction()
+                        : criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+            }
 
             if (StringUtils.hasText(filter.getActor())) {
                 String actorPattern = "%" + filter.getActor().trim().toLowerCase() + "%";

@@ -7,6 +7,7 @@ export interface components {
   schemas: {
     AuditLog: {
       id?: number;
+      storeId?: number;
       actorUsername?: string;
       action?: string;
       entityType?: string;
@@ -205,7 +206,7 @@ export interface components {
       password: string;
       fullName: string;
       phoneNumber?: string;
-      role: "ADMIN" | "MANAGER" | "SALES" | "WAREHOUSE";
+      role: "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "SALES" | "WAREHOUSE";
     };
     CustomerAgingItem: {
       customerId?: number;
@@ -455,6 +456,7 @@ export interface components {
     };
     NotificationDispatchLog: {
       id?: number;
+      storeId?: number;
       channel?: string;
       recipient?: string;
       subject?: string;
@@ -511,120 +513,120 @@ export interface components {
       notes?: string;
     };
     PageAuditLog: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["AuditLog"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageCustomerDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["CustomerDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageDistributorDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["DistributorDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageDistributorPaymentDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["DistributorPaymentDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageNotificationDispatchLog: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["NotificationDispatchLog"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageOrderDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["OrderDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageProductDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["ProductDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PagePurchaseOrderDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["PurchaseOrderDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageQuotationDTO: {
-      totalPages?: number;
       totalElements?: number;
+      totalPages?: number;
       first?: boolean;
       last?: boolean;
       size?: number;
       content?: Array<components['schemas']["QuotationDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      pageable?: components['schemas']["PageableObject"];
       numberOfElements?: number;
+      pageable?: components['schemas']["PageableObject"];
       empty?: boolean;
     };
     PageableObject: {
@@ -972,7 +974,7 @@ export interface components {
       newPassword?: string;
     };
     UpdateUserAccessRequest: {
-      role: "ADMIN" | "MANAGER" | "SALES" | "WAREHOUSE";
+      role: "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "SALES" | "WAREHOUSE";
       active: boolean;
     };
     UserAdminDTO: {
@@ -1282,6 +1284,16 @@ export interface paths {
     "/api/distributors/{id}/toggle-status": {
       patch: {
         response: components['schemas']["DistributorDTO"];
+      };
+    };
+    "/api/files/download/stores/{storeId}/{type}/{fileName}": {
+      get: {
+        response: Blob | string;
+      };
+    };
+    "/api/files/download/stores/{storeId}/{type}/{subType}/{fileName}": {
+      get: {
+        response: Blob | string;
       };
     };
     "/api/files/download/{type}/{fileName}": {

@@ -5,6 +5,7 @@ import com.sanitaryware.crm.dto.UpdateUserAccessRequest;
 import com.sanitaryware.crm.dto.UserAdminDTO;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.UserRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -29,7 +30,8 @@ public class UserManagementServiceImpl implements UserManagementService {
     @Transactional(readOnly = true)
     public List<UserAdminDTO> listUsers() {
         User actor = currentUser();
-        return userRepository.findAll(Sort.by(Sort.Direction.ASC, "username")).stream()
+        Long storeId = resolveActorStoreId(actor);
+        return userRepository.findByStoreId(storeId, Sort.by(Sort.Direction.ASC, "username")).stream()
                 .filter(user -> actor.getRole() == User.UserRole.ADMIN
                         || user.getRole() == User.UserRole.SALES
                         || user.getRole() == User.UserRole.WAREHOUSE)
@@ -41,6 +43,7 @@ public class UserManagementServiceImpl implements UserManagementService {
     @Transactional
     public UserAdminDTO createUser(CreateManagedUserRequest request) {
         User actor = currentUser();
+        Long storeId = resolveActorStoreId(actor);
         requireManageableRole(actor, request.getRole());
         String username = request.getUsername().trim();
         String email = request.getEmail().trim();
@@ -52,6 +55,7 @@ public class UserManagementServiceImpl implements UserManagementService {
         }
 
         User user = new User();
+        user.setStoreId(storeId);
         user.setUsername(username);
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
@@ -69,7 +73,8 @@ public class UserManagementServiceImpl implements UserManagementService {
     @Transactional
     public UserAdminDTO updateAccess(Long userId, UpdateUserAccessRequest request) {
         User actor = currentUser();
-        User user = userRepository.findById(userId)
+        Long storeId = resolveActorStoreId(actor);
+        User user = userRepository.findByIdAndStoreId(userId, storeId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
         requireManageableRole(actor, user.getRole());
         requireManageableRole(actor, request.getRole());
@@ -77,7 +82,7 @@ public class UserManagementServiceImpl implements UserManagementService {
         boolean remainsActiveAdmin = user.getRole() == User.UserRole.ADMIN
                 && Boolean.TRUE.equals(user.getIsActive())
                 && (request.getRole() != User.UserRole.ADMIN || !request.getActive());
-        if (remainsActiveAdmin && userRepository.findActiveByRoleForUpdate(User.UserRole.ADMIN).size() <= 1) {
+        if (remainsActiveAdmin && userRepository.findActiveByStoreIdAndRoleForUpdate(storeId, User.UserRole.ADMIN).size() <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "At least one active administrator must remain");
         }
 
@@ -103,7 +108,17 @@ public class UserManagementServiceImpl implements UserManagementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
     }
 
+    private Long resolveActorStoreId(User actor) {
+        if (actor != null && actor.getStoreId() != null) {
+            return actor.getStoreId();
+        }
+        return TenantContext.requireStoreId();
+    }
+
     private void requireManageableRole(User actor, User.UserRole role) {
+        if (role == User.UserRole.SUPER_ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot manage this user role");
+        }
         if (actor.getRole() == User.UserRole.ADMIN) return;
         if (actor.getRole() == User.UserRole.MANAGER
                 && (role == User.UserRole.SALES || role == User.UserRole.WAREHOUSE)) return;

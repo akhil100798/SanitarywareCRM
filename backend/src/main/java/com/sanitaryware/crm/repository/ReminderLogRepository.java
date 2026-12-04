@@ -19,7 +19,14 @@ public interface ReminderLogRepository extends JpaRepository<ReminderLog, Long> 
                                           @Param("referenceId") Long referenceId,
                                           @Param("since") LocalDateTime since);
 
+    @Query("SELECT r FROM ReminderLog r WHERE r.storeId = :storeId AND r.reminderType = :reminderType AND r.referenceId = :referenceId AND r.sentAt >= :since ORDER BY r.sentAt DESC")
+    List<ReminderLog> findRecentRemindersByStoreId(@Param("storeId") Long storeId,
+                                                   @Param("reminderType") String reminderType,
+                                                   @Param("referenceId") Long referenceId,
+                                                   @Param("since") LocalDateTime since);
+
     Page<ReminderLog> findAllByOrderBySentAtDesc(Pageable pageable);
 
     List<ReminderLog> findTop50ByOrderBySentAtDesc();
+    List<ReminderLog> findTop50ByStoreIdOrderBySentAtDesc(Long storeId);
 }

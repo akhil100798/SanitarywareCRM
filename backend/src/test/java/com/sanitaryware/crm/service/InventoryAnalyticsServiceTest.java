@@ -10,6 +10,8 @@ import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,7 @@ class InventoryAnalyticsServiceTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         Brand brand = new Brand();
         brand.setName("Jaquar");
 
@@ -86,10 +89,15 @@ class InventoryAnalyticsServiceTest {
         p3.setCategory(category);
     }
 
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
     @Test
     @DisplayName("getLowStockAlerts flags products at or below reorder level with urgency ranking")
     void testGetLowStockAlerts() {
-        when(productRepository.findAll()).thenReturn(List.of(p1, p2, p3));
+        when(productRepository.findByStoreId(1L)).thenReturn(List.of(p1, p2, p3));
 
         List<LowStockAlertDTO> alerts = inventoryAnalyticsService.getLowStockAlerts();
 
@@ -103,13 +111,13 @@ class InventoryAnalyticsServiceTest {
     @Test
     @DisplayName("getReorderSuggestions calculates daily sales velocity and suggests order quantity")
     void testGetReorderSuggestions() {
-        when(productRepository.findAll()).thenReturn(List.of(p1, p2, p3));
+        when(productRepository.findByStoreId(1L)).thenReturn(List.of(p1, p2, p3));
 
         OrderRepository.ProductSalesVelocity v1 = mock(OrderRepository.ProductSalesVelocity.class);
         when(v1.getProductId()).thenReturn(1L);
         when(v1.getTotalSold()).thenReturn(30L); // 1.0 unit/day
 
-        when(orderRepository.findSalesVelocitySince(any(LocalDate.class), eq(Order.OrderStatus.CANCELLED)))
+        when(orderRepository.findSalesVelocitySinceByStoreId(eq(1L), any(LocalDate.class), eq(Order.OrderStatus.CANCELLED)))
                 .thenReturn(List.of(v1));
 
         List<ReorderSuggestionDTO> suggestions = inventoryAnalyticsService.getReorderSuggestions();
@@ -125,9 +133,9 @@ class InventoryAnalyticsServiceTest {
     @Test
     @DisplayName("getInventoryHealthSummary produces consolidated dashboard statistics")
     void testGetInventoryHealthSummary() {
-        when(productRepository.findAll()).thenReturn(List.of(p1, p2, p3));
-        when(productRepository.count()).thenReturn(3L);
-        when(orderRepository.findSalesVelocitySince(any(), any())).thenReturn(List.of());
+        when(productRepository.findByStoreId(1L)).thenReturn(List.of(p1, p2, p3));
+        when(productRepository.countByStoreId(1L)).thenReturn(3L);
+        when(orderRepository.findSalesVelocitySinceByStoreId(eq(1L), any(), any())).thenReturn(List.of());
 
         InventoryHealthSummaryDTO summary = inventoryAnalyticsService.getInventoryHealthSummary();
 

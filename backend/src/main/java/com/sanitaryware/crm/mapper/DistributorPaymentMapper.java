@@ -57,7 +57,8 @@ public class DistributorPaymentMapper {
         payment.setNotes(dto.getNotes());
 
         if (dto.getPurchaseOrderId() != null) {
-            purchaseOrderRepository.findById(dto.getPurchaseOrderId())
+            Long storeId = com.sanitaryware.crm.security.TenantContext.requireStoreId();
+            purchaseOrderRepository.findByIdAndStoreId(dto.getPurchaseOrderId(), storeId)
                     .ifPresent(payment::setPurchaseOrder);
         }
 

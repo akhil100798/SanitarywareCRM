@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "purchase_orders")
+@Table(name = "purchase_orders", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_purchase_orders_store_number", columnNames = {"store_id", "po_number"})
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -26,10 +28,13 @@ public class PurchaseOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Version
     private Long version;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(name = "po_number", nullable = false, length = 50)
     private String poNumber;
 
     @ManyToOne(fetch = FetchType.LAZY)

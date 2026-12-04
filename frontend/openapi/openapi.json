@@ -4434,6 +4434,97 @@
         }
       }
     },
+    "/api/files/download/stores/{storeId}/{type}/{subType}/{fileName}" : {
+      "get" : {
+        "tags" : [ "file-upload-controller" ],
+        "operationId" : "downloadStoreNestedFile",
+        "parameters" : [ {
+          "name" : "storeId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "type",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "subType",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "fileName",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/download/stores/{storeId}/{type}/{fileName}" : {
+      "get" : {
+        "tags" : [ "file-upload-controller" ],
+        "operationId" : "downloadStoreFile",
+        "parameters" : [ {
+          "name" : "storeId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "type",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "fileName",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/distributors/active" : {
       "get" : {
         "tags" : [ "distributor-controller" ],
@@ -5861,7 +5952,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "ADMIN", "MANAGER", "SALES", "WAREHOUSE" ]
+            "enum" : [ "SUPER_ADMIN", "ADMIN", "MANAGER", "SALES", "WAREHOUSE" ]
           }
         }
       },
@@ -6401,6 +6492,10 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "storeId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "channel" : {
             "type" : "string"
           },
@@ -6732,7 +6827,7 @@
         "properties" : {
           "role" : {
             "type" : "string",
-            "enum" : [ "ADMIN", "MANAGER", "SALES", "WAREHOUSE" ]
+            "enum" : [ "SUPER_ADMIN", "ADMIN", "MANAGER", "SALES", "WAREHOUSE" ]
           },
           "active" : {
             "type" : "boolean"
@@ -7398,13 +7493,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -7424,6 +7512,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -7449,11 +7544,11 @@
           "paged" : {
             "type" : "boolean"
           },
-          "pageNumber" : {
+          "pageSize" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "pageSize" : {
+          "pageNumber" : {
             "type" : "integer",
             "format" : "int32"
           }
@@ -7619,13 +7714,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -7645,6 +7733,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -7668,13 +7763,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -7694,6 +7782,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -7726,13 +7821,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -7752,6 +7840,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -7775,13 +7870,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -7801,6 +7889,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -8068,13 +8163,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -8094,6 +8182,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -8117,13 +8212,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -8143,6 +8231,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -8243,13 +8338,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -8269,6 +8357,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"
@@ -8394,6 +8489,10 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "storeId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "actorUsername" : {
             "type" : "string"
           },
@@ -8433,13 +8532,6 @@
           "last" : {
             "type" : "boolean"
           },
-          "numberOfElements" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageable" : {
-            "$ref" : "#/components/schemas/PageableObject"
-          },
           "size" : {
             "type" : "integer",
             "format" : "int32"
@@ -8459,6 +8551,13 @@
             "items" : {
               "$ref" : "#/components/schemas/SortObject"
             }
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
           },
           "empty" : {
             "type" : "boolean"

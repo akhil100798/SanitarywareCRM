@@ -8,6 +8,7 @@ import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.BrandMapper;
 import com.sanitaryware.crm.repository.BrandRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -29,14 +30,17 @@ public class BrandServiceImpl implements BrandService {
     private final FileUploadService fileUploadService;
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public BrandDTO createBrand(BrandDTO brandDTO) {
+        Long storeId = TenantContext.requireStoreId();
         String name = normalizedBrandName(brandDTO);
-        if (brandRepository.findByName(name).isPresent()) {
+        if (brandRepository.findByNameAndStoreId(name, storeId).isPresent()) {
             throw new ConflictException("Brand name already exists");
         }
         brandDTO.setName(name);
         Brand brand = BrandMapper.toEntity(brandDTO);
+        brand.setStoreId(storeId);
         Brand savedBrand = brandRepository.save(brand);
 
         auditService.logEvent("CREATE", "BRAND", savedBrand.getId(),
@@ -46,12 +50,14 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public BrandDTO updateBrand(Long id, BrandDTO brandDTO) {
-        Brand brand = brandRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
         String name = normalizedBrandName(brandDTO);
-        brandRepository.findByName(name)
+        brandRepository.findByNameAndStoreId(name, storeId)
                 .filter(existing -> !existing.getId().equals(id))
                 .ifPresent(existing -> { throw new ConflictException("Brand name already exists"); });
         brandDTO.setName(name);
@@ -78,7 +84,8 @@ public class BrandServiceImpl implements BrandService {
     @Override
     @Transactional(readOnly = true)
     public BrandDTO getBrandById(Long id) {
-        Brand brand = brandRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
         return BrandMapper.toDTO(brand);
     }
@@ -86,26 +93,29 @@ public class BrandServiceImpl implements BrandService {
     @Override
     @Transactional(readOnly = true)
     public List<BrandDTO> getAllBrands() {
-        return brandRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        return brandRepository.findByStoreId(storeId).stream()
                 .map(BrandMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, key = "'active'")
+    @Cacheable(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public List<BrandDTO> getActiveBrands() {
-        // Assuming findByIsActiveTrue exists in Repo, let's check
-        return brandRepository.findAll().stream()
-                .filter(Brand::getIsActive)
+        Long storeId = TenantContext.requireStoreId();
+        return brandRepository.findByStoreIdAndIsActiveTrue(storeId).stream()
                 .map(BrandMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public BrandDTO attachCatalog(Long id, MultipartFile file) {
-        Brand brand = brandRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
         String storageKey = fileUploadService.storeCatalogFile(file, "brand-catalogs/" + id);
         brand.setCatalogFileName(org.springframework.util.StringUtils.cleanPath(file.getOriginalFilename()));
@@ -119,7 +129,8 @@ public class BrandServiceImpl implements BrandService {
     @Override
     @Transactional(readOnly = true)
     public BrandCatalogFile getCatalog(Long id) {
-        Brand brand = brandRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
         if (brand.getCatalogStorageKey() == null || brand.getCatalogFileName() == null) {
             throw new ResourceNotFoundException("No catalog is associated with brand: " + brand.getName());
@@ -129,9 +140,11 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public void deleteBrand(Long id) {
-        Brand brand = brandRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
         brand.setIsActive(false);
         brandRepository.save(brand);

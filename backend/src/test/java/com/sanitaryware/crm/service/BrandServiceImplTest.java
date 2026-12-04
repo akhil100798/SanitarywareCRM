@@ -5,6 +5,9 @@ import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.exception.BusinessValidationException;
 import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.repository.BrandRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -32,10 +35,20 @@ class BrandServiceImplTest {
     @InjectMocks
     private BrandServiceImpl brandService;
 
+    @BeforeEach
+    void setTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void createBrandTrimsNameBeforeDuplicateCheckAndPersistence() {
         BrandDTO request = BrandDTO.builder().name("  Parryware  ").build();
-        when(brandRepository.findByName("Parryware")).thenReturn(Optional.empty());
+        when(brandRepository.findByNameAndStoreId("Parryware", 1L)).thenReturn(Optional.empty());
         when(brandRepository.save(any(Brand.class))).thenAnswer(invocation -> {
             Brand brand = invocation.getArgument(0);
             brand.setId(7L);
@@ -45,7 +58,7 @@ class BrandServiceImplTest {
         BrandDTO result = brandService.createBrand(request);
 
         assertEquals("Parryware", result.getName());
-        verify(brandRepository).findByName("Parryware");
+        verify(brandRepository).findByNameAndStoreId("Parryware", 1L);
         verify(brandRepository).save(org.mockito.ArgumentMatchers.argThat(brand -> "Parryware".equals(brand.getName())));
         verify(auditService).logEvent("CREATE", "BRAND", 7L, "Created brand Parryware");
     }
@@ -64,12 +77,12 @@ class BrandServiceImplTest {
         Brand existing = new Brand();
         existing.setId(12L);
         existing.setName("Parryware");
-        when(brandRepository.findByName("Parryware")).thenReturn(Optional.of(existing));
+        when(brandRepository.findByNameAndStoreId("Parryware", 1L)).thenReturn(Optional.of(existing));
 
         assertThrows(ConflictException.class,
                 () -> brandService.createBrand(BrandDTO.builder().name(" Parryware ").build()));
 
-        verify(brandRepository).findByName("Parryware");
+        verify(brandRepository).findByNameAndStoreId("Parryware", 1L);
         org.mockito.Mockito.verify(brandRepository, org.mockito.Mockito.never()).save(any(Brand.class));
     }
 
@@ -80,7 +93,7 @@ class BrandServiceImplTest {
         brand.setName("Parryware");
         MockMultipartFile file = new MockMultipartFile(
                 "file", "Parryware catalog.pdf", "application/pdf", "%PDF-1.4 fixture".getBytes());
-        when(brandRepository.findById(42L)).thenReturn(Optional.of(brand));
+        when(brandRepository.findByIdAndStoreId(42L, 1L)).thenReturn(Optional.of(brand));
         when(fileUploadService.storeCatalogFile(file, "brand-catalogs/42"))
                 .thenReturn("brand-catalogs/42/uuid.pdf");
         when(brandRepository.save(brand)).thenReturn(brand);

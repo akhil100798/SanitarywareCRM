@@ -43,9 +43,31 @@ public class JwtTokenProvider {
     private static final long TWO_FACTOR_CHALLENGE_EXPIRATION_MS = 5 * 60 * 1000L;
 
     public String generateToken(String username, String role) {
+        return generateToken(username, role, null);
+    }
+
+    public String generateToken(String username, String role, Long storeId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
+        if (storeId != null) {
+            claims.put("storeId", storeId);
+        }
         return createToken(claims, username, expiration);
+    }
+
+    public Long extractStoreId(String token) {
+        Object rawStoreId = extractClaim(token, claims -> claims.get("storeId"));
+        if (rawStoreId == null) {
+            return null;
+        }
+        if (rawStoreId instanceof Number number) {
+            return number.longValue();
+        }
+        try {
+            return Long.parseLong(rawStoreId.toString());
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("Invalid storeId claim in JWT", ex);
+        }
     }
 
     public String generateTwoFactorChallengeToken(String username) {

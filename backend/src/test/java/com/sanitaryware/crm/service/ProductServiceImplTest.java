@@ -15,6 +15,8 @@ import com.sanitaryware.crm.repository.BrandRepository;
 import com.sanitaryware.crm.repository.CategoryRepository;
 import com.sanitaryware.crm.repository.ProductImageRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,6 +80,7 @@ class ProductServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         testCategory = new Category();
         testCategory.setId(1L);
         testCategory.setName("Sanitaryware");
@@ -105,6 +108,11 @@ class ProductServiceImplTest {
         lenient().when(accessControlService.currentUser()).thenReturn(managerUser);
     }
 
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
     @Test
     void createProduct_WithDuplicateSku_ThrowsConflict() {
         ProductDTO dto = ProductDTO.builder()
@@ -113,7 +121,7 @@ class ProductServiceImplTest {
                 .brandId(1L)
                 .build();
 
-        when(productRepository.findBySku("JAQ-BASIN-001")).thenReturn(Optional.of(testProduct));
+        when(productRepository.findBySkuAndStoreId("JAQ-BASIN-001", 1L)).thenReturn(Optional.of(testProduct));
 
         assertThrows(ConflictException.class, () -> productService.createProduct(dto));
         verify(productRepository, never()).save(any());
@@ -132,7 +140,7 @@ class ProductServiceImplTest {
                 .errors(Collections.emptyList())
                 .build();
 
-        when(brandRepository.findById(1L)).thenReturn(Optional.of(testBrand));
+        when(brandRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testBrand));
         when(catalogPdfImportService.importCatalog(testBrand, file, "reviewed-hash")).thenReturn(expected);
 
         BulkUploadResponse result = productService.bulkCatalogUpload(1L, file, "reviewed-hash");
@@ -151,8 +159,8 @@ class ProductServiceImplTest {
                 .brandId(1L)
                 .build();
 
-        when(productRepository.findBySku("NEW-SKU")).thenReturn(Optional.empty());
-        when(productRepository.findByBarcode("8901234567890")).thenReturn(Optional.of(testProduct));
+        when(productRepository.findBySkuAndStoreId("NEW-SKU", 1L)).thenReturn(Optional.empty());
+        when(productRepository.findByBarcodeAndStoreId("8901234567890", 1L)).thenReturn(Optional.of(testProduct));
 
         assertThrows(ConflictException.class, () -> productService.createProduct(dto));
         verify(productRepository, never()).save(any());
@@ -182,7 +190,7 @@ class ProductServiceImplTest {
         User salesUser = new User();
         salesUser.setRole(User.UserRole.SALES);
         when(accessControlService.currentUser()).thenReturn(salesUser);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testProduct));
 
         ProductDTO result = productService.getProductById(1L);
 
@@ -194,7 +202,7 @@ class ProductServiceImplTest {
         User adminUser = new User();
         adminUser.setRole(User.UserRole.ADMIN);
         when(accessControlService.currentUser()).thenReturn(adminUser);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testProduct));
 
         ProductDTO result = productService.getProductById(1L);
 
@@ -214,7 +222,7 @@ class ProductServiceImplTest {
 
     @Test
     void getProductByBarcode_Found_ReturnsProduct() {
-        when(productRepository.findByBarcode("8901234567890")).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByBarcodeAndStoreId("8901234567890", 1L)).thenReturn(Optional.of(testProduct));
 
         ProductDTO dto = productService.getProductByBarcode("8901234567890");
 
@@ -224,7 +232,7 @@ class ProductServiceImplTest {
 
     @Test
     void getProductByBarcode_NotFound_Throws404() {
-        when(productRepository.findByBarcode("UNKNOWN")).thenReturn(Optional.empty());
+        when(productRepository.findByBarcodeAndStoreId("UNKNOWN", 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
                 productService.getProductByBarcode("UNKNOWN"));
@@ -233,7 +241,7 @@ class ProductServiceImplTest {
     @Test
     void addProductImage_FirstImage_AutoAssignedAsPrimary() {
         MockMultipartFile file = new MockMultipartFile("file", "image1.jpg", "image/jpeg", "data".getBytes());
-        when(productRepository.findById(1L)).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testProduct));
         when(fileUploadService.storeFile(file, "products")).thenReturn("products/uuid1.jpg");
         when(productImageRepository.findByProductIdOrderByDisplayOrderAsc(1L)).thenReturn(Collections.emptyList());
 
@@ -252,7 +260,7 @@ class ProductServiceImplTest {
         MockMultipartFile file = new MockMultipartFile("file", "image2.jpg", "image/jpeg", "data".getBytes());
         ProductImage existingImg = new ProductImage(10L, testProduct, "/api/files/download/products/uuid1.jpg", true, 0, null);
 
-        when(productRepository.findById(1L)).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testProduct));
         when(fileUploadService.storeFile(file, "products")).thenReturn("products/uuid2.jpg");
         when(productImageRepository.findByProductIdOrderByDisplayOrderAsc(1L)).thenReturn(new ArrayList<>(List.of(existingImg)));
 
@@ -272,7 +280,7 @@ class ProductServiceImplTest {
         ProductImage primaryImg = new ProductImage(10L, testProduct, "/api/files/download/products/uuid1.jpg", true, 0, null);
         ProductImage secondaryImg = new ProductImage(11L, testProduct, "/api/files/download/products/uuid2.jpg", false, 1, null);
 
-        when(productRepository.findById(1L)).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testProduct));
         when(productImageRepository.findByIdAndProductId(10L, 1L)).thenReturn(Optional.of(primaryImg));
         when(productImageRepository.findByProductIdOrderByDisplayOrderAsc(1L)).thenReturn(List.of(secondaryImg));
 
@@ -285,7 +293,7 @@ class ProductServiceImplTest {
 
     @Test
     void deleteProductImage_ImageNotFoundOrWrongProduct_Throws404() {
-        when(productRepository.findById(1L)).thenReturn(Optional.of(testProduct));
+        when(productRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(testProduct));
         when(productImageRepository.findByIdAndProductId(99L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
@@ -295,7 +303,7 @@ class ProductServiceImplTest {
 
     @Test
     void deleteProductImage_ProductNotFound_Throws404() {
-        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndStoreId(99L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
                 productService.deleteProductImage(99L, 10L));
@@ -304,7 +312,7 @@ class ProductServiceImplTest {
 
     @Test
     void getProductsByCategory_CategoryNotFound_Throws404() {
-        when(categoryRepository.findById(99L)).thenReturn(Optional.empty());
+        when(categoryRepository.findByIdAndStoreId(99L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
                 productService.getProductsByCategory(99L, PageRequest.of(0, 10)));
@@ -312,7 +320,7 @@ class ProductServiceImplTest {
 
     @Test
     void getProductsByBrand_BrandNotFound_Throws404() {
-        when(brandRepository.findById(99L)).thenReturn(Optional.empty());
+        when(brandRepository.findByIdAndStoreId(99L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
                 productService.getProductsByBrand(99L, PageRequest.of(0, 10)));

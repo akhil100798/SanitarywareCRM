@@ -7,6 +7,7 @@ import com.sanitaryware.crm.entity.Quotation;
 import com.sanitaryware.crm.repository.NotificationDispatchLogRepository;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.twilio.Twilio;
 import com.twilio.rest.api.v2010.account.Message;
 import com.twilio.type.PhoneNumber;
@@ -79,10 +80,17 @@ public class NotificationServiceImpl implements NotificationService {
         logEmailDispatch(to, subject, body, "GENERAL", null, null);
     }
 
+    private Long resolveNotificationStoreId() {
+        Long storeId = TenantContext.getStoreId();
+        return storeId != null ? storeId : 1L;
+    }
+
     private void logEmailDispatch(String to, String subject, String body, String type, Long refId, String refNumber) {
+        Long storeId = resolveNotificationStoreId();
         if (!isMailConfigured()) {
             log.info("Email notification simulated/skipped (credentials unconfigured): to={}", to);
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId)
                     .channel("EMAIL")
                     .recipient(to != null ? to : "unspecified@example.com")
                     .subject(subject)
@@ -107,6 +115,7 @@ public class NotificationServiceImpl implements NotificationService {
             log.info("Email notification successfully dispatched to {}", to);
 
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId)
                     .channel("EMAIL")
                     .recipient(to)
                     .subject(subject)
@@ -120,6 +129,7 @@ public class NotificationServiceImpl implements NotificationService {
         } catch (Exception e) {
             log.error("Email dispatch failed to {}: {}", to, e.getMessage());
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId)
                     .channel("EMAIL")
                     .recipient(to != null ? to : "unspecified@example.com")
                     .subject(subject)
@@ -140,11 +150,13 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     private void logWhatsAppDispatch(String toPhoneNumber, String messageText, String type, Long refId, String refNumber) {
+        Long storeId = resolveNotificationStoreId();
         if (whatsAppProviders != null) {
             for (WhatsAppProvider provider : whatsAppProviders) {
                 if (provider != null && provider.isConfigured()) {
                     var res = provider.send(toPhoneNumber, messageText);
                     dispatchLogRepository.save(NotificationDispatchLog.builder()
+                            .storeId(storeId)
                             .channel("WHATSAPP")
                             .recipient(toPhoneNumber != null ? toPhoneNumber : "0000000000")
                             .subject("WhatsApp Alert - " + type)
@@ -164,6 +176,7 @@ public class NotificationServiceImpl implements NotificationService {
         if (!isTwilioConfigured()) {
             log.info("WhatsApp notification simulated/skipped (Twilio unconfigured): to={}", toPhoneNumber);
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId)
                     .channel("WHATSAPP")
                     .recipient(toPhoneNumber != null ? toPhoneNumber : "0000000000")
                     .subject("WhatsApp Alert - " + type)
@@ -191,6 +204,7 @@ public class NotificationServiceImpl implements NotificationService {
 
             log.info("WhatsApp notification dispatched successfully, SID: {}", message.getSid());
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId)
                     .channel("WHATSAPP")
                     .recipient(toPhoneNumber)
                     .subject("WhatsApp Alert - " + type)
@@ -204,6 +218,7 @@ public class NotificationServiceImpl implements NotificationService {
         } catch (Exception e) {
             log.error("WhatsApp dispatch failed to {}: {}", toPhoneNumber, e.getMessage());
             dispatchLogRepository.save(NotificationDispatchLog.builder()
+                    .storeId(storeId)
                     .channel("WHATSAPP")
                     .recipient(toPhoneNumber != null ? toPhoneNumber : "0000000000")
                     .subject("WhatsApp Alert - " + type)
@@ -318,7 +333,8 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public NotificationDispatchLog retryDispatch(Long dispatchLogId) {
-        NotificationDispatchLog entry = dispatchLogRepository.findById(dispatchLogId)
+        Long storeId = TenantContext.requireStoreId();
+        NotificationDispatchLog entry = dispatchLogRepository.findByIdAndStoreId(dispatchLogId, storeId)
                 .orElseThrow(() -> new IllegalArgumentException("Notification dispatch log not found with ID: " + dispatchLogId));
 
         entry.setRetryCount((entry.getRetryCount() != null ? entry.getRetryCount() : 0) + 1);
@@ -371,18 +387,20 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional(readOnly = true)
     public Page<NotificationDispatchLog> getDispatchLogs(String channel, String status, String type, String search, Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         String cleanChannel = (channel != null && !channel.isBlank() && !channel.equalsIgnoreCase("ALL")) ? channel : null;
         String cleanStatus = (status != null && !status.isBlank() && !status.equalsIgnoreCase("ALL")) ? status : null;
         String cleanType = (type != null && !type.isBlank() && !type.equalsIgnoreCase("ALL")) ? type : null;
         String cleanSearch = (search != null && !search.isBlank()) ? search.trim() : null;
 
-        return dispatchLogRepository.searchLogs(cleanChannel, cleanStatus, cleanType, cleanSearch, pageable);
+        return dispatchLogRepository.searchLogsByStoreId(storeId, cleanChannel, cleanStatus, cleanType, cleanSearch, pageable);
     }
 
     @Override
     @Transactional
     public Map<String, Object> triggerLowStockAlerts() {
-        List<Product> lowStockProducts = productRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        List<Product> lowStockProducts = productRepository.findByStoreId(storeId).stream()
                 .filter(p -> p.getStockQuantity() != null && p.getStockQuantity() < 10)
                 .toList();
 
@@ -392,7 +410,7 @@ public class NotificationServiceImpl implements NotificationService {
 
         Map<String, Object> result = new HashMap<>();
         result.put("triggeredAt", LocalDateTime.now());
-        result.put("productsChecked", productRepository.count());
+        result.put("productsChecked", productRepository.countByStoreId(storeId));
         result.put("alertsSent", lowStockProducts.size());
         result.put("lowStockCount", lowStockProducts.size());
         return result;
@@ -401,7 +419,8 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public Map<String, Object> triggerPaymentDueReminders() {
-        List<Order> unpaidOrders = orderRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        List<Order> unpaidOrders = orderRepository.findByStoreId(storeId).stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .filter(o -> o.getBalanceAmount() != null && o.getBalanceAmount().compareTo(BigDecimal.ZERO) > 0)
                 .toList();
@@ -412,7 +431,7 @@ public class NotificationServiceImpl implements NotificationService {
 
         Map<String, Object> result = new HashMap<>();
         result.put("triggeredAt", LocalDateTime.now());
-        result.put("ordersChecked", orderRepository.count());
+        result.put("ordersChecked", orderRepository.countByStoreId(storeId));
         result.put("remindersDispatched", unpaidOrders.size());
         result.put("totalUnpaidOrders", unpaidOrders.size());
         return result;

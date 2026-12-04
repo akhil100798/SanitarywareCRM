@@ -24,14 +24,15 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
 
-        return new org.springframework.security.core.userdetails.User(
+        return new TenantUserDetails(
                 user.getUsername(),
                 user.getPassword(),
                 user.getIsActive(),
                 true,
                 true,
                 true,
-                getAuthorities(user)
+                getAuthorities(user),
+                user.getStoreId()
         );
     }
 

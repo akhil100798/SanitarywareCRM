@@ -6,6 +6,9 @@ import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.entity.Quotation;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -17,11 +20,21 @@ import static org.mockito.Mockito.when;
 
 class ProductAvailabilityMapperTest {
 
+    @BeforeEach
+    void setTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void orderItemRejectsUnavailableProduct() {
         ProductRepository products = mock(ProductRepository.class);
         Product product = unavailableProduct();
-        when(products.findById(7L)).thenReturn(Optional.of(product));
+        when(products.findByIdAndStoreId(7L, 1L)).thenReturn(Optional.of(product));
         OrderMapper mapper = new OrderMapper();
         ReflectionTestUtils.setField(mapper, "productRepository", products);
         OrderDTO.OrderItemDTO item = new OrderDTO.OrderItemDTO();
@@ -34,7 +47,7 @@ class ProductAvailabilityMapperTest {
     void quotationItemRejectsUnavailableProduct() {
         ProductRepository products = mock(ProductRepository.class);
         Product product = unavailableProduct();
-        when(products.findById(7L)).thenReturn(Optional.of(product));
+        when(products.findByIdAndStoreId(7L, 1L)).thenReturn(Optional.of(product));
         QuotationMapper mapper = new QuotationMapper();
         ReflectionTestUtils.setField(mapper, "productRepository", products);
         QuotationDTO.QuotationItemDTO item = new QuotationDTO.QuotationItemDTO();

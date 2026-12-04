@@ -7,6 +7,7 @@ import com.sanitaryware.crm.entity.*;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.QuotationRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.AuditService;
 import com.sanitaryware.crm.service.BackToBackPoService;
 import com.sanitaryware.crm.service.PurchaseOrderService;
@@ -33,10 +34,11 @@ public class BackToBackPoServiceImpl implements BackToBackPoService {
     @Override
     @Transactional(readOnly = true)
     public BackToBackPoPreviewDTO getBackToBackPreview(Long quotationId) {
-        Quotation quotation = quotationRepository.findById(quotationId)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreId(quotationId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + quotationId));
 
-        List<Distributor> activeDistributors = distributorRepository.findByIsActiveTrue();
+        List<Distributor> activeDistributors = distributorRepository.findByStoreIdAndIsActiveTrue(storeId);
 
         Map<String, List<QuotationItem>> brandGroups = new LinkedHashMap<>();
         Map<String, Long> brandIdMap = new HashMap<>();

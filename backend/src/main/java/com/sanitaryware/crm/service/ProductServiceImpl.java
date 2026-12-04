@@ -1,6 +1,6 @@
 package com.sanitaryware.crm.service;
 
-import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.BulkUploadResponse;
 import com.sanitaryware.crm.dto.CatalogImportPreviewResponse;
 import com.sanitaryware.crm.dto.ProductDTO;
@@ -20,8 +20,9 @@ import com.sanitaryware.crm.repository.CategoryRepository;
 import com.sanitaryware.crm.repository.ProductImageRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.specification.ProductSpecification;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -48,45 +49,56 @@ public class ProductServiceImpl implements ProductService {
     private final AccessControlService accessControlService;
     private final jakarta.persistence.EntityManager entityManager;
 
+    @Autowired(required = false)
+    private StoreCacheEvictor storeCacheEvictor;
+
+    private void evictDashboard(Long storeId) {
+        if (storeCacheEvictor != null) {
+            storeCacheEvictor.evictDashboardStatsForStore(storeId);
+        }
+    }
+
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public ProductDTO createProduct(ProductDTO productDTO) {
+        Long storeId = TenantContext.requireStoreId();
         validatePricing(productDTO);
         if (productDTO.getSku() != null && !productDTO.getSku().isBlank()) {
-            productRepository.findBySku(productDTO.getSku().trim()).ifPresent(existing -> {
+            productRepository.findBySkuAndStoreId(productDTO.getSku().trim(), storeId).ifPresent(existing -> {
                 throw new ConflictException("Product with SKU " + productDTO.getSku() + " already exists");
             });
         }
 
         if (productDTO.getBarcode() != null && !productDTO.getBarcode().isBlank()) {
-            productRepository.findByBarcode(productDTO.getBarcode().trim()).ifPresent(existing -> {
+            productRepository.findByBarcodeAndStoreId(productDTO.getBarcode().trim(), storeId).ifPresent(existing -> {
                 throw new ConflictException("Product with barcode " + productDTO.getBarcode() + " already exists");
             });
         }
 
-        Category category = categoryRepository.findById(productDTO.getCategoryId())
+        Category category = categoryRepository.findByIdAndStoreId(productDTO.getCategoryId(), storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + productDTO.getCategoryId()));
-        Brand brand = brandRepository.findById(productDTO.getBrandId())
+        Brand brand = brandRepository.findByIdAndStoreId(productDTO.getBrandId(), storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + productDTO.getBrandId()));
 
         Product product = ProductMapper.toEntity(productDTO, category, brand);
+        product.setStoreId(storeId);
         Product savedProduct = productRepository.save(product);
 
         auditService.logEvent("CREATE", "PRODUCT", savedProduct.getId(),
                 "Created product " + savedProduct.getName() + " (SKU: " + savedProduct.getSku() + ", Stock: " + savedProduct.getStockQuantity() + ")");
 
+        evictDashboard(storeId);
         return ProductMapper.toDTO(savedProduct);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public ProductDTO updateProduct(Long id, ProductDTO productDTO) {
+        Long storeId = TenantContext.requireStoreId();
         validatePricing(productDTO);
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
 
         if (productDTO.getSku() != null && !productDTO.getSku().isBlank()) {
-            productRepository.findBySku(productDTO.getSku().trim()).ifPresent(existing -> {
+            productRepository.findBySkuAndStoreId(productDTO.getSku().trim(), storeId).ifPresent(existing -> {
                 if (!existing.getId().equals(id)) {
                     throw new ConflictException("Product with SKU " + productDTO.getSku() + " already exists");
                 }
@@ -94,16 +106,16 @@ public class ProductServiceImpl implements ProductService {
         }
 
         if (productDTO.getBarcode() != null && !productDTO.getBarcode().isBlank()) {
-            productRepository.findByBarcode(productDTO.getBarcode().trim()).ifPresent(existing -> {
+            productRepository.findByBarcodeAndStoreId(productDTO.getBarcode().trim(), storeId).ifPresent(existing -> {
                 if (!existing.getId().equals(id)) {
                     throw new ConflictException("Product with barcode " + productDTO.getBarcode() + " already exists");
                 }
             });
         }
         
-        Category category = categoryRepository.findById(productDTO.getCategoryId())
+        Category category = categoryRepository.findByIdAndStoreId(productDTO.getCategoryId(), storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + productDTO.getCategoryId()));
-        Brand brand = brandRepository.findById(productDTO.getBrandId())
+        Brand brand = brandRepository.findByIdAndStoreId(productDTO.getBrandId(), storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + productDTO.getBrandId()));
 
         String oldBin = product.getBinLocation();
@@ -119,13 +131,15 @@ public class ProductServiceImpl implements ProductService {
         auditService.logEvent("UPDATE", "PRODUCT", updatedProduct.getId(),
                 "Updated product " + updatedProduct.getName() + " (SKU: " + updatedProduct.getSku() + ")");
 
+        evictDashboard(storeId);
         return ProductMapper.toDTO(updatedProduct);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ProductDTO getProductById(Long id) {
-        Product product = productRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Product product = productRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
         return toResponseDto(product);
     }
@@ -133,54 +147,60 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public Page<ProductDTO> getAllProducts(Pageable pageable) {
-        return productRepository.findAll(pageable)
+        Long storeId = TenantContext.requireStoreId();
+        return productRepository.findByStoreId(storeId, pageable)
                 .map(this::toResponseDto);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ProductDTO> getProductsWithFilters(ProductFilterDTO filter, Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         validateFilter(filter);
-        return productRepository.findAll(ProductSpecification.withFilters(filter), pageable)
+        return productRepository.findAll(ProductSpecification.withFilters(filter, storeId), pageable)
                 .map(this::toResponseDto);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ProductDTO> searchProducts(String search, Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         if (search == null || search.isBlank()) {
             return getAllProducts(pageable);
         }
         ProductFilterDTO filter = ProductFilterDTO.builder().query(search).build();
-        return productRepository.findAll(ProductSpecification.withFilters(filter), pageable)
+        return productRepository.findAll(ProductSpecification.withFilters(filter, storeId), pageable)
                 .map(this::toResponseDto);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ProductDTO> getProductsByCategory(Long categoryId, Pageable pageable) {
-        categoryRepository.findById(categoryId)
+        Long storeId = TenantContext.requireStoreId();
+        categoryRepository.findByIdAndStoreId(categoryId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + categoryId));
-        return productRepository.findByCategoryId(categoryId, pageable)
+        return productRepository.findByCategoryIdAndStoreId(categoryId, storeId, pageable)
                 .map(this::toResponseDto);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ProductDTO> getProductsByBrand(Long brandId, Pageable pageable) {
-        brandRepository.findById(brandId)
+        Long storeId = TenantContext.requireStoreId();
+        brandRepository.findByIdAndStoreId(brandId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + brandId));
-        return productRepository.findByBrandId(brandId, pageable)
+        return productRepository.findByBrandIdAndStoreId(brandId, storeId, pageable)
                 .map(this::toResponseDto);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ProductDTO getProductByBarcode(String barcode) {
+        Long storeId = TenantContext.requireStoreId();
         if (!StringUtils.hasText(barcode)) {
             throw new IllegalArgumentException("Barcode cannot be blank");
         }
-        Product product = productRepository.findByBarcode(barcode.trim())
+        Product product = productRepository.findByBarcodeAndStoreId(barcode.trim(), storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with barcode: " + barcode));
         return toResponseDto(product);
     }
@@ -188,17 +208,19 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public Page<ProductDTO> getProductsByHsnCode(String hsnCode, Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         if (!StringUtils.hasText(hsnCode)) {
             throw new IllegalArgumentException("HSN code cannot be blank");
         }
-        return productRepository.findByHsnCode(hsnCode.trim(), pageable)
+        return productRepository.findByHsnCodeAndStoreId(hsnCode.trim(), storeId, pageable)
                 .map(this::toResponseDto);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ProductDTO> getLowStockProducts() {
-        return productRepository.findLowStockProducts().stream()
+        Long storeId = TenantContext.requireStoreId();
+        return productRepository.findLowStockProductsByStoreId(storeId).stream()
                 .map(this::toResponseDto)
                 .collect(Collectors.toList());
     }
@@ -206,38 +228,39 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public List<ProductDTO> getFeaturedProducts() {
-        return productRepository.findByIsActiveTrueAndIsFeaturedTrue().stream()
+        Long storeId = TenantContext.requireStoreId();
+        return productRepository.findByStoreIdAndIsActiveTrueAndIsFeaturedTrue(storeId).stream()
                 .map(this::toResponseDto)
                 .collect(Collectors.toList());
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteProduct(Long id) {
-        Product product = productRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Product product = productRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
         product.setIsActive(false);
         productRepository.save(product);
 
         auditService.logEvent("DEACTIVATE", "PRODUCT", id,
                 "Deactivated product " + product.getName() + " (SKU: " + product.getSku() + ")");
+        evictDashboard(storeId);
     }
 
     @Override
     @Transactional
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void updateStock(Long id, Integer quantity) {
         updateStock(id, quantity, "MANUAL_ADJUSTMENT", null);
     }
 
     @Override
     @Transactional
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void updateStock(Long id, Integer quantity, String reason, String rmaCode) {
+        Long storeId = TenantContext.requireStoreId();
         if (reason == null || reason.trim().isEmpty()) {
             throw new BusinessValidationException("Reason for adjustment is mandatory");
         }
-        Product product = productRepository.findByIdForUpdate(id)
+        Product product = productRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
         entityManager.refresh(product, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         int currentStock = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
@@ -254,27 +277,28 @@ public class ProductServiceImpl implements ProductService {
         }
 
         auditService.logEvent("ADJUST_STOCK", "PRODUCT", id, auditMsg);
+        evictDashboard(storeId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public CatalogImportPreviewResponse previewCatalogUpload(Long brandId, MultipartFile file) {
-        Brand brand = brandRepository.findById(brandId)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(brandId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + brandId));
         return catalogPdfImportService.previewCatalog(brand, file);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public BulkUploadResponse bulkCatalogUpload(Long brandId, MultipartFile file, String reviewedSha256) {
         return bulkCatalogUpload(brandId, file, reviewedSha256, null, java.util.Set.of());
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public BulkUploadResponse bulkCatalogUpload(Long brandId, MultipartFile file, String reviewedSha256,
                                                 List<String> selectedSkus, java.util.Set<String> unavailableSkus) {
-        Brand brand = brandRepository.findById(brandId)
+        Long storeId = TenantContext.requireStoreId();
+        Brand brand = brandRepository.findByIdAndStoreId(brandId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + brandId));
         BulkUploadResponse response = selectedSkus == null && unavailableSkus.isEmpty()
                 ? catalogPdfImportService.importCatalog(brand, file, reviewedSha256)
@@ -283,25 +307,28 @@ public class ProductServiceImpl implements ProductService {
         auditService.logEvent("BULK_IMPORT", "PRODUCT", brandId,
                 "Imported " + response.getTotalProcessed() + " catalogue products and linked "
                         + response.getImagesLinkedCount() + " images for brand " + brand.getName());
+        evictDashboard(storeId);
         return response;
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public ProductDTO updateProductAvailability(Long id, boolean available) {
-        Product product = productRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Product product = productRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + id));
         product.setIsAvailable(available);
         Product saved = productRepository.save(product);
         auditService.logEvent(available ? "MARK_AVAILABLE" : "MARK_UNAVAILABLE", "PRODUCT", id,
                 (available ? "Marked available " : "Marked unavailable ") + saved.getName()
                         + " (SKU: " + saved.getSku() + ")");
+        evictDashboard(storeId);
         return ProductMapper.toDTO(saved);
     }
 
     @Override
     public ProductImageDTO addProductImage(Long productId, MultipartFile file, Boolean isPrimary, Integer displayOrder) {
-        Product product = productRepository.findById(productId)
+        Long storeId = TenantContext.requireStoreId();
+        Product product = productRepository.findByIdAndStoreId(productId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + productId));
 
         String storedFileName = fileUploadService.storeFile(file, "products");
@@ -340,7 +367,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public void deleteProductImage(Long productId, Long imageId) {
-        Product product = productRepository.findById(productId)
+        Long storeId = TenantContext.requireStoreId();
+        productRepository.findByIdAndStoreId(productId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + productId));
 
         ProductImage image = productImageRepository.findByIdAndProductId(imageId, productId)
@@ -371,7 +399,8 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public List<ProductImageDTO> getProductImages(Long productId) {
-        Product product = productRepository.findById(productId)
+        Long storeId = TenantContext.requireStoreId();
+        productRepository.findByIdAndStoreId(productId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + productId));
 
         return productImageRepository.findByProductIdOrderByDisplayOrderAsc(productId).stream()
@@ -417,11 +446,15 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteAllProducts() {
-        productImageRepository.deleteAll();
-        productRepository.deleteAll();
-        auditService.logEvent("DELETE_ALL", "PRODUCT", 0L, "Deleted all products from catalogue");
+        Long storeId = TenantContext.requireStoreId();
+        List<Product> storeProducts = productRepository.findByStoreId(storeId);
+        for (Product product : storeProducts) {
+            productImageRepository.deleteAll(productImageRepository.findByProductIdOrderByDisplayOrderAsc(product.getId()));
+        }
+        productRepository.deleteAll(storeProducts);
+        auditService.logEvent("DELETE_ALL", "PRODUCT", 0L, "Deleted all products from store catalogue");
+        evictDashboard(storeId);
     }
 
     private void validatePricing(ProductDTO productDTO) {

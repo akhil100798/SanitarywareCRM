@@ -28,6 +28,12 @@ public class AuthResponse {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean totpEnabled;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long storeId;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String storeName;
+
     public AuthResponse(String token, Long id, String username, String email, String fullName, String phoneNumber, String role) {
         this.token = token;
         this.id = id;
@@ -45,8 +51,15 @@ public class AuthResponse {
         res.setRequiresTwoFactor(true);
         res.setChallengeToken(challengeToken);
         res.setTotpEnabled(true);
+        res.setStoreId(summary.storeId());
+        res.setStoreName(summary.storeName());
         return res;
     }
 
-    public record UserSummary(Long id, String username, String email, String fullName, String phoneNumber, String role) {}
+    public record UserSummary(Long id, String username, String email, String fullName, String phoneNumber, String role,
+                              Long storeId, String storeName) {
+        public UserSummary(Long id, String username, String email, String fullName, String phoneNumber, String role) {
+            this(id, username, email, fullName, phoneNumber, role, null, null);
+        }
+    }
 }

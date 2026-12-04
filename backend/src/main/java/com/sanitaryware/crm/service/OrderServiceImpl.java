@@ -1,13 +1,13 @@
 package com.sanitaryware.crm.service;
 
-import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.OrderDTO;
 import com.sanitaryware.crm.entity.*;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.*;
+import com.sanitaryware.crm.security.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -56,20 +56,28 @@ public class OrderServiceImpl implements OrderService {
     @Autowired(required = false)
     private PaymentIdempotencyService idempotency;
 
+    @Autowired(required = false)
+    private StoreCacheEvictor storeCacheEvictor;
+
+    private void evictDashboard(Long storeId) {
+        if (storeCacheEvictor != null) {
+            storeCacheEvictor.evictDashboardStatsForStore(storeId);
+        }
+    }
+
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO createOrder(OrderDTO orderDTO) {
         return createOrder(orderDTO, null);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO createOrder(OrderDTO orderDTO, String key) {
+        Long storeId = TenantContext.requireStoreId();
         validateOrderDTO(orderDTO);
         User currentUser = null;
         String fingerprint = null;
@@ -80,13 +88,14 @@ public class OrderServiceImpl implements OrderService {
             currentUser = accessControlService.currentUser();
             fingerprint = buildOrderIdempotencyFingerprint(orderDTO);
             var replay = idempotency.replay(currentUser.getId(), "CREATE_ORDER", key, fingerprint,
-                    OrderDTO.class, orderRepository::existsById, "order");
+                    OrderDTO.class, orderId -> orderRepository.existsByIdAndStoreId(orderId, storeId), "order");
             if (replay.isPresent()) {
                 return replay.get();
             }
         }
 
         Order order = orderMapper.toEntity(orderDTO);
+        order.setStoreId(storeId);
         
         if (order.getOrderNumber() == null || order.getOrderNumber().isEmpty()) {
             order.setOrderNumber(generateOrderNumber());
@@ -127,6 +136,7 @@ public class OrderServiceImpl implements OrderService {
             orderRepository.flush();
             idempotency.remember(currentUser.getId(), "CREATE_ORDER", key, fingerprint, savedOrder.getId(), response);
         }
+        evictDashboard(storeId);
         return response;
     }
 
@@ -159,9 +169,9 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO createOrderFromQuotation(Long quotationId) {
-        Quotation quotation = quotationRepository.findByIdForUpdate(quotationId)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreIdForUpdate(quotationId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + quotationId));
         entityManager.refresh(quotation, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
@@ -183,6 +193,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         Order order = new Order();
+        order.setStoreId(storeId);
         order.setOrderNumber(generateOrderNumber());
         order.setCustomer(quotation.getCustomer());
         order.setQuotation(quotation);
@@ -224,11 +235,11 @@ public class OrderServiceImpl implements OrderService {
         auditService.logEvent("CONVERT_FROM_QUOTATION", "ORDER", savedOrder.getId(),
                 "Converted quotation " + quotation.getQuotationNumber() + " into order " + savedOrder.getOrderNumber());
 
+        evictDashboard(storeId);
         return orderMapper.toDTO(savedOrder);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO updateOrder(Long id, OrderDTO orderDTO) {
         Order existingOrder = lockedOrder(id);
 
@@ -270,12 +281,14 @@ public class OrderServiceImpl implements OrderService {
         auditService.logEvent("UPDATE", "ORDER", updatedOrder.getId(),
                 "Updated order " + updatedOrder.getOrderNumber() + " (total Rs. " + updatedOrder.getTotal() + ")");
 
+        evictDashboard(updatedOrder.getStoreId());
         return orderMapper.toDTO(updatedOrder);
     }
 
     @Override
     public OrderDTO getOrderById(Long id) {
-        Order order = orderRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Order order = orderRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
         accessControlService.requireOrderAccess(order);
         return orderMapper.toDTO(order);
@@ -283,15 +296,15 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public Page<OrderDTO> getAllOrders(Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         if (accessControlService.isSales(currentUser)) {
-            return orderRepository.findByCreatedByUsername(currentUser.getUsername(), pageable).map(orderMapper::toDTO);
+            return orderRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), pageable).map(orderMapper::toDTO);
         }
-        return orderRepository.findAll(pageable).map(orderMapper::toDTO);
+        return orderRepository.findByStoreId(storeId, pageable).map(orderMapper::toDTO);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deleteOrder(Long id) {
         Order order = lockedOrder(id);
         accessControlService.requireOrderAccess(order);
@@ -309,10 +322,10 @@ public class OrderServiceImpl implements OrderService {
 
         auditService.logEvent("DELETE", "ORDER", id,
                 "Deleted order " + order.getOrderNumber());
+        evictDashboard(order.getStoreId());
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO updateStatus(Long id, String statusString) {
         Order order = lockedOrder(id);
         accessControlService.requireOrderAccess(order);
@@ -331,11 +344,11 @@ public class OrderServiceImpl implements OrderService {
         auditService.logEvent("STATUS_CHANGE", "ORDER", id,
                 "Changed status of order " + order.getOrderNumber() + " to " + newStatus);
 
+        evictDashboard(saved.getStoreId());
         return orderMapper.toDTO(saved);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public OrderDTO updatePaymentStatus(Long id, String paymentStatus) {
         Order order = lockedOrder(id);
         accessControlService.requireOrderAccess(order);
@@ -349,15 +362,17 @@ public class OrderServiceImpl implements OrderService {
         auditService.logEvent("PAYMENT_STATUS_CHANGE", "ORDER", id,
                 "Changed payment status of order " + order.getOrderNumber() + " to " + paymentStatus);
 
+        evictDashboard(saved.getStoreId());
         return orderMapper.toDTO(saved);
     }
 
     @Override
     public List<OrderDTO> getOrdersByCustomer(Long customerId) {
+        Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         List<Order> orders = accessControlService.isSales(currentUser)
-                ? orderRepository.findByCustomerIdAndCreatedByUsername(customerId, currentUser.getUsername())
-                : orderRepository.findByCustomerId(customerId);
+                ? orderRepository.findByStoreIdAndCustomerIdAndCreatedByUsername(storeId, customerId, currentUser.getUsername())
+                : orderRepository.findByStoreIdAndCustomerId(storeId, customerId);
         return orders.stream()
                 .map(orderMapper::toDTO)
                 .collect(Collectors.toList());
@@ -373,12 +388,13 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public String generateOrderNumber() {
+        Long storeId = TenantContext.requireStoreId();
         LocalDateTime now = LocalDateTime.now();
         String prefix = "ORD-" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         for (int attempts = 0; attempts < 10; attempts++) {
             String random = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
             String candidate = prefix + "-" + random;
-            if (orderRepository.findByOrderNumber(candidate).isEmpty()) {
+            if (orderRepository.findByOrderNumberAndStoreId(candidate, storeId).isEmpty()) {
                 return candidate;
             }
         }
@@ -399,8 +415,9 @@ public class OrderServiceImpl implements OrderService {
         if (linkedQuotation == null) {
             return;
         }
+        Long storeId = order.getStoreId() != null ? order.getStoreId() : TenantContext.requireStoreId();
         Quotation quotation = linkedQuotation.getId() != null
-                ? quotationRepository.findByIdForUpdate(linkedQuotation.getId()).orElse(linkedQuotation)
+                ? quotationRepository.findByIdAndStoreIdForUpdate(linkedQuotation.getId(), storeId).orElse(linkedQuotation)
                 : linkedQuotation;
         if (quotation.getStatus() == Quotation.QuotationStatus.CONVERTED) {
             Quotation.QuotationStatus revertedStatus =
@@ -413,7 +430,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private Order lockedOrder(Long id) {
-        Order order = orderRepository.findByIdForUpdate(id)
+        Long storeId = TenantContext.requireStoreId();
+        Order order = orderRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
         entityManager.refresh(order, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return order;
@@ -421,7 +439,8 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public byte[] getOrderInvoicePdf(Long id) {
-        Order order = orderRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Order order = orderRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));
         accessControlService.requireOrderAccess(order);
         return pdfGeneratorService.generateOrderInvoicePdf(order);

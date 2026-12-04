@@ -17,17 +17,36 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     java.util.Optional<Payment> findByIdForUpdate(@Param("id") Long id);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p where p.id = :id and p.storeId = :storeId")
+    java.util.Optional<Payment> findByIdAndStoreIdForUpdate(@Param("id") Long id, @Param("storeId") Long storeId);
+
+    java.util.Optional<Payment> findByIdAndStoreId(Long id, Long storeId);
+    boolean existsByIdAndStoreId(Long id, Long storeId);
+    List<Payment> findByStoreId(Long storeId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Payment p where p.order.id = :orderId order by p.id")
     List<Payment> findForOrderForUpdate(@Param("orderId") Long orderId);
 
     @Query("select p.order.id from Payment p where p.id = :id")
     java.util.Optional<Long> findOrderIdById(@Param("id") Long id);
 
+    @Query("select p.order.id from Payment p where p.id = :id and p.storeId = :storeId")
+    java.util.Optional<Long> findOrderIdByIdAndStoreId(@Param("id") Long id, @Param("storeId") Long storeId);
+
     java.util.Optional<Payment> findByPaymentNumber(String paymentNumber);
+    java.util.Optional<Payment> findByPaymentNumberAndStoreId(String paymentNumber, Long storeId);
     List<Payment> findByOrderId(Long orderId);
+    List<Payment> findByStoreIdAndOrderId(Long storeId, Long orderId);
     List<Payment> findByOrderCreatedByUsername(String username);
+    List<Payment> findByStoreIdAndOrderCreatedByUsername(Long storeId, String username);
     
     @Query("SELECT SUM(p.amount) FROM Payment p WHERE p.paymentDate BETWEEN :startDate AND :endDate")
     BigDecimal getTotalPaymentsBetweenDates(@Param("startDate") LocalDate startDate, 
                                             @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT SUM(p.amount) FROM Payment p WHERE p.storeId = :storeId AND p.paymentDate BETWEEN :startDate AND :endDate")
+    BigDecimal getTotalPaymentsBetweenDatesByStoreId(@Param("storeId") Long storeId,
+                                                     @Param("startDate") LocalDate startDate,
+                                                     @Param("endDate") LocalDate endDate);
 }

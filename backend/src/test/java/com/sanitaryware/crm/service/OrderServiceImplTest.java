@@ -11,6 +11,8 @@ import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.QuotationRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -28,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -59,8 +62,14 @@ class OrderServiceImplTest {
 
     @org.junit.jupiter.api.BeforeEach
     void configureInventory() {
+        TenantContext.setStoreId(1L);
         org.springframework.test.util.ReflectionTestUtils.setField(orderService, "inventoryService",
                 new InventoryService(productRepository, entityManager));
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
     }
 
     @InjectMocks
@@ -83,10 +92,10 @@ class OrderServiceImplTest {
         order.setItems(List.of(item));
 
         when(orderMapper.toEntity(dto)).thenReturn(order);
-        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
         when(accessControlService.currentUser()).thenReturn(new User());
         when(orderMapper.toItemEntity(any(OrderDTO.OrderItemDTO.class), any(Order.class))).thenReturn(item);
-        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(requestedProduct));
+        when(productRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(requestedProduct));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> orderService.createOrder(dto));
@@ -114,7 +123,7 @@ class OrderServiceImplTest {
         quotation.setTotal(BigDecimal.valueOf(2242));
         quotation.setItems(List.of(quotationItem));
 
-        when(quotationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(quotation));
+        when(quotationRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(quotation));
         when(accessControlService.currentUser()).thenReturn(new User());
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(orderMapper.toDTO(any(Order.class))).thenReturn(new OrderDTO());
@@ -136,7 +145,7 @@ class OrderServiceImplTest {
         Quotation quotation = new Quotation();
         quotation.setStatus(Quotation.QuotationStatus.CONVERTED);
 
-        when(quotationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(quotation));
+        when(quotationRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(quotation));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> orderService.createOrderFromQuotation(1L));
@@ -157,8 +166,8 @@ class OrderServiceImplTest {
         order.setStatus(Order.OrderStatus.PENDING);
         order.setItems(List.of(item));
 
-        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
-        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(prod));
+        when(orderRepository.findByIdAndStoreIdForUpdate(100L, 1L)).thenReturn(Optional.of(order));
+        when(productRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(prod));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(orderMapper.toDTO(any(Order.class))).thenReturn(new OrderDTO());
 
@@ -182,8 +191,8 @@ class OrderServiceImplTest {
         order.setStatus(Order.OrderStatus.CONFIRMED);
         order.setItems(List.of(item));
 
-        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
-        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(prod));
+        when(orderRepository.findByIdAndStoreIdForUpdate(100L, 1L)).thenReturn(Optional.of(order));
+        when(productRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(prod));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(orderMapper.toDTO(any(Order.class))).thenReturn(new OrderDTO());
 
@@ -201,7 +210,7 @@ class OrderServiceImplTest {
         order.setId(100L);
         order.setStatus(Order.OrderStatus.CANCELLED);
 
-        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(100L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(100L, "CONFIRMED"));
@@ -229,9 +238,9 @@ class OrderServiceImplTest {
         OrderItem item = new OrderItem(); item.setProduct(product); item.setQuantity(4);
         Order order = new Order(); order.setId(100L); order.setItems(List.of(item));
         order.setStatus(Order.OrderStatus.valueOf(before));
-        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(100L, 1L)).thenReturn(Optional.of(order));
         if (expectedStock != 6) {
-            when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(product));
+            when(productRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(product));
         }
         when(orderRepository.save(order)).thenReturn(order);
         when(orderMapper.toDTO(order)).thenReturn(new OrderDTO());
@@ -258,7 +267,7 @@ class OrderServiceImplTest {
         order.setPaidAmount(new BigDecimal("1000.00"));
         order.setBalanceAmount(BigDecimal.ZERO);
 
-        when(orderRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(200L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(200L, "CANCELLED"));
@@ -283,8 +292,8 @@ class OrderServiceImplTest {
         order.setPaymentStatus(Order.PaymentStatus.UNPAID);
         order.setItems(List.of(item));
 
-        when(orderRepository.findByIdForUpdate(201L)).thenReturn(Optional.of(order));
-        when(productRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(prod));
+        when(orderRepository.findByIdAndStoreIdForUpdate(201L, 1L)).thenReturn(Optional.of(order));
+        when(productRepository.findByIdAndStoreIdForUpdate(1L, 1L)).thenReturn(Optional.of(prod));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(orderMapper.toDTO(any(Order.class))).thenReturn(new OrderDTO());
 
@@ -306,7 +315,7 @@ class OrderServiceImplTest {
         order.setBalanceAmount(new BigDecimal("500.00"));
         order.setPaidAmount(new BigDecimal("500.00"));
 
-        when(orderRepository.findByIdForUpdate(202L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(202L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(202L, "CANCELLED"));
@@ -323,7 +332,7 @@ class OrderServiceImplTest {
         order.setOrderNumber("ORD-TEST-004");
         order.setStatus(Order.OrderStatus.DELIVERED);
 
-        when(orderRepository.findByIdForUpdate(203L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(203L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException exPending = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(203L, "PENDING"));
@@ -344,7 +353,7 @@ class OrderServiceImplTest {
         order.setOrderNumber("ORD-TEST-005");
         order.setStatus(Order.OrderStatus.CANCELLED);
 
-        when(orderRepository.findByIdForUpdate(204L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(204L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(204L, "CONFIRMED"));
@@ -361,7 +370,7 @@ class OrderServiceImplTest {
         order.setOrderNumber("ORD-TEST-006");
         order.setStatus(Order.OrderStatus.DELIVERED);
 
-        when(orderRepository.findByIdForUpdate(205L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(205L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateOrder(205L, new OrderDTO()));
@@ -375,7 +384,7 @@ class OrderServiceImplTest {
         deliveredDto.setItems(List.of(new OrderDTO.OrderItemDTO()));
 
         when(orderMapper.toEntity(deliveredDto)).thenReturn(new Order());
-        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () -> orderService.createOrder(deliveredDto));
 
@@ -395,7 +404,7 @@ class OrderServiceImplTest {
         order.setId(206L);
         order.setStatus(Order.OrderStatus.PENDING);
 
-        when(orderRepository.findByIdForUpdate(206L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(206L, 1L)).thenReturn(Optional.of(order));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(206L, "DELIVERED"));
@@ -410,7 +419,7 @@ class OrderServiceImplTest {
         order.setId(207L);
         order.setStatus(Order.OrderStatus.SHIPPED);
 
-        when(orderRepository.findByIdForUpdate(207L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(207L, 1L)).thenReturn(Optional.of(order));
 
         assertThrows(IllegalArgumentException.class,
                 () -> orderService.updateStatus(207L, "PENDING"));
@@ -428,7 +437,7 @@ class OrderServiceImplTest {
         order.setId(208L);
         order.setStatus(Order.OrderStatus.CONFIRMED);
 
-        when(orderRepository.findByIdForUpdate(208L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdAndStoreIdForUpdate(208L, 1L)).thenReturn(Optional.of(order));
         when(accessControlService.currentUser()).thenReturn(warehouseUser);
 
         assertThrows(AccessDeniedException.class,
@@ -452,8 +461,8 @@ class OrderServiceImplTest {
         order.setPaidAmount(BigDecimal.ZERO);
         order.setQuotation(quotation);
 
-        when(orderRepository.findByIdForUpdate(209L)).thenReturn(Optional.of(order));
-        when(quotationRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(quotation));
+        when(orderRepository.findByIdAndStoreIdForUpdate(209L, 1L)).thenReturn(Optional.of(order));
+        when(quotationRepository.findByIdAndStoreIdForUpdate(50L, 1L)).thenReturn(Optional.of(quotation));
 
         orderService.deleteOrder(209L);
 
@@ -478,7 +487,7 @@ class OrderServiceImplTest {
         mapped.setOrderDate(null);
 
         when(orderMapper.toEntity(dto)).thenReturn(mapped);
-        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
         when(accessControlService.currentUser()).thenReturn(new User());
         when(orderMapper.toItemEntity(any(OrderDTO.OrderItemDTO.class), any(Order.class))).thenReturn(item);
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));

@@ -9,7 +9,9 @@ import com.sanitaryware.crm.entity.OrderItem;
 import com.sanitaryware.crm.entity.Payment;
 import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.entity.User;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.ReportService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -83,10 +85,17 @@ class ReportRepositoryIndexVerificationTest {
         assertNotNull(agingExplain);
     }
 
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void heavyReportQueriesAndIndexedRepositoriesReturnAccurateAggregates() {
+        TenantContext.setStoreId(1L);
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         User user = new User();
+        user.setStoreId(1L);
         user.setUsername("rep_" + suffix);
         user.setPassword("$2a$10$dummyhashedpasswordvalue1234567890123456789012345678");
         user.setEmail("rep_" + suffix + "@store.local");
@@ -96,16 +105,19 @@ class ReportRepositoryIndexVerificationTest {
         user = userRepository.save(user);
 
         Brand brand = new Brand();
+        brand.setStoreId(1L);
         brand.setName("Brand-" + suffix);
         brand.setIsActive(true);
         brand = brandRepository.save(brand);
 
         Category category = new Category();
+        category.setStoreId(1L);
         category.setName("Cat-" + suffix);
         category.setIsActive(true);
         category = categoryRepository.save(category);
 
         Product product = new Product();
+        product.setStoreId(1L);
         product.setSku("SKU-REP-" + suffix);
         product.setName("Ceramic Basin " + suffix);
         product.setHsnCode("6910");
@@ -119,6 +131,7 @@ class ReportRepositoryIndexVerificationTest {
         product = productRepository.save(product);
 
         Customer customer = new Customer();
+        customer.setStoreId(1L);
         customer.setName("Aging Customer " + suffix);
         customer.setPhoneNumber("96" + String.valueOf(10000000 + Math.abs(suffix.hashCode() % 89999999)));
         customer.setCustomerType(Customer.CustomerType.CONTRACTOR);
@@ -127,6 +140,7 @@ class ReportRepositoryIndexVerificationTest {
 
         LocalDate today = LocalDate.now();
         Order recentOrder = new Order();
+        recentOrder.setStoreId(1L);
         recentOrder.setOrderNumber("ORD-REP-" + suffix);
         recentOrder.setCustomer(customer);
         recentOrder.setCreatedBy(user);
@@ -150,6 +164,7 @@ class ReportRepositoryIndexVerificationTest {
         recentOrder = orderRepository.saveAndFlush(recentOrder);
 
         Payment payment = new Payment();
+        payment.setStoreId(1L);
         payment.setPaymentNumber("REC-REP-" + suffix);
         payment.setOrder(recentOrder);
         payment.setReceivedBy(user);

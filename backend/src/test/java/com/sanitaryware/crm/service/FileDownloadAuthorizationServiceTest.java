@@ -5,6 +5,7 @@ import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.ProductImageRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -87,5 +88,26 @@ class FileDownloadAuthorizationServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> authorizationService.authorizeDownload("products-private", "secret.pdf"));
+    }
+
+    @Test
+    void authorizeDownload_BlocksCrossStorePrivateAndLegacyFilesForOtherTenants() {
+        TenantContext.setStoreId(2L);
+        try {
+            // Store #2 must not download Store #1 prefixed private or product files
+            assertThrows(ResourceNotFoundException.class,
+                    () -> authorizationService.authorizeDownload("stores/1/billpads", "order-1.png"));
+            assertThrows(ResourceNotFoundException.class,
+                    () -> authorizationService.authorizeDownload("stores/1/products", "basin.png"));
+
+            // Store #2 must not download legacy unprefixed files belonging to Store #1
+            assertThrows(ResourceNotFoundException.class,
+                    () -> authorizationService.authorizeDownload("billpads", "legacy-order.png"));
+
+            // Store #2 is allowed to download its own product images
+            assertDoesNotThrow(() -> authorizationService.authorizeDownload("stores/2/products", "basin.png"));
+        } finally {
+            TenantContext.clear();
+        }
     }
 }

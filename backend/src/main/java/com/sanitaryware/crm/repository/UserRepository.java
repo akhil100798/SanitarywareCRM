@@ -21,9 +21,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmail(String email);
     boolean existsByUsernameIgnoreCase(String username);
     boolean existsByEmailIgnoreCase(String email);
+    Optional<User> findByIdAndStoreId(Long id, Long storeId);
+    List<User> findByStoreId(Long storeId, org.springframework.data.domain.Sort sort);
     long countByRoleAndIsActiveTrue(UserRole role);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.role = :role and user.isActive = true order by user.id")
     List<User> findActiveByRoleForUpdate(@org.springframework.data.repository.query.Param("role") UserRole role);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select user from User user where user.storeId = :storeId and user.role = :role and user.isActive = true order by user.id")
+    List<User> findActiveByStoreIdAndRoleForUpdate(@org.springframework.data.repository.query.Param("storeId") Long storeId,
+                                                   @org.springframework.data.repository.query.Param("role") UserRole role);
 }

@@ -6,6 +6,7 @@ import com.sanitaryware.crm.entity.Category;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.CategoryMapper;
 import com.sanitaryware.crm.repository.CategoryRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -24,14 +25,17 @@ public class CategoryServiceImpl implements CategoryService {
     private final AuditService auditService;
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public CategoryDTO createCategory(CategoryDTO categoryDTO) {
+        Long storeId = TenantContext.requireStoreId();
         Category parent = null;
         if (categoryDTO.getParentId() != null) {
-            parent = categoryRepository.findById(categoryDTO.getParentId())
+            parent = categoryRepository.findByIdAndStoreId(categoryDTO.getParentId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Parent category not found with id: " + categoryDTO.getParentId()));
         }
         Category category = CategoryMapper.toEntity(categoryDTO, parent);
+        category.setStoreId(storeId);
         Category savedCategory = categoryRepository.save(category);
 
         auditService.logEvent("CREATE", "CATEGORY", savedCategory.getId(),
@@ -41,9 +45,11 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public CategoryDTO updateCategory(Long id, CategoryDTO categoryDTO) {
-        Category category = categoryRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Category category = categoryRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + id));
         
         Category parent = null;
@@ -51,7 +57,7 @@ public class CategoryServiceImpl implements CategoryService {
             if (categoryDTO.getParentId().equals(id)) {
                 throw new IllegalArgumentException("Category cannot be its own parent");
             }
-            parent = categoryRepository.findById(categoryDTO.getParentId())
+            parent = categoryRepository.findByIdAndStoreId(categoryDTO.getParentId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Parent category not found with id: " + categoryDTO.getParentId()));
 
             Category current = parent;
@@ -75,7 +81,8 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public CategoryDTO getCategoryById(Long id) {
-        Category category = categoryRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Category category = categoryRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + id));
         return CategoryMapper.toDTO(category);
     }
@@ -83,7 +90,8 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDTO> getAllCategories() {
-        return categoryRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        return categoryRepository.findByStoreId(storeId).stream()
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -91,7 +99,8 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDTO> getAllCategoriesByBrand(Long brandId) {
-        return categoryRepository.findAllCategoriesByBrandId(brandId).stream()
+        Long storeId = TenantContext.requireStoreId();
+        return categoryRepository.findAllCategoriesByBrandIdAndStoreId(brandId, storeId).stream()
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -99,8 +108,8 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDTO> getActiveCategories() {
-        return categoryRepository.findAll().stream()
-                .filter(Category::getIsActive)
+        Long storeId = TenantContext.requireStoreId();
+        return categoryRepository.findByStoreIdAndIsActiveTrue(storeId).stream()
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -108,17 +117,19 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDTO> getActiveCategoriesByBrand(Long brandId) {
-        return categoryRepository.findActiveCategoriesByBrandId(brandId).stream()
+        Long storeId = TenantContext.requireStoreId();
+        return categoryRepository.findActiveCategoriesByBrandIdAndStoreId(brandId, storeId).stream()
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, key = "'roots'")
+    @Cacheable(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public List<CategoryDTO> getRootCategories() {
-        return categoryRepository.findAll().stream()
-                .filter(c -> c.getParent() == null)
+        Long storeId = TenantContext.requireStoreId();
+        return categoryRepository.findByStoreIdAndParentIsNull(storeId).stream()
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -126,17 +137,21 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional(readOnly = true)
     public List<CategoryDTO> getSubCategories(Long parentId) {
-        Category parent = categoryRepository.findById(parentId)
+        Long storeId = TenantContext.requireStoreId();
+        Category parent = categoryRepository.findByIdAndStoreId(parentId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Parent category not found with id: " + parentId));
         return parent.getSubCategories().stream()
+                .filter(c -> storeId.equals(c.getStoreId()))
                 .map(CategoryMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public void deleteCategory(Long id) {
-        Category category = categoryRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Category category = categoryRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + id));
         category.setIsActive(false);
         categoryRepository.save(category);

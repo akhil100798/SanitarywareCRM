@@ -5,16 +5,20 @@ import com.sanitaryware.crm.dto.WhatsAppMessageResponse;
 import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.Quotation;
 import com.sanitaryware.crm.entity.ReminderLog;
+import com.sanitaryware.crm.entity.Store;
 import com.sanitaryware.crm.entity.SystemSettings;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.QuotationRepository;
 import com.sanitaryware.crm.repository.ReminderLogRepository;
+import com.sanitaryware.crm.repository.StoreRepository;
 import com.sanitaryware.crm.repository.SystemSettingsRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.AuditService;
 import com.sanitaryware.crm.service.ReminderAutomationService;
 import com.sanitaryware.crm.service.WhatsAppService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -39,6 +43,9 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
     private final SystemSettingsRepository systemSettingsRepository;
     private final AuditService auditService;
 
+    @Autowired(required = false)
+    private StoreRepository storeRepository;
+
     @Value("${app.portal.base-url:http://localhost:5173}")
     private String portalBaseUrl;
 
@@ -55,10 +62,15 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
             return;
         }
         log.info("Running scheduled daily morning reminder automation...");
-        try {
-            triggerAllReminders();
-        } catch (Exception e) {
-            log.error("Error during scheduled reminder automation run: {}", e.getMessage(), e);
+        List<Long> storeIds = storeRepository != null
+                ? storeRepository.findByIsActiveTrue().stream().map(Store::getId).toList()
+                : List.of(1L);
+        for (Long storeId : storeIds) {
+            try {
+                TenantContext.runWithStore(storeId, this::triggerAllReminders);
+            } catch (Exception e) {
+                log.error("Error during scheduled reminder automation run for store {}: {}", storeId, e.getMessage(), e);
+            }
         }
     }
 
@@ -104,7 +116,8 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
     @Override
     @Transactional(readOnly = true)
     public List<ReminderLogItemDTO> getReminderLogs() {
-        List<ReminderLog> logs = reminderLogRepository.findTop50ByOrderBySentAtDesc();
+        Long storeId = TenantContext.requireStoreId();
+        List<ReminderLog> logs = reminderLogRepository.findTop50ByStoreIdOrderBySentAtDesc(storeId);
         return logs.stream().map(l -> ReminderLogItemDTO.builder()
                 .id(l.getId())
                 .reminderType(l.getReminderType())
@@ -121,9 +134,10 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
     }
 
     private List<PendingReminderDTO> fetchEligibleQuotationReminders() {
+        Long storeId = TenantContext.requireStoreId();
         LocalDate today = LocalDate.now();
         LocalDate threeDaysAhead = today.plusDays(3);
-        List<Quotation> expiringQuotes = quotationRepository.findExpiringQuotations(today, threeDaysAhead);
+        List<Quotation> expiringQuotes = quotationRepository.findExpiringQuotationsByStoreId(storeId, today, threeDaysAhead);
 
         LocalDateTime startOfDay = today.atStartOfDay();
         List<PendingReminderDTO> result = new ArrayList<>();
@@ -142,7 +156,7 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
             int daysRemaining = (int) ChronoUnit.DAYS.between(today, q.getValidUntil());
             String portalUrl = cleanBaseUrl + "/portal/quotations/" + (q.getShareToken() != null ? q.getShareToken() : "");
 
-            List<ReminderLog> recent = reminderLogRepository.findRecentReminders("QUOTATION_EXPIRY", q.getId(), startOfDay);
+            List<ReminderLog> recent = reminderLogRepository.findRecentRemindersByStoreId(storeId, "QUOTATION_EXPIRY", q.getId(), startOfDay);
             boolean alreadySent = !recent.isEmpty();
             LocalDateTime lastSentAt = alreadySent ? recent.get(0).getSentAt() : null;
 
@@ -180,7 +194,8 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
     }
 
     private List<PendingReminderDTO> fetchEligiblePaymentReminders() {
-        List<Order> pendingOrders = orderRepository.findPendingBalanceOrders();
+        Long storeId = TenantContext.requireStoreId();
+        List<Order> pendingOrders = orderRepository.findPendingBalanceOrdersByStoreId(storeId);
         LocalDate today = LocalDate.now();
         LocalDateTime threeDaysAgo = today.minusDays(3).atStartOfDay();
 
@@ -197,7 +212,7 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
             }
 
             int daysPending = (int) ChronoUnit.DAYS.between(o.getOrderDate(), today);
-            List<ReminderLog> recent = reminderLogRepository.findRecentReminders("PAYMENT_BALANCE_DUE", o.getId(), threeDaysAgo);
+            List<ReminderLog> recent = reminderLogRepository.findRecentRemindersByStoreId(storeId, "PAYMENT_BALANCE_DUE", o.getId(), threeDaysAgo);
             boolean alreadySent = !recent.isEmpty();
             LocalDateTime lastSentAt = alreadySent ? recent.get(0).getSentAt() : null;
 
@@ -238,6 +253,7 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
     }
 
     private ReminderBatchExecutionResultDTO executeReminderBatch(String batchType, List<PendingReminderDTO> items) {
+        Long storeId = TenantContext.requireStoreId();
         int sent = 0;
         int simulated = 0;
         int failed = 0;
@@ -272,6 +288,7 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
 
                 // Log into ReminderLog table
                 ReminderLog logEntry = ReminderLog.builder()
+                        .storeId(storeId)
                         .reminderType(item.getReminderType())
                         .referenceId(item.getReferenceId())
                         .referenceNumber(item.getReferenceNumber())
@@ -301,6 +318,7 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
                 log.error("Failed to send reminder for {}: {}", item.getReferenceNumber(), e.getMessage());
 
                 ReminderLog logEntry = ReminderLog.builder()
+                        .storeId(storeId)
                         .reminderType(item.getReminderType())
                         .referenceId(item.getReferenceId())
                         .referenceNumber(item.getReferenceNumber())
@@ -336,6 +354,10 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
     }
 
     private SystemSettings getSystemSettings() {
-        return systemSettingsRepository.findAll().stream().findFirst().orElse(null);
+        Long storeId = TenantContext.getStoreId();
+        if (storeId != null) {
+            return systemSettingsRepository.findByStoreId(storeId).orElse(null);
+        }
+        return systemSettingsRepository.findTopByOrderByIdAsc();
     }
 }
