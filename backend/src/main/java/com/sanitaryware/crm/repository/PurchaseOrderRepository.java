@@ -18,17 +18,37 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     @Query("select p from PurchaseOrder p where p.id = :id")
     Optional<PurchaseOrder> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from PurchaseOrder p where p.id = :id and p.storeId = :storeId")
+    Optional<PurchaseOrder> findByIdAndStoreIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id,
+                                                        @org.springframework.data.repository.query.Param("storeId") Long storeId);
+
+    Optional<PurchaseOrder> findByIdAndStoreId(Long id, Long storeId);
+    Page<PurchaseOrder> findByStoreId(Long storeId, Pageable pageable);
+    List<PurchaseOrder> findByStoreId(Long storeId);
+
     @Query("select p.distributor.id from PurchaseOrder p where p.id = :id")
     Optional<Long> findDistributorIdById(@org.springframework.data.repository.query.Param("id") Long id);
+
+    @Query("select p.distributor.id from PurchaseOrder p where p.id = :id and p.storeId = :storeId")
+    Optional<Long> findDistributorIdByIdAndStoreId(@org.springframework.data.repository.query.Param("id") Long id,
+                                                   @org.springframework.data.repository.query.Param("storeId") Long storeId);
 
     @Query("SELECT COALESCE(SUM(po.balanceAmount), 0) FROM PurchaseOrder po WHERE po.status <> 'CANCELLED'")
     BigDecimal getTotalBalance();
 
+    @Query("SELECT COALESCE(SUM(po.balanceAmount), 0) FROM PurchaseOrder po WHERE po.storeId = :storeId AND po.status <> 'CANCELLED'")
+    BigDecimal getTotalBalanceByStoreId(@org.springframework.data.repository.query.Param("storeId") Long storeId);
+
     Optional<PurchaseOrder> findByPoNumber(String poNumber);
+    Optional<PurchaseOrder> findByPoNumberAndStoreId(String poNumber, Long storeId);
     Optional<PurchaseOrder> findByInvoicePdfPath(String invoicePdfPath);
     Page<PurchaseOrder> findByStatus(PurchaseOrder.POStatus status, Pageable pageable);
+    Page<PurchaseOrder> findByStoreIdAndStatus(Long storeId, PurchaseOrder.POStatus status, Pageable pageable);
     List<PurchaseOrder> findByDistributorId(Long distributorId);
+    List<PurchaseOrder> findByStoreIdAndDistributorId(Long storeId, Long distributorId);
     long countByDistributorId(Long distributorId);
+    long countByStoreIdAndDistributorId(Long storeId, Long distributorId);
 
     @Query("SELECT COALESCE(SUM(po.total), 0) FROM PurchaseOrder po WHERE po.status <> 'CANCELLED' AND po.orderDate BETWEEN :start AND :end")
     BigDecimal getTotalPurchasesBetweenDates(LocalDate start, LocalDate end);
@@ -46,4 +66,10 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     @Query("SELECT poi.purchaseOrder.distributor.id AS distributorId, poi.purchaseOrder.distributor.name AS distributorName " +
            "FROM PurchaseOrderItem poi WHERE poi.product.id = :productId ORDER BY poi.purchaseOrder.orderDate DESC")
     List<DistributorSupplierInfo> findRecentSuppliersForProduct(@org.springframework.data.repository.query.Param("productId") Long productId, Pageable pageable);
+
+    @Query("SELECT poi.purchaseOrder.distributor.id AS distributorId, poi.purchaseOrder.distributor.name AS distributorName " +
+           "FROM PurchaseOrderItem poi WHERE poi.purchaseOrder.storeId = :storeId AND poi.product.id = :productId ORDER BY poi.purchaseOrder.orderDate DESC")
+    List<DistributorSupplierInfo> findRecentSuppliersForProductByStoreId(@org.springframework.data.repository.query.Param("storeId") Long storeId,
+                                                                         @org.springframework.data.repository.query.Param("productId") Long productId,
+                                                                         Pageable pageable);
 }

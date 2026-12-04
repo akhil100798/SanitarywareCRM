@@ -3,6 +3,7 @@ package com.sanitaryware.crm.service;
 import com.sanitaryware.crm.dto.ReportDTO;
 import com.sanitaryware.crm.entity.*;
 import com.sanitaryware.crm.repository.*;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.util.CsvFormulaSanitizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,9 +45,10 @@ public class ReportServiceImpl implements ReportService {
     }
 
     private ReportDTO.SalesSummaryReport computeSalesSummary(LocalDate startDate, LocalDate endDate, Long customerId, Order.OrderStatus status) {
+        Long storeId = TenantContext.requireStoreId();
         List<Order> sourceOrders = (startDate != null && endDate != null)
-                ? orderRepository.findReportOrdersBetweenDates(startDate, endDate)
-                : orderRepository.findAll();
+                ? orderRepository.findReportOrdersBetweenDatesByStoreId(storeId, startDate, endDate)
+                : orderRepository.findByStoreId(storeId);
         List<Order> orders = sourceOrders.stream()
                 .filter(o -> startDate == null || (o.getOrderDate() != null && !o.getOrderDate().isBefore(startDate)))
                 .filter(o -> endDate == null || (o.getOrderDate() != null && !o.getOrderDate().isAfter(endDate)))
@@ -99,15 +101,16 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.CustomerOutstandingReport getCustomerOutstanding(Long customerId) {
+        Long storeId = TenantContext.requireStoreId();
         List<Customer> customers = customerId != null
-                ? customerRepository.findById(customerId).map(List::of).orElse(Collections.emptyList())
-                : customerRepository.findAll();
+                ? customerRepository.findByIdAndStoreId(customerId, storeId).map(List::of).orElse(Collections.emptyList())
+                : customerRepository.findByStoreId(storeId);
 
         List<ReportDTO.CustomerBalanceSummary> summaries = new ArrayList<>();
         BigDecimal totalOutstanding = BigDecimal.ZERO;
 
         for (Customer c : customers) {
-            List<Order> orders = orderRepository.findByCustomerId(c.getId());
+            List<Order> orders = orderRepository.findByStoreIdAndCustomerId(storeId, c.getId());
             BigDecimal totalBilled = orders.stream()
                     .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                     .map(Order::getTotal)
@@ -152,15 +155,16 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.DistributorOutstandingReport getDistributorOutstanding(Long distributorId) {
+        Long storeId = TenantContext.requireStoreId();
         List<Distributor> distributors = distributorId != null
-                ? distributorRepository.findById(distributorId).map(List::of).orElse(Collections.emptyList())
-                : distributorRepository.findAll();
+                ? distributorRepository.findByIdAndStoreId(distributorId, storeId).map(List::of).orElse(Collections.emptyList())
+                : distributorRepository.findByStoreId(storeId);
 
         List<ReportDTO.DistributorBalanceSummary> summaries = new ArrayList<>();
         BigDecimal totalOutstanding = BigDecimal.ZERO;
 
         for (Distributor d : distributors) {
-            List<PurchaseOrder> pos = purchaseOrderRepository.findByDistributorId(d.getId());
+            List<PurchaseOrder> pos = purchaseOrderRepository.findByStoreIdAndDistributorId(storeId, d.getId());
             BigDecimal totalPurchased = pos.stream()
                     .filter(p -> p.getStatus() != PurchaseOrder.POStatus.CANCELLED)
                     .map(PurchaseOrder::getTotal)
@@ -201,7 +205,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.PaymentSummaryReport getPaymentSummary(LocalDate startDate, LocalDate endDate, Payment.PaymentMethod paymentMethod) {
-        List<Payment> payments = paymentRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        List<Payment> payments = paymentRepository.findByStoreId(storeId).stream()
                 .filter(p -> startDate == null || (p.getPaymentDate() != null && !p.getPaymentDate().isBefore(startDate)))
                 .filter(p -> endDate == null || (p.getPaymentDate() != null && !p.getPaymentDate().isAfter(endDate)))
                 .filter(p -> paymentMethod == null || p.getPaymentMethod() == paymentMethod)
@@ -246,7 +251,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.PurchaseSummaryReport getPurchaseSummary(LocalDate startDate, LocalDate endDate, Long distributorId, PurchaseOrder.POStatus status) {
-        List<PurchaseOrder> pos = purchaseOrderRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        List<PurchaseOrder> pos = purchaseOrderRepository.findByStoreId(storeId).stream()
                 .filter(p -> startDate == null || (p.getOrderDate() != null && !p.getOrderDate().isBefore(startDate)))
                 .filter(p -> endDate == null || (p.getOrderDate() != null && !p.getOrderDate().isAfter(endDate)))
                 .filter(p -> distributorId == null || (p.getDistributor() != null && distributorId.equals(p.getDistributor().getId())))
@@ -300,7 +306,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.InventorySummaryReport getInventorySummary(Long categoryId, Long brandId) {
-        List<Product> products = productRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        List<Product> products = productRepository.findByStoreId(storeId).stream()
                 .filter(p -> categoryId == null || (p.getCategory() != null && categoryId.equals(p.getCategory().getId())))
                 .filter(p -> brandId == null || (p.getBrand() != null && brandId.equals(p.getBrand().getId())))
                 .sorted(Comparator.comparing(Product::getName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
@@ -361,9 +368,10 @@ public class ReportServiceImpl implements ReportService {
     }
 
     private ReportDTO.GstTaxSummaryReport computeGstTaxSummary(LocalDate startDate, LocalDate endDate) {
+        Long storeId = TenantContext.requireStoreId();
         List<Order> sourceOrders = (startDate != null && endDate != null)
-                ? orderRepository.findReportOrdersBetweenDates(startDate, endDate)
-                : orderRepository.findAll();
+                ? orderRepository.findReportOrdersBetweenDatesByStoreId(storeId, startDate, endDate)
+                : orderRepository.findByStoreId(storeId);
         List<Order> orders = sourceOrders.stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .filter(o -> startDate == null || (o.getOrderDate() != null && !o.getOrderDate().isBefore(startDate)))
@@ -522,17 +530,18 @@ public class ReportServiceImpl implements ReportService {
     }
 
     private ReportDTO.PaymentAgingReport computePaymentAgingReport(String customerType) {
+        Long storeId = TenantContext.requireStoreId();
         LocalDate today = LocalDate.now();
-        List<Customer> customers = customerRepository.findAll().stream()
+        List<Customer> customers = customerRepository.findByStoreId(storeId).stream()
                 .filter(c -> customerType == null || customerType.isBlank() || customerType.equalsIgnoreCase("ALL")
                         || (c.getCustomerType() != null && c.getCustomerType().name().equalsIgnoreCase(customerType)))
                 .toList();
 
-        List<Order> allOrders = orderRepository.findAll().stream()
+        List<Order> allOrders = orderRepository.findByStoreId(storeId).stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .toList();
 
-        List<Payment> allPayments = paymentRepository.findAll();
+        List<Payment> allPayments = paymentRepository.findByStoreId(storeId);
 
         BigDecimal grandTotalOutstanding = BigDecimal.ZERO;
         BigDecimal grandB0To30 = BigDecimal.ZERO;
@@ -687,12 +696,13 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.DeadStockReport getDeadStockReport(Integer dormantDaysThreshold) {
+        Long storeId = TenantContext.requireStoreId();
         int threshold = (dormantDaysThreshold != null && dormantDaysThreshold > 0) ? dormantDaysThreshold : 60;
         LocalDate cutoff = LocalDate.now().minusDays(threshold);
         LocalDate today = LocalDate.now();
 
-        List<Product> products = productRepository.findAll();
-        List<Order> orders = orderRepository.findAll().stream()
+        List<Product> products = productRepository.findByStoreId(storeId);
+        List<Order> orders = orderRepository.findByStoreId(storeId).stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .toList();
 
@@ -756,7 +766,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public ReportDTO.BrandMarginReport getBrandMarginReport(LocalDate startDate, LocalDate endDate) {
-        List<Order> orders = orderRepository.findAll().stream()
+        Long storeId = TenantContext.requireStoreId();
+        List<Order> orders = orderRepository.findByStoreId(storeId).stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .filter(o -> startDate == null || (o.getOrderDate() != null && !o.getOrderDate().isBefore(startDate)))
                 .filter(o -> endDate == null || (o.getOrderDate() != null && !o.getOrderDate().isAfter(endDate)))

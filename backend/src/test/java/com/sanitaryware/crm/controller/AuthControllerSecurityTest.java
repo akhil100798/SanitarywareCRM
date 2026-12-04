@@ -9,6 +9,7 @@ import com.sanitaryware.crm.security.JwtAuthenticationFilter;
 import com.sanitaryware.crm.security.JwtTokenProvider;
 import com.sanitaryware.crm.security.LoginRateLimiter;
 import com.sanitaryware.crm.security.RefreshTokenService;
+import com.sanitaryware.crm.security.TenantContextFilter;
 import com.sanitaryware.crm.security.TokenRevocationService;
 import com.sanitaryware.crm.security.TotpService;
 import com.sanitaryware.crm.service.AuditService;
@@ -31,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, JwtAuthenticationFilter.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, JwtAuthenticationFilter.class, TenantContextFilter.class})
 class AuthControllerSecurityTest {
 
     @Autowired

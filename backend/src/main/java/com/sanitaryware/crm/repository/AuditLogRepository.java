@@ -14,6 +14,8 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
 
 
     Page<AuditLog> findByEntityTypeAndEntityIdOrderByCreatedAtDesc(String entityType, Long entityId, Pageable pageable);
+    Page<AuditLog> findByStoreIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(Long storeId, String entityType, Long entityId, Pageable pageable);
 
     List<AuditLog> findByEntityTypeAndEntityIdOrderByCreatedAtDesc(String entityType, Long entityId);
+    List<AuditLog> findByStoreIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(Long storeId, String entityType, Long entityId);
 }

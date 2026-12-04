@@ -7,6 +7,7 @@ import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.QuotationMapper;
 import com.sanitaryware.crm.repository.QuotationRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -48,9 +49,11 @@ public class QuotationServiceImpl implements QuotationService {
 
     @Override
     public QuotationDTO createQuotation(QuotationDTO quotationDTO) {
+        Long storeId = TenantContext.requireStoreId();
         validateQuotationDTO(quotationDTO);
         
         Quotation quotation = quotationMapper.toEntity(quotationDTO);
+        quotation.setStoreId(storeId);
         
         // Set quotation number if not provided
         if (quotation.getQuotationNumber() == null || quotation.getQuotationNumber().isEmpty()) {
@@ -120,7 +123,8 @@ public class QuotationServiceImpl implements QuotationService {
 
     @Override
     public QuotationDTO getQuotationById(Long id) {
-        Quotation quotation = quotationRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + id));
         accessControlService.requireQuotationAccess(quotation);
         if (quotation.getShareToken() == null || quotation.getShareToken().isBlank()) {
@@ -132,11 +136,12 @@ public class QuotationServiceImpl implements QuotationService {
 
     @Override
     public Page<QuotationDTO> getAllQuotations(Pageable pageable) {
+        Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         if (accessControlService.isSales(currentUser)) {
-            return quotationRepository.findByCreatedByUsername(currentUser.getUsername(), pageable).map(quotationMapper::toDTO);
+            return quotationRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), pageable).map(quotationMapper::toDTO);
         }
-        return quotationRepository.findAll(pageable).map(quotationMapper::toDTO);
+        return quotationRepository.findByStoreId(storeId, pageable).map(quotationMapper::toDTO);
     }
 
     @Override
@@ -184,10 +189,11 @@ public class QuotationServiceImpl implements QuotationService {
 
     @Override
     public List<QuotationDTO> getQuotationsByCustomer(Long customerId) {
+        Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         List<Quotation> quotations = accessControlService.isSales(currentUser)
-                ? quotationRepository.findByCustomerIdAndCreatedByUsername(customerId, currentUser.getUsername())
-                : quotationRepository.findByCustomerId(customerId);
+                ? quotationRepository.findByStoreIdAndCustomerIdAndCreatedByUsername(storeId, customerId, currentUser.getUsername())
+                : quotationRepository.findByStoreIdAndCustomerId(storeId, customerId);
         return quotations.stream()
                 .map(quotationMapper::toDTO)
                 .collect(Collectors.toList());
@@ -195,12 +201,13 @@ public class QuotationServiceImpl implements QuotationService {
 
     @Override
     public String generateQuotationNumber() {
+        Long storeId = TenantContext.requireStoreId();
         LocalDateTime now = LocalDateTime.now();
         String prefix = "QTN-" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         for (int attempts = 0; attempts < 10; attempts++) {
             String random = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
             String candidate = prefix + "-" + random;
-            if (quotationRepository.findByQuotationNumber(candidate).isEmpty()) {
+            if (quotationRepository.findByQuotationNumberAndStoreId(candidate, storeId).isEmpty()) {
                 return candidate;
             }
         }
@@ -210,7 +217,8 @@ public class QuotationServiceImpl implements QuotationService {
     @Override
     @Transactional
     public byte[] getQuotationPdf(Long id) {
-        Quotation quotation = quotationRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + id));
         accessControlService.requireQuotationAccess(quotation);
         if (quotation.getShareToken() == null || quotation.getShareToken().isBlank()) {
@@ -266,14 +274,16 @@ public class QuotationServiceImpl implements QuotationService {
         quotation.setStatus(Quotation.QuotationStatus.ACCEPTED);
         Quotation saved = quotationRepository.save(quotation);
 
-        auditService.logEvent("PORTAL_ACCEPT", "QUOTATION", saved.getId(),
-                "Customer accepted quotation " + saved.getQuotationNumber() + " via self-service portal");
+        TenantContext.runWithStore(saved.getStoreId(), () ->
+                auditService.logEvent("PORTAL_ACCEPT", "QUOTATION", saved.getId(),
+                        "Customer accepted quotation " + saved.getQuotationNumber() + " via self-service portal"));
 
         return quotationMapper.toDTO(saved);
     }
 
     private Quotation lockedQuotation(Long id) {
-        Quotation quotation = quotationRepository.findByIdForUpdate(id)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + id));
         entityManager.refresh(quotation, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return quotation;

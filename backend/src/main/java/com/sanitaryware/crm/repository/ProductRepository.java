@@ -18,14 +18,26 @@ import java.util.Collection;
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
     long countByStockQuantityLessThan(Integer threshold);
+    long countByStoreIdAndStockQuantityLessThan(Long storeId, Integer threshold);
+    long countByStoreId(Long storeId);
 
     Optional<Product> findBySku(String sku);
+    Optional<Product> findBySkuAndStoreId(String sku, Long storeId);
     List<Product> findBySkuIn(Collection<String> skus);
+    List<Product> findByStoreIdAndSkuIn(Long storeId, Collection<String> skus);
     Optional<Product> findByBarcode(String barcode);
+    Optional<Product> findByBarcodeAndStoreId(String barcode, Long storeId);
+    Optional<Product> findByIdAndStoreId(Long id, Long storeId);
+    List<Product> findByStoreId(Long storeId);
+    Page<Product> findByStoreId(Long storeId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Product p WHERE p.id = :id")
     Optional<Product> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Product p WHERE p.id = :id AND p.storeId = :storeId")
+    Optional<Product> findByIdAndStoreIdForUpdate(@Param("id") Long id, @Param("storeId") Long storeId);
     
     @Query("SELECT p FROM Product p WHERE " +
            "LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
@@ -35,13 +47,21 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Page<Product> searchProducts(@Param("search") String search, Pageable pageable);
     
     Page<Product> findByCategoryId(Long categoryId, Pageable pageable);
+    Page<Product> findByCategoryIdAndStoreId(Long categoryId, Long storeId, Pageable pageable);
     Page<Product> findByBrandId(Long brandId, Pageable pageable);
+    Page<Product> findByBrandIdAndStoreId(Long brandId, Long storeId, Pageable pageable);
     Page<Product> findByHsnCode(String hsnCode, Pageable pageable);
+    Page<Product> findByHsnCodeAndStoreId(String hsnCode, Long storeId, Pageable pageable);
     
     @Query("SELECT p FROM Product p WHERE p.isActive = true AND p.stockQuantity <= p.reorderLevel")
     List<Product> findLowStockProducts();
+
+    @Query("SELECT p FROM Product p WHERE p.storeId = :storeId AND p.isActive = true AND p.stockQuantity <= p.reorderLevel")
+    List<Product> findLowStockProductsByStoreId(@Param("storeId") Long storeId);
     
     List<Product> findByIsActiveTrueAndIsFeaturedTrue();
+    List<Product> findByStoreIdAndIsActiveTrueAndIsFeaturedTrue(Long storeId);
     
     Page<Product> findByIsActiveTrue(Pageable pageable);
+    Page<Product> findByStoreIdAndIsActiveTrue(Long storeId, Pageable pageable);
 }

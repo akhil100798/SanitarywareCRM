@@ -13,7 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "products")
+@Table(name = "products", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_products_store_sku", columnNames = {"store_id", "sku"}),
+        @UniqueConstraint(name = "uk_products_store_barcode", columnNames = {"store_id", "barcode"})
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -23,13 +26,16 @@ public class Product {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Version
     private Long version;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, length = 50)
     private String sku;
 
-    @Column(unique = true, length = 100)
+    @Column(length = 100)
     private String barcode;
 
     @Column(nullable = false, length = 200)

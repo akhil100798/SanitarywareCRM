@@ -23,6 +23,9 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Column(name = "actor_username", length = 100)
     private String actorUsername;
 

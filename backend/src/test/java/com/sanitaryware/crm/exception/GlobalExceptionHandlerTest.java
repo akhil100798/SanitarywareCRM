@@ -8,6 +8,7 @@ import com.sanitaryware.crm.dto.CatalogImportPreviewResponse;
 import com.sanitaryware.crm.security.CustomUserDetailsService;
 import com.sanitaryware.crm.security.JwtAuthenticationFilter;
 import com.sanitaryware.crm.security.JwtTokenProvider;
+import com.sanitaryware.crm.security.TenantContextFilter;
 import com.sanitaryware.crm.security.TokenRevocationService;
 import com.sanitaryware.crm.service.ProductService;
 import com.sanitaryware.crm.service.CatalogJobService;
@@ -46,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = ProductController.class)
 @Import({SecurityConfig.class, CorsConfig.class, JwtAuthenticationFilter.class,
-        GlobalExceptionHandler.class, PaginationFactory.class})
+        TenantContextFilter.class, GlobalExceptionHandler.class, PaginationFactory.class})
 class GlobalExceptionHandlerTest {
 
     private static final String[] INTERNAL_TOKENS = {

@@ -5,6 +5,7 @@ import com.sanitaryware.crm.entity.Distributor;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.DistributorMapper;
 import com.sanitaryware.crm.repository.DistributorRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,7 +28,9 @@ public class DistributorServiceImpl implements DistributorService {
     @Override
     @Transactional
     public DistributorDTO createDistributor(DistributorDTO dto) {
+        Long storeId = TenantContext.requireStoreId();
         Distributor distributor = distributorMapper.toEntity(dto);
+        distributor.setStoreId(storeId);
         distributor = distributorRepository.save(distributor);
 
         auditService.logEvent("CREATE", "DISTRIBUTOR", distributor.getId(),
@@ -52,19 +55,21 @@ public class DistributorServiceImpl implements DistributorService {
 
     @Override
     public DistributorDTO getDistributorById(Long id) {
-        Distributor distributor = distributorRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Distributor distributor = distributorRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Distributor not found with id: " + id));
         return distributorMapper.toDTO(distributor);
     }
 
     @Override
     public Page<DistributorDTO> getAllDistributors(Pageable pageable, String search) {
+        Long storeId = TenantContext.requireStoreId();
         Page<Distributor> distributors;
         
         if (search != null && !search.trim().isEmpty()) {
-            distributors = distributorRepository.searchDistributors(search, pageable);
+            distributors = distributorRepository.searchDistributorsByStoreId(search, storeId, pageable);
         } else {
-            distributors = distributorRepository.findAll(pageable);
+            distributors = distributorRepository.findByStoreId(storeId, pageable);
         }
         
         return distributors.map(distributorMapper::toDTO);
@@ -72,7 +77,8 @@ public class DistributorServiceImpl implements DistributorService {
 
     @Override
     public List<DistributorDTO> getAllActiveDistributors() {
-        return distributorRepository.findByIsActiveTrue().stream()
+        Long storeId = TenantContext.requireStoreId();
+        return distributorRepository.findByStoreIdAndIsActiveTrue(storeId).stream()
                 .map(distributorMapper::toDTO)
                 .collect(Collectors.toList());
     }
@@ -80,9 +86,10 @@ public class DistributorServiceImpl implements DistributorService {
     @Override
     @Transactional
     public void deleteDistributor(Long id) {
+        Long storeId = TenantContext.requireStoreId();
         Distributor distributor = lockedDistributor(id);
         
-        long poCount = purchaseOrderRepository.countByDistributorId(id);
+        long poCount = purchaseOrderRepository.countByStoreIdAndDistributorId(storeId, id);
         if (poCount > 0) {
             throw new com.sanitaryware.crm.exception.BusinessValidationException("Cannot delete distributor with active purchase orders. Archive instead.");
         }
@@ -110,7 +117,8 @@ public class DistributorServiceImpl implements DistributorService {
     }
 
     private Distributor lockedDistributor(Long id) {
-        Distributor distributor = distributorRepository.findByIdForUpdate(id)
+        Long storeId = TenantContext.requireStoreId();
+        Distributor distributor = distributorRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Distributor not found with id: " + id));
         entityManager.refresh(distributor, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return distributor;

@@ -93,7 +93,8 @@ public class QuotationMapper {
         quotation.setTermsAndConditions(dto.getTermsAndConditions());
 
         if (dto.getCustomerId() != null) {
-            quotation.setCustomer(customerRepository.findById(dto.getCustomerId())
+            Long storeId = com.sanitaryware.crm.security.TenantContext.requireStoreId();
+            quotation.setCustomer(customerRepository.findByIdAndStoreId(dto.getCustomerId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + dto.getCustomerId())));
         }
 
@@ -112,7 +113,8 @@ public class QuotationMapper {
         item.setNotes(dto.getNotes());
 
         if (dto.getProductId() != null) {
-            Product product = productRepository.findById(dto.getProductId())
+            Long storeId = com.sanitaryware.crm.security.TenantContext.requireStoreId();
+            Product product = productRepository.findByIdAndStoreId(dto.getProductId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + dto.getProductId()));
             if (!Boolean.TRUE.equals(product.getIsAvailable())) {
                 throw new IllegalArgumentException("Product " + product.getName() + " is currently unavailable");

@@ -13,7 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "distributors")
+@Table(name = "distributors", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_distributors_store_email", columnNames = {"store_id", "email"})
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -23,13 +25,16 @@ public class Distributor {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Column(nullable = false, length = 200)
     private String name;
 
     @Column(length = 100)
     private String contactPerson;
 
-    @Column(unique = true, length = 100)
+    @Column(length = 100)
     private String email;
 
     @Column(nullable = false, length = 15)

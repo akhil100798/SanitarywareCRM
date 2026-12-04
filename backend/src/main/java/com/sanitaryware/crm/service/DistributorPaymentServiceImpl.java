@@ -1,6 +1,6 @@
 package com.sanitaryware.crm.service;
 
-import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.DistributorPaymentDTO;
 import com.sanitaryware.crm.entity.Distributor;
 import com.sanitaryware.crm.entity.DistributorPayment;
@@ -10,8 +10,9 @@ import com.sanitaryware.crm.repository.DistributorPaymentRepository;
 import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
 import com.sanitaryware.crm.repository.UserRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,18 +40,25 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
     private final FinancialConsistencyService financialConsistency;
     private final PaymentIdempotencyService idempotency;
 
+    @Autowired(required = false)
+    private StoreCacheEvictor storeCacheEvictor;
+
+    private void evictDashboard(Long storeId) {
+        if (storeCacheEvictor != null) {
+            storeCacheEvictor.evictDashboardStatsForStore(storeId);
+        }
+    }
+
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public DistributorPaymentDTO createPayment(DistributorPaymentDTO dto) {
         return createPayment(dto, null);
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public DistributorPaymentDTO createPayment(DistributorPaymentDTO dto, String key) {
         if (dto.getAmount() == null || dto.getAmount().signum() <= 0) {
             throw new com.sanitaryware.crm.exception.BusinessValidationException("Payment amount must be greater than zero");
@@ -70,14 +78,16 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
         com.sanitaryware.crm.entity.User actor = userRepository.findByUsername(username)
                 .orElseThrow(() -> new com.sanitaryware.crm.exception.ResourceNotFoundException("User not found"));
+        Long storeId = TenantContext.requireStoreId();
         String fingerprint = key == null ? null : idempotency.fingerprint(dto.getPurchaseOrderId(), dto.getDistributorId(),
                 dto.getAmount().stripTrailingZeros().toPlainString(), dto.getPaymentDate(), method, dto.getReferenceNumber(), dto.getNotes());
         if (key != null) {
             var replay = idempotency.replay(actor.getId(), "SUPPLIER_PAYMENT", key, fingerprint,
-                    DistributorPaymentDTO.class, paymentRepository::existsById);
+                    DistributorPaymentDTO.class, paymentId -> paymentRepository.existsByIdAndStoreId(paymentId, storeId));
             if (replay.isPresent()) return replay.get();
         }
         DistributorPayment payment = paymentMapper.toEntity(dto);
+        payment.setStoreId(storeId);
         payment.setPurchaseOrder(po);
         payment.setDistributor(distributor);
         payment.setPaidBy(actor);
@@ -114,38 +124,42 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
         paymentRepository.flush();
         DistributorPaymentDTO response = paymentMapper.toDTO(savedPayment);
         idempotency.remember(actor.getId(), "SUPPLIER_PAYMENT", key, fingerprint, savedPayment.getId(), response);
+        evictDashboard(storeId);
         return response;
     }
 
     @Override
     public DistributorPaymentDTO getPaymentById(Long id) {
-        DistributorPayment payment = paymentRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        DistributorPayment payment = paymentRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new com.sanitaryware.crm.exception.ResourceNotFoundException("Payment not found with id: " + id));
         return paymentMapper.toDTO(payment);
     }
 
     @Override
     public Page<DistributorPaymentDTO> getAllPayments(Pageable pageable) {
-        return paymentRepository.findAll(pageable).map(paymentMapper::toDTO);
+        Long storeId = TenantContext.requireStoreId();
+        return paymentRepository.findByStoreId(storeId, pageable).map(paymentMapper::toDTO);
     }
 
     @Override
     public List<DistributorPaymentDTO> getPaymentsByPurchaseOrder(Long purchaseOrderId) {
-        return paymentRepository.findByPurchaseOrderId(purchaseOrderId).stream()
+        Long storeId = TenantContext.requireStoreId();
+        return paymentRepository.findByStoreIdAndPurchaseOrderId(storeId, purchaseOrderId).stream()
                 .map(paymentMapper::toDTO)
                 .collect(Collectors.toList());
     }
 
     @Override
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheConfig.DASHBOARD_STATS_CACHE, allEntries = true)
     public void deletePayment(Long id) {
-        DistributorPayment initial = paymentRepository.findById(id)
+        Long storeId = TenantContext.requireStoreId();
+        DistributorPayment initial = paymentRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new com.sanitaryware.crm.exception.ResourceNotFoundException("Payment not found with id: " + id));
         PurchaseOrder po = initial.getPurchaseOrder() == null ? null : locks.purchaseOrder(initial.getPurchaseOrder().getId(), null);
         Distributor distributor = po == null ? locks.distributor(initial.getDistributor().getId()) : po.getDistributor();
         if (po != null) financialConsistency.requireConsistent(po);
-        DistributorPayment payment = paymentRepository.findByIdForUpdate(id)
+        DistributorPayment payment = paymentRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new com.sanitaryware.crm.exception.ResourceNotFoundException("Payment not found with id: " + id));
         if (po != null) {
             // Restore PO balance
@@ -162,16 +176,18 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
 
         auditService.logEvent("DELETE_DISTRIBUTOR_PAYMENT", "DISTRIBUTOR_PAYMENT", id,
                 "Deleted distributor payment " + payment.getPaymentNumber() + " of Rs. " + payment.getAmount());
+        evictDashboard(storeId);
     }
 
     @Override
     public String generatePaymentNumber() {
+        Long storeId = TenantContext.requireStoreId();
         LocalDateTime now = LocalDateTime.now();
         String prefix = "DPAY-" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         for (int attempts = 0; attempts < 10; attempts++) {
             String random = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
             String candidate = prefix + "-" + random;
-            if (paymentRepository.findByPaymentNumber(candidate).isEmpty()) {
+            if (paymentRepository.findByPaymentNumberAndStoreId(candidate, storeId).isEmpty()) {
                 return candidate;
             }
         }

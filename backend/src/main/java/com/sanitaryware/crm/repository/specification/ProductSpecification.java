@@ -12,12 +12,20 @@ import java.util.List;
 public class ProductSpecification {
 
     public static Specification<Product> withFilters(ProductFilterDTO filter) {
-        return (root, query, criteriaBuilder) -> {
-            if (filter == null) {
-                return criteriaBuilder.conjunction();
-            }
+        return withFilters(filter, null);
+    }
 
+    public static Specification<Product> withFilters(ProductFilterDTO filter, Long storeId) {
+        return (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (storeId != null) {
+                predicates.add(criteriaBuilder.equal(root.get("storeId"), storeId));
+            }
+            if (filter == null) {
+                return predicates.isEmpty()
+                        ? criteriaBuilder.conjunction()
+                        : criteriaBuilder.and(predicates.toArray(new Predicate[0]));
+            }
 
             // 1. Text Query (Search in Name, SKU, Description, Barcode, Size)
             if (StringUtils.hasText(filter.getQuery())) {

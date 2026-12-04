@@ -5,6 +5,7 @@ import com.sanitaryware.crm.dto.UpdateUserAccessRequest;
 import com.sanitaryware.crm.dto.UserAdminDTO;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.UserRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ class UserManagementServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         userRepository = mock(UserRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         auditService = mock(AuditService.class);
@@ -44,6 +46,7 @@ class UserManagementServiceImplTest {
 
     @AfterEach
     void clearSecurityContext() {
+        TenantContext.clear();
         SecurityContextHolder.clearContext();
     }
 
@@ -94,8 +97,8 @@ class UserManagementServiceImplTest {
     void lastActiveAdminCannotBeDemoted() {
         User admin = user(1L, "admin", User.UserRole.ADMIN, true);
         authenticate(admin);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
-        when(userRepository.findActiveByRoleForUpdate(User.UserRole.ADMIN)).thenReturn(List.of(admin));
+        when(userRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(admin));
+        when(userRepository.findActiveByStoreIdAndRoleForUpdate(1L, User.UserRole.ADMIN)).thenReturn(List.of(admin));
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
                 () -> service.updateAccess(1L, accessRequest(User.UserRole.SALES, false)));
@@ -107,7 +110,7 @@ class UserManagementServiceImplTest {
     @Test
     void managerCannotEditAdminAccount() {
         authenticate(user(2L, "manager", User.UserRole.MANAGER, true));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user(1L, "admin", User.UserRole.ADMIN, true)));
+        when(userRepository.findByIdAndStoreId(1L, 1L)).thenReturn(Optional.of(user(1L, "admin", User.UserRole.ADMIN, true)));
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
                 () -> service.updateAccess(1L, accessRequest(User.UserRole.ADMIN, true)));
@@ -130,6 +133,7 @@ class UserManagementServiceImplTest {
         user.setPassword("existing-hash");
         user.setFullName(username);
         user.setRole(role);
+        user.setStoreId(1L);
         user.setIsActive(active);
         return user;
     }

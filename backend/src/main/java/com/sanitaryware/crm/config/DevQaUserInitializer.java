@@ -66,6 +66,9 @@ public class DevQaUserInitializer implements ApplicationRunner {
         user.setPhoneNumber(phoneNumber);
         user.setRole(role);
         user.setIsActive(true);
+        if (user.getStoreId() == null && role != User.UserRole.SUPER_ADMIN) {
+            user.setStoreId(1L);
+        }
         userRepository.save(user);
     }
 }

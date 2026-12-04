@@ -16,12 +16,27 @@ import java.util.Optional;
 public interface NotificationDispatchLogRepository extends JpaRepository<NotificationDispatchLog, Long> {
 
     Optional<NotificationDispatchLog> findTopByExternalMessageIdOrderByIdDesc(String externalMessageId);
+    Optional<NotificationDispatchLog> findByIdAndStoreId(Long id, Long storeId);
 
     Page<NotificationDispatchLog> findByDeliveryStatus(String deliveryStatus, Pageable pageable);
 
     Page<NotificationDispatchLog> findByChannel(String channel, Pageable pageable);
 
     Page<NotificationDispatchLog> findByNotificationType(String notificationType, Pageable pageable);
+
+    @Query("SELECT n FROM NotificationDispatchLog n WHERE n.storeId = :storeId AND " +
+           "(:channel IS NULL OR n.channel = :channel) AND " +
+           "(:deliveryStatus IS NULL OR n.deliveryStatus = :deliveryStatus) AND " +
+           "(:notificationType IS NULL OR n.notificationType = :notificationType) AND " +
+           "(:searchTerm IS NULL OR LOWER(n.recipient) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(n.subject) LIKE LOWER(CONCAT('%', :searchTerm, '%')))")
+    Page<NotificationDispatchLog> searchLogsByStoreId(
+            @Param("storeId") Long storeId,
+            @Param("channel") String channel,
+            @Param("deliveryStatus") String deliveryStatus,
+            @Param("notificationType") String notificationType,
+            @Param("searchTerm") String searchTerm,
+            Pageable pageable
+    );
 
     @Query("SELECT n FROM NotificationDispatchLog n WHERE " +
            "(:channel IS NULL OR n.channel = :channel) AND " +

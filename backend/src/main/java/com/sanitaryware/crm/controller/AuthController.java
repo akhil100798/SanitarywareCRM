@@ -9,12 +9,15 @@ import com.sanitaryware.crm.dto.RegisterRequest;
 import com.sanitaryware.crm.dto.ResetPasswordRequest;
 import com.sanitaryware.crm.dto.TotpCodeRequest;
 import com.sanitaryware.crm.dto.TotpSetupResponse;
+import com.sanitaryware.crm.entity.Store;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.BootstrapLockRepository;
+import com.sanitaryware.crm.repository.StoreRepository;
 import com.sanitaryware.crm.repository.UserRepository;
 import com.sanitaryware.crm.security.JwtTokenProvider;
 import com.sanitaryware.crm.security.LoginRateLimiter;
 import com.sanitaryware.crm.security.RefreshTokenService;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.security.TokenRevocationService;
 import com.sanitaryware.crm.security.TotpService;
 import com.sanitaryware.crm.service.AuditService;
@@ -70,6 +73,9 @@ public class AuthController {
 
     @Autowired(required = false)
     private com.sanitaryware.crm.service.CrmMetricsService crmMetricsService;
+
+    @Autowired(required = false)
+    private StoreRepository storeRepository;
 
     @Value("${app.bootstrap.secret:}")
     private String bootstrapSecret;
@@ -129,7 +135,8 @@ public class AuthController {
                         return ResponseEntity.ok(AuthResponse.twoFactorChallenge(
                                 challenge,
                                 new AuthResponse.UserSummary(user.getId(), user.getUsername(), user.getEmail(),
-                                        user.getFullName(), user.getPhoneNumber(), user.getRole().name())
+                                        user.getFullName(), user.getPhoneNumber(), user.getRole().name(),
+                                        user.getStoreId(), resolveStoreName(user.getStoreId()))
                         ));
                     }
                     if (!totpService.verifyCode(user.getTotpSecret(), suppliedCode)) {
@@ -189,18 +196,9 @@ public class AuthController {
         try {
             RefreshTokenService.RotationResult rotated = refreshTokenService.rotate(rawRefreshToken);
             User user = rotated.user();
-            String accessJwt = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
+            String accessJwt = generateAccessToken(user);
 
-            AuthResponse body = new AuthResponse(
-                    accessJwt,
-                    user.getId(),
-                    user.getUsername(),
-                    user.getEmail(),
-                    user.getFullName(),
-                    user.getPhoneNumber(),
-                    user.getRole().name()
-            );
-            body.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
+            AuthResponse body = buildAuthResponse(accessJwt, user);
             if (isMobileClient(httpRequest)) {
                 body.setRefreshToken(rotated.rawToken());
             }
@@ -368,6 +366,7 @@ public class AuthController {
             user.setPhoneNumber(request.getPhoneNumber());
             user.setRole(firstUser ? User.UserRole.ADMIN : User.UserRole.SALES);
             user.setIsActive(true);
+            user.setStoreId(resolveRegistrationStoreId(firstUser));
 
             User savedUser = userRepository.save(user);
             User effectiveUser = savedUser != null ? savedUser : user;
@@ -385,22 +384,13 @@ public class AuthController {
     }
 
     private ResponseEntity<?> buildAuthenticatedSessionResponse(User user, HttpServletRequest httpRequest) {
-        String jwt = jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
+        String jwt = generateAccessToken(user);
         log.info("JWT generated for: {}", user.getUsername());
 
         user.setLastLogin(LocalDateTime.now());
         userRepository.save(user);
 
-        AuthResponse body = new AuthResponse(
-                jwt,
-                user.getId(),
-                user.getUsername(),
-                user.getEmail(),
-                user.getFullName(),
-                user.getPhoneNumber(),
-                user.getRole().name()
-        );
-        body.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
+        AuthResponse body = buildAuthResponse(jwt, user);
 
         if (refreshTokenService != null) {
             RefreshTokenService.RotationResult issued = refreshTokenService.issueInitialToken(user);
@@ -414,6 +404,55 @@ public class AuthController {
         }
 
         return ResponseEntity.ok(body);
+    }
+
+    private String generateAccessToken(User user) {
+        return user.getStoreId() != null
+                ? jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name(), user.getStoreId())
+                : jwtTokenProvider.generateToken(user.getUsername(), user.getRole().name());
+    }
+
+    private AuthResponse buildAuthResponse(String token, User user) {
+        AuthResponse response = new AuthResponse(
+                token,
+                user.getId(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getPhoneNumber(),
+                user.getRole().name()
+        );
+        response.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
+        response.setStoreId(user.getStoreId());
+        response.setStoreName(resolveStoreName(user.getStoreId()));
+        return response;
+    }
+
+    private String resolveStoreName(Long storeId) {
+        if (storeId == null || storeRepository == null) {
+            return null;
+        }
+        return storeRepository.findById(storeId)
+                .map(Store::getName)
+                .orElse(null);
+    }
+
+    private Long resolveRegistrationStoreId(boolean firstUser) {
+        if (firstUser) {
+            return 1L;
+        }
+        Long contextStoreId = TenantContext.getStoreId();
+        if (contextStoreId != null) {
+            return contextStoreId;
+        }
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.isAuthenticated()
+                && !"anonymousUser".equals(authentication.getPrincipal())) {
+            return userRepository.findByUsername(authentication.getName())
+                    .map(User::getStoreId)
+                    .orElse(1L);
+        }
+        return 1L;
     }
 
     private ResponseCookie buildRefreshCookie(String value, long maxAgeSeconds) {
@@ -513,17 +552,7 @@ public class AuthController {
         }
 
         User user = getAuthenticatedUserEntity();
-        AuthResponse response = new AuthResponse(
-                null,
-                user.getId(),
-                user.getUsername(),
-                user.getEmail(),
-                user.getFullName(),
-                user.getPhoneNumber(),
-                user.getRole().name()
-        );
-        response.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(buildAuthResponse(null, user));
     }
 
     @PutMapping("/profile")
@@ -575,16 +604,6 @@ public class AuthController {
         auditService.logEvent("UPDATE_PROFILE", "USER", updatedUser.getId(),
                 "Updated profile for " + updatedUser.getUsername() + (passwordChanged ? " (password changed)" : ""));
 
-        AuthResponse response = new AuthResponse(
-                null,
-                updatedUser.getId(),
-                updatedUser.getUsername(),
-                updatedUser.getEmail(),
-                updatedUser.getFullName(),
-                updatedUser.getPhoneNumber(),
-                updatedUser.getRole().name()
-        );
-        response.setTotpEnabled(Boolean.TRUE.equals(updatedUser.getTotpEnabled()));
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(buildAuthResponse(null, updatedUser));
     }
 }

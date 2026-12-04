@@ -4,6 +4,8 @@ import com.sanitaryware.crm.dto.CustomerDTO;
 import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.Customer.CustomerType;
 import com.sanitaryware.crm.repository.CustomerRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
@@ -34,16 +36,22 @@ class CustomerServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         customerRepository = mock(CustomerRepository.class, invocation -> switch (invocation.getMethod().getName()) {
-            case "existsByPhoneNumber" -> duplicatePhone;
-            case "existsByPhoneNumberAndIdNot" -> duplicatePhoneOnUpdate;
-            case "existsByEmail" -> duplicateEmail;
-            case "existsByEmailAndIdNot" -> duplicateEmailOnUpdate;
+            case "existsByPhoneNumber", "existsByPhoneNumberAndStoreId" -> duplicatePhone;
+            case "existsByPhoneNumberAndIdNot", "existsByPhoneNumberAndStoreIdAndIdNot" -> duplicatePhoneOnUpdate;
+            case "existsByEmail", "existsByEmailAndStoreId" -> duplicateEmail;
+            case "existsByEmailAndIdNot", "existsByEmailAndStoreIdAndIdNot" -> duplicateEmailOnUpdate;
             case "save" -> invocation.getArgument(0);
             default -> Answers.RETURNS_DEFAULTS.answer(invocation);
         });
         AuditService auditService = mock(AuditService.class);
         customerService = new CustomerServiceImpl(customerRepository, auditService);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
     }
 
     @Test
@@ -68,7 +76,7 @@ class CustomerServiceImplTest {
 
         assertEquals("919876543210", result.getPhoneNumber());
         assertEquals("919876543210", savedCustomer().getPhoneNumber());
-        assertRepositoryCall("existsByPhoneNumber", "919876543210");
+        assertRepositoryCall("existsByPhoneNumberAndStoreId", "919876543210", 1L);
     }
 
     @Test
@@ -98,14 +106,14 @@ class CustomerServiceImplTest {
                         customer("+91 98765-43210", "buyer@example.com", CustomerType.RETAIL)));
 
         assertEquals("ConflictException", exception.getClass().getSimpleName());
-        assertRepositoryCall("existsByPhoneNumber", "919876543210");
+        assertRepositoryCall("existsByPhoneNumberAndStoreId", "919876543210", 1L);
         verify(customerRepository, never()).save(any());
     }
 
     @Test
     void updateCustomer_WithSamePhone_DoesNotFalseConflict() {
         Customer existing = existingCustomer(7L, "919876543210", "owner@example.com");
-        when(customerRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(customerRepository.findByIdAndStoreId(7L, 1L)).thenReturn(Optional.of(existing));
 
         CustomerDTO result = customerService.updateCustomer(
                 7L, customer("+91 98765-43210", " owner@example.com ", null));
@@ -113,8 +121,8 @@ class CustomerServiceImplTest {
         assertEquals("919876543210", result.getPhoneNumber());
         assertEquals("owner@example.com", result.getEmail());
         assertEquals(CustomerType.RETAIL, result.getCustomerType());
-        assertRepositoryCall("existsByPhoneNumberAndIdNot", "919876543210", 7L);
-        assertRepositoryCall("existsByEmailAndIdNot", "owner@example.com", 7L);
+        assertRepositoryCall("existsByPhoneNumberAndStoreIdAndIdNot", "919876543210", 1L, 7L);
+        assertRepositoryCall("existsByEmailAndStoreIdAndIdNot", "owner@example.com", 1L, 7L);
         verify(customerRepository).save(existing);
     }
 
@@ -122,7 +130,7 @@ class CustomerServiceImplTest {
     void updateCustomer_WithDuplicatePhoneOwnedByAnotherCustomer_ReturnsConflict() {
         duplicatePhoneOnUpdate = true;
         Customer existing = existingCustomer(7L, "9876543210", "owner@example.com");
-        when(customerRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(customerRepository.findByIdAndStoreId(7L, 1L)).thenReturn(Optional.of(existing));
 
         RuntimeException exception = assertThrows(RuntimeException.class,
                 () -> customerService.updateCustomer(
@@ -141,7 +149,7 @@ class CustomerServiceImplTest {
                         customer("9876543210", " duplicate@example.com ", CustomerType.RETAIL)));
 
         assertEquals("ConflictException", exception.getClass().getSimpleName());
-        assertRepositoryCall("existsByEmail", "duplicate@example.com");
+        assertRepositoryCall("existsByEmailAndStoreId", "duplicate@example.com", 1L);
         verify(customerRepository, never()).save(any());
     }
 
@@ -152,7 +160,7 @@ class CustomerServiceImplTest {
 
         assertEquals("valid@example.com", result.getEmail());
         assertEquals("valid@example.com", savedCustomer().getEmail());
-        assertRepositoryCall("existsByEmail", "valid@example.com");
+        assertRepositoryCall("existsByEmailAndStoreId", "valid@example.com", 1L);
     }
 
     private CustomerDTO customer(String phone, String email, CustomerType type) {

@@ -9,6 +9,7 @@ import com.sanitaryware.crm.dto.SystemSettingsDTO;
 import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.UserRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.BrandService;
 import com.sanitaryware.crm.service.CategoryService;
 import com.sanitaryware.crm.service.CustomerService;
@@ -53,6 +54,7 @@ class CacheResilienceIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         adminUser = "cache_admin_" + suffix;
         salesUser = "cache_sales_" + suffix;
@@ -72,11 +74,13 @@ class CacheResilienceIntegrationTest {
 
     @AfterEach
     void clearSecurity() {
+        TenantContext.clear();
         SecurityContextHolder.clearContext();
     }
 
     private void saveUser(String username, User.UserRole role) {
         User user = new User();
+        user.setStoreId(1L);
         user.setUsername(username);
         user.setPassword("$2a$10$dummyhashedpasswordvalue1234567890123456789012345678");
         user.setEmail(username + "@store.local");
@@ -112,49 +116,49 @@ class CacheResilienceIntegrationTest {
 
         // 1. Active Brands cache + eviction
         List<BrandDTO> brands1 = brandService.getActiveBrands();
-        assertNotNull(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE).get("active"));
+        assertNotNull(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE).get("store:1:active"));
         BrandDTO newBrand = new BrandDTO();
         newBrand.setName("CacheBrand-" + UUID.randomUUID().toString().substring(0, 6));
         newBrand.setIsActive(true);
         brandService.createBrand(newBrand);
-        assertNull(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE).get("active"),
+        assertNull(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE).get("store:1:active"),
                 "Brand write must evict active brands cache");
         List<BrandDTO> brands2 = brandService.getActiveBrands();
         assertTrue(brands2.size() >= brands1.size() + 1);
 
         // 2. Root Categories cache + eviction
         List<CategoryDTO> roots1 = categoryService.getRootCategories();
-        assertNotNull(cacheManager.getCache(CacheConfig.CATEGORIES_ROOTS_CACHE).get("roots"));
+        assertNotNull(cacheManager.getCache(CacheConfig.CATEGORIES_ROOTS_CACHE).get("store:1:roots"));
         CategoryDTO newCat = new CategoryDTO();
         newCat.setName("CacheRootCat-" + UUID.randomUUID().toString().substring(0, 6));
         newCat.setIsActive(true);
         categoryService.createCategory(newCat);
-        assertNull(cacheManager.getCache(CacheConfig.CATEGORIES_ROOTS_CACHE).get("roots"),
+        assertNull(cacheManager.getCache(CacheConfig.CATEGORIES_ROOTS_CACHE).get("store:1:roots"),
                 "Category write must evict root categories cache");
         List<CategoryDTO> roots2 = categoryService.getRootCategories();
         assertTrue(roots2.size() >= roots1.size() + 1);
 
         // 3. System Settings cache + eviction
         SystemSettingsDTO settings1 = systemSettingsService.getSettings();
-        assertNotNull(cacheManager.getCache(CacheConfig.SYSTEM_SETTINGS_CACHE).get("default"));
+        assertNotNull(cacheManager.getCache(CacheConfig.SYSTEM_SETTINGS_CACHE).get("store:1"));
         SystemSettingsDTO update = SystemSettingsDTO.builder()
                 .companyName("Cache Test Store")
                 .currencySymbol(settings1.getCurrencySymbol() != null ? settings1.getCurrencySymbol() : "₹")
                 .build();
         systemSettingsService.updateSettings(update);
-        assertNull(cacheManager.getCache(CacheConfig.SYSTEM_SETTINGS_CACHE).get("default"),
+        assertNull(cacheManager.getCache(CacheConfig.SYSTEM_SETTINGS_CACHE).get("store:1"),
                 "Settings write must evict systemSettings cache");
         assertEquals("Cache Test Store", systemSettingsService.getSettings().getCompanyName());
 
         // 4. Dashboard stats cache with RBAC role isolation + write eviction
         DashboardDTO adminStats = dashboardService.getDashboardStats();
         assertNotNull(adminStats.getTotalRevenue(), "ADMIN dashboard stats include executive revenue");
-        assertNotNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("ADMIN"));
+        assertNotNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("store:1:ADMIN"));
 
         authenticateAs(salesUser, "SALES");
         DashboardDTO salesStats = dashboardService.getDashboardStats();
         assertNull(salesStats.getTotalRevenue(), "SALES user must never receive cached ADMIN executive revenue");
-        assertNotNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("SALES:" + salesUser));
+        assertNotNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("store:1:SALES:" + salesUser));
 
         authenticateAs(adminUser, "ADMIN");
         CustomerDTO cust = new CustomerDTO();
@@ -162,7 +166,7 @@ class CacheResilienceIntegrationTest {
         cust.setPhoneNumber("95" + String.valueOf(10000000 + Math.abs(UUID.randomUUID().hashCode() % 89999999)));
         cust.setCustomerType(Customer.CustomerType.RETAIL);
         customerService.createCustomer(cust);
-        assertNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("ADMIN"),
+        assertNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("store:1:ADMIN"),
                 "Customer write must evict dashboardStats cache");
     }
 }

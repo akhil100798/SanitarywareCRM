@@ -4,6 +4,7 @@ import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.dto.SystemSettingsDTO;
 import com.sanitaryware.crm.entity.SystemSettings;
 import com.sanitaryware.crm.repository.SystemSettingsRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -16,11 +17,17 @@ public class SystemSettingsService {
     private final SystemSettingsRepository systemSettingsRepository;
     private final AuditService auditService;
 
-    @Cacheable(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE, key = "'default'")
+    @Cacheable(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId()")
     public SystemSettingsDTO getSettings() {
-        SystemSettings settings = systemSettingsRepository.findTopByOrderByIdAsc();
+        return getSettingsForStore(TenantContext.requireStoreId());
+    }
+
+    public SystemSettingsDTO getSettingsForStore(Long storeId) {
+        SystemSettings settings = systemSettingsRepository.findByStoreId(storeId).orElse(null);
         if (settings == null) {
             settings = SystemSettings.builder()
+                    .storeId(storeId)
                     .companyName("My Company")
                     .currencySymbol("₹")
                     .build();
@@ -29,11 +36,14 @@ public class SystemSettingsService {
         return mapToDTO(settings);
     }
 
-    @CacheEvict(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE, allEntries = true)
+    @CacheEvict(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE,
+            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId()")
     public SystemSettingsDTO updateSettings(SystemSettingsDTO dto) {
-        SystemSettings settings = systemSettingsRepository.findTopByOrderByIdAsc();
+        Long storeId = TenantContext.requireStoreId();
+        SystemSettings settings = systemSettingsRepository.findByStoreId(storeId).orElse(null);
         if (settings == null) {
             settings = new SystemSettings();
+            settings.setStoreId(storeId);
         }
 
         settings.setCompanyName(dto.getCompanyName());

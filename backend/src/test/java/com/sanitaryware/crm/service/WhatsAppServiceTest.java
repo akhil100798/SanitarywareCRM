@@ -7,6 +7,8 @@ import com.sanitaryware.crm.entity.Payment;
 import com.sanitaryware.crm.entity.Quotation;
 import com.sanitaryware.crm.repository.PaymentRepository;
 import com.sanitaryware.crm.repository.QuotationRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,7 @@ class WhatsAppServiceTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         testCustomer = new Customer();
         testCustomer.setId(10L);
         testCustomer.setName("Acme Sanitary");
@@ -82,10 +85,15 @@ class WhatsAppServiceTest {
         ReflectionTestUtils.setField(whatsAppService, "twilioWhatsappNumber", "");
     }
 
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
     @Test
     @DisplayName("sendQuotation simulates WhatsApp dispatch when Twilio credentials are blank")
     void testSendQuotation_SimulatedMode() {
-        when(quotationRepository.findById(100L)).thenReturn(Optional.of(testQuotation));
+        when(quotationRepository.findByIdAndStoreId(100L, 1L)).thenReturn(Optional.of(testQuotation));
 
         WhatsAppMessageResponse response = whatsAppService.sendQuotation(100L, null);
 
@@ -101,7 +109,7 @@ class WhatsAppServiceTest {
     @Test
     @DisplayName("sendQuotation uses custom recipient number when supplied")
     void testSendQuotation_CustomRecipient() {
-        when(quotationRepository.findById(100L)).thenReturn(Optional.of(testQuotation));
+        when(quotationRepository.findByIdAndStoreId(100L, 1L)).thenReturn(Optional.of(testQuotation));
 
         WhatsAppMessageResponse response = whatsAppService.sendQuotation(100L, "+919999888877");
 
@@ -113,7 +121,7 @@ class WhatsAppServiceTest {
     @Test
     @DisplayName("sendPaymentReceipt simulates receipt dispatch with order details")
     void testSendPaymentReceipt_SimulatedMode() {
-        when(paymentRepository.findById(300L)).thenReturn(Optional.of(testPayment));
+        when(paymentRepository.findByIdAndStoreId(300L, 1L)).thenReturn(Optional.of(testPayment));
 
         WhatsAppMessageResponse response = whatsAppService.sendPaymentReceipt(300L, null);
 

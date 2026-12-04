@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "quotations")
+@Table(name = "quotations", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_quotations_store_number", columnNames = {"store_id", "quotation_number"})
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -26,11 +28,14 @@ public class Quotation {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Version
     @Column(nullable = false)
     private Long version = 0L;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(name = "quotation_number", nullable = false, length = 50)
     private String quotationNumber;
 
     @Column(name = "share_token", unique = true, length = 64)

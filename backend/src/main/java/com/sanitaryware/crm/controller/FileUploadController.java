@@ -56,6 +56,23 @@ public class FileUploadController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/download/stores/{storeId:[0-9]+}/{type}/{subType}/{fileName:.+}")
+    public ResponseEntity<Resource> downloadStoreNestedFile(@PathVariable Long storeId,
+                                                            @PathVariable String type,
+                                                            @PathVariable String subType,
+                                                            @PathVariable String fileName,
+                                                            HttpServletRequest request) {
+        return serveFile("stores/" + storeId + "/" + type + "/" + subType, fileName, request);
+    }
+
+    @GetMapping("/download/stores/{storeId:[0-9]+}/{type}/{fileName:.+}")
+    public ResponseEntity<Resource> downloadStoreFile(@PathVariable Long storeId,
+                                                      @PathVariable String type,
+                                                      @PathVariable String fileName,
+                                                      HttpServletRequest request) {
+        return serveFile("stores/" + storeId + "/" + type, fileName, request);
+    }
+
     @GetMapping("/download/{type}/{subType}/{fileName:.+}")
     public ResponseEntity<Resource> downloadNestedFile(@PathVariable String type,
                                                        @PathVariable String subType,

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.Quotation;
+import com.sanitaryware.crm.security.TenantContext;
+import com.sanitaryware.crm.security.TenantUserDetails;
 import com.sanitaryware.crm.service.PdfGeneratorService;
 import com.sanitaryware.crm.service.ReportService;
 import io.sentry.Sentry;
@@ -12,7 +14,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -38,9 +42,12 @@ class ObservabilityIntegrationTest {
     @Autowired private ReportService reportService;
 
     @Test
-    @WithMockUser(username = "obs_admin", roles = "ADMIN")
     void echoesXRequestIdAndIncludesRequestIdInApiErrors() throws Exception {
+        TenantUserDetails adminPrincipal = new TenantUserDetails(
+                "obs_admin", "unused", true, true, true, true,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")), 1L);
         MvcResult result = mockMvc.perform(get("/api/customers/99999999")
+                        .with(SecurityMockMvcRequestPostProcessors.user(adminPrincipal))
                         .header("X-Request-Id", "req-trace-98765"))
                 .andExpect(status().isNotFound())
                 .andExpect(header().string("X-Request-Id", "req-trace-98765"))
@@ -71,13 +78,15 @@ class ObservabilityIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // Trigger report timer
-        reportService.getSalesSummary(LocalDate.now().minusDays(7), LocalDate.now(), null, null);
+        TenantContext.runWithStore(1L, () ->
+                reportService.getSalesSummary(LocalDate.now().minusDays(7), LocalDate.now(), null, null));
 
         // Trigger PDF generation timer
         Customer customer = new Customer();
         customer.setName("Obs Customer");
         customer.setPhoneNumber("9876501234");
         Quotation quotation = new Quotation();
+        quotation.setStoreId(1L);
         quotation.setQuotationNumber("QT-OBS-1");
         quotation.setQuotationDate(LocalDate.now());
         quotation.setValidUntil(LocalDate.now().plusDays(15));

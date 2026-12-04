@@ -2,11 +2,14 @@ package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.repository.CategoryRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -31,6 +34,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class CatalogPdfImportServiceTest {
+
+    @BeforeEach
+    void setUpTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void tearDownTenant() {
+        TenantContext.clear();
+    }
 
     @Test
     void dumpPage9() throws Exception {
@@ -535,7 +548,7 @@ class CatalogPdfImportServiceTest {
         assertNull(preview.items().get(0).materialCode());
         assertNull(preview.items().get(0).itemCode());
         assertTrue(preview.items().get(0).isAvailable());
-        verify(products).findBySkuIn(List.of("E8306"));
+        verify(products).findByStoreIdAndSkuIn(1L, List.of("E8306"));
         verify(products, never()).save(org.mockito.ArgumentMatchers.any());
         verify(categories, never()).save(org.mockito.ArgumentMatchers.any());
         verifyNoInteractions(categories);
@@ -685,6 +698,7 @@ class CatalogPdfImportServiceTest {
     private com.sanitaryware.crm.entity.Brand brand() {
         com.sanitaryware.crm.entity.Brand brand = new com.sanitaryware.crm.entity.Brand();
         brand.setId(2L);
+        brand.setStoreId(1L);
         brand.setName("parryware");
         return brand;
     }

@@ -1,6 +1,7 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -114,5 +115,48 @@ class FileUploadServiceR2IntegrationTest {
 
         assertTrue(Files.notExists(UNUSED_LOCAL_DIR),
                 "R2 operations must maintain zero local-disk dependency");
+    }
+
+    @Test
+    void prefixesKeysWithStoreIdAndKeepsLegacyStoreOneKeysReadable() throws Exception {
+        byte[] store2Bytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x05, 0x06};
+        byte[] legacyBytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x07, 0x08};
+
+        String store2Key;
+        TenantContext.setStoreId(2L);
+        try {
+            MockMultipartFile file = new MockMultipartFile("file", "sink.png", "image/png", store2Bytes);
+            store2Key = fileUploadService.storeFile(file, "products");
+            assertTrue(store2Key.startsWith("stores/2/products/"), "Expected stores/2/products/ prefix, got: " + store2Key);
+            assertTrue(OBJECT_STORE.containsKey("/crm-int-bucket/" + store2Key));
+
+            Resource loadedStore2 = fileUploadService.loadFileAsResource(store2Key);
+            assertArrayEquals(store2Bytes, loadedStore2.getInputStream().readAllBytes());
+        } finally {
+            TenantContext.clear();
+        }
+
+        // Seed an unprefixed legacy Store #1 object directly in R2 and ensure Store #1 can still read it
+        OBJECT_STORE.put("/crm-int-bucket/products/legacy-item.png", legacyBytes);
+        TenantContext.setStoreId(1L);
+        try {
+            Resource directLegacy = fileUploadService.loadFileAsResource("products/legacy-item.png");
+            assertArrayEquals(legacyBytes, directLegacy.getInputStream().readAllBytes());
+
+            Resource fallbackLegacy = fileUploadService.loadFileAsResource("stores/1/products/legacy-item.png");
+            assertArrayEquals(legacyBytes, fallbackLegacy.getInputStream().readAllBytes());
+        } finally {
+            OBJECT_STORE.remove("/crm-int-bucket/products/legacy-item.png");
+            TenantContext.clear();
+        }
+
+        // Cross-store: Store #1 cannot delete Store #2 key unless running as Store #2
+        TenantContext.setStoreId(2L);
+        try {
+            fileUploadService.deleteFile(store2Key);
+            assertFalse(OBJECT_STORE.containsKey("/crm-int-bucket/" + store2Key));
+        } finally {
+            TenantContext.clear();
+        }
     }
 }

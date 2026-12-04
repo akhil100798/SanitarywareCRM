@@ -34,58 +34,86 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String jwt;
         final String username;
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        jwt = authHeader.substring(7).trim();
-        if (jwt.isEmpty()) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-        
         try {
-            // Reject invalid signatures, blank subject, and expired tokens before querying shared storage.
-            username = jwtTokenProvider.extractUsername(jwt);
-            if (username == null || username.trim().isEmpty()) {
-                filterChain.doFilter(request, response);
-                return;
-            }
-            if (tokenRevocationService.isRevoked(jwt)) {
-                logger.debug("Bearer authentication rejected");
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 filterChain.doFilter(request, response);
                 return;
             }
 
-            if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+            jwt = authHeader.substring(7).trim();
+            if (jwt.isEmpty()) {
+                filterChain.doFilter(request, response);
+                return;
+            }
 
-                if (userDetails.isEnabled() && userDetails.isAccountNonLocked()
-                        && userDetails.isAccountNonExpired() && userDetails.isCredentialsNonExpired()
-                        && jwtTokenProvider.validateToken(jwt, userDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = 
-                            new UsernamePasswordAuthenticationToken(
-                                    userDetails,
-                                    null,
-                                    userDetails.getAuthorities()
-                            );
-                    
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+            try {
+                // Reject invalid signatures, blank subject, and expired tokens before querying shared storage.
+                username = jwtTokenProvider.extractUsername(jwt);
+                if (username == null || username.trim().isEmpty()) {
+                    filterChain.doFilter(request, response);
+                    return;
                 }
-            }
-        } catch (DataAccessException e) {
-            SecurityContextHolder.clearContext();
-            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"message\":\"Authentication temporarily unavailable\"}");
-            return;
-        } catch (JwtException | AuthenticationException | IllegalArgumentException e) {
-            // Token/parser exception messages can contain claims or credentials.
-            logger.debug("Bearer authentication rejected");
-        }
+                if (tokenRevocationService.isRevoked(jwt)) {
+                    logger.debug("Bearer authentication rejected");
+                    filterChain.doFilter(request, response);
+                    return;
+                }
 
-        filterChain.doFilter(request, response);
+                if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                    Long tokenStoreId = jwtTokenProvider.extractStoreId(jwt);
+                    Long resolvedStoreId = resolveVerifiedStoreId(userDetails, tokenStoreId);
+
+                    if (userDetails.isEnabled() && userDetails.isAccountNonLocked()
+                            && userDetails.isAccountNonExpired() && userDetails.isCredentialsNonExpired()
+                            && jwtTokenProvider.validateToken(jwt, userDetails)
+                            && isStoreClaimConsistent(userDetails, tokenStoreId)) {
+                        UsernamePasswordAuthenticationToken authToken =
+                                new UsernamePasswordAuthenticationToken(
+                                        userDetails,
+                                        null,
+                                        userDetails.getAuthorities()
+                                );
+
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                        if (resolvedStoreId != null) {
+                            TenantContext.setStoreId(resolvedStoreId);
+                        }
+                    }
+                }
+            } catch (DataAccessException e) {
+                SecurityContextHolder.clearContext();
+                TenantContext.clear();
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"message\":\"Authentication temporarily unavailable\"}");
+                return;
+            } catch (JwtException | AuthenticationException | IllegalArgumentException e) {
+                // Token/parser exception messages can contain claims or credentials.
+                logger.debug("Bearer authentication rejected");
+            }
+
+            filterChain.doFilter(request, response);
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    private Long resolveVerifiedStoreId(UserDetails userDetails, Long tokenStoreId) {
+        if (userDetails instanceof TenantUserDetails tenantUser) {
+            return tenantUser.getStoreId();
+        }
+        return tokenStoreId;
+    }
+
+    private boolean isStoreClaimConsistent(UserDetails userDetails, Long tokenStoreId) {
+        if (userDetails instanceof TenantUserDetails tenantUser) {
+            if (tenantUser.getStoreId() == null) {
+                return tokenStoreId == null;
+            }
+            return tokenStoreId == null || tenantUser.getStoreId().equals(tokenStoreId);
+        }
+        return true;
     }
 }

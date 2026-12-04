@@ -121,7 +121,7 @@ public class CatalogPdfImportService {
             }
             CatalogParseResult catalog = parseCatalogRows(document, listener);
             List<String> warnings = new ArrayList<>(catalog.warnings());
-            Map<String, Product> existingProducts = findProductsBySku(catalog.rows());
+            Map<String, Product> existingProducts = findProductsBySku(resolveBrandStoreId(brand), catalog.rows());
             List<CatalogImportPreviewItem> items = new ArrayList<>();
             int creates = 0;
             int updates = 0;
@@ -268,7 +268,7 @@ public class CatalogPdfImportService {
                         "No valid products with positive MRP were found in the catalogue PDF.");
             }
             if (selectedSkus == null) {
-                Map<String, Product> existingBySku = findProductsBySku(rowsToImport);
+                Map<String, Product> existingBySku = findProductsBySku(resolveBrandStoreId(brand), rowsToImport);
                 rowsToImport = rowsToImport.stream()
                         .filter(r -> {
                             Product ex = existingBySku.get(r.sku().toUpperCase(Locale.ROOT));
@@ -284,10 +284,12 @@ public class CatalogPdfImportService {
                         "Unavailable selections must be among the selected preview products.");
             }
             validateBrandOwnership(brand, rowsToImport);
+            Long storeId = resolveBrandStoreId(brand);
 
             CatalogVersion catalogVersion = null;
             if (catalogVersionRepository != null) {
                 catalogVersion = CatalogVersion.builder()
+                        .storeId(storeId)
                         .brand(brand)
                         .fileName(file.getOriginalFilename() != null ? file.getOriginalFilename() : "catalog.pdf")
                         .versionTag(brand.getName() + " - " + (file.getOriginalFilename() != null ? file.getOriginalFilename().replace(".pdf", "") : "Catalog"))
@@ -306,7 +308,7 @@ public class CatalogPdfImportService {
 
             importCatalogRows(brand, document, rowsToImport, counters, listener, catalogVersion);
             if (!normalizedUnavailable.isEmpty()) {
-                for (Product product : productRepository.findBySkuIn(normalizedUnavailable)) {
+                for (Product product : productRepository.findByStoreIdAndSkuIn(storeId, normalizedUnavailable)) {
                     if (brand.getId().equals(product.getBrand().getId())) {
                         product.setIsAvailable(false);
                         productRepository.save(product);
@@ -372,8 +374,16 @@ public class CatalogPdfImportService {
                 + detail;
     }
 
+    private Long resolveBrandStoreId(Brand brand) {
+        if (brand != null && brand.getStoreId() != null) {
+            return brand.getStoreId();
+        }
+        return com.sanitaryware.crm.security.TenantContext.requireStoreId();
+    }
+
     private void validateBrandOwnership(Brand brand, List<CatalogRow> rows) {
-        for (Product existing : findProductsBySku(rows).values()) {
+        Long storeId = resolveBrandStoreId(brand);
+        for (Product existing : findProductsBySku(storeId, rows).values()) {
             if (existing.getBrand() != null && !brand.getId().equals(existing.getBrand().getId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "SKU " + existing.getSku()
@@ -383,7 +393,7 @@ public class CatalogPdfImportService {
         }
     }
 
-    private Map<String, Product> findProductsBySku(List<CatalogRow> rows) {
+    private Map<String, Product> findProductsBySku(Long storeId, List<CatalogRow> rows) {
         if (rows.isEmpty()) {
             return Map.of();
         }
@@ -391,7 +401,7 @@ public class CatalogPdfImportService {
         for (int start = 0; start < rows.size(); start += 500) {
             List<String> skus = rows.subList(start, Math.min(start + 500, rows.size()))
                     .stream().map(CatalogRow::sku).toList();
-            for (Product product : productRepository.findBySkuIn(skus)) {
+            for (Product product : productRepository.findByStoreIdAndSkuIn(storeId, skus)) {
                 productsBySku.put(product.getSku().toUpperCase(Locale.ROOT), product);
             }
         }
@@ -1349,17 +1359,19 @@ public class CatalogPdfImportService {
         if (families.isEmpty()) {
             return;
         }
-        Category category = findOrCreateCategory(systemName);
+        Long storeId = resolveBrandStoreId(brand);
+        Category category = findOrCreateCategory(storeId, systemName);
 
         for (ProductFamily family : families) {
             for (CatalogVariant variant : family.variants()) {
-                Product product = productRepository.findBySku(variant.sku()).orElse(null);
+                Product product = productRepository.findBySkuAndStoreId(variant.sku(), storeId).orElse(null);
                 boolean created = product == null;
                 BigDecimal oldMrp = created ? null : product.getMrp();
                 BigDecimal oldSellingPrice = created ? null : product.getSellingPrice();
 
                 if (created) {
                     product = new Product();
+                    product.setStoreId(storeId);
                     product.setSku(variant.sku());
                     product.setStockQuantity(0);
                     product.setReorderLevel(10);
@@ -1610,10 +1622,11 @@ public class CatalogPdfImportService {
         return null;
     }
 
-    private Category findOrCreateCategory(String systemName) {
+    private Category findOrCreateCategory(Long storeId, String systemName) {
         String categoryName = limit(systemName, 100);
-        return categoryRepository.findByName(categoryName).orElseGet(() -> {
+        return categoryRepository.findByNameAndStoreId(categoryName, storeId).orElseGet(() -> {
             Category category = new Category();
+            category.setStoreId(storeId);
             category.setName(categoryName);
             category.setDescription("Imported product system from a brand catalogue");
             category.setIsActive(true);

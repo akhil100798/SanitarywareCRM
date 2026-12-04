@@ -250,24 +250,46 @@ public class FileUploadServiceImpl implements FileUploadService {
         String normalizedKey = normalizeObjectKey(fileName);
         if (storageProvider == StorageProvider.R2) {
             try {
-                ResponseInputStream<GetObjectResponse> objectStream = s3Client.getObject(
-                        GetObjectRequest.builder()
-                                .bucket(r2BucketName)
-                                .key(normalizedKey)
-                                .build()
-                );
-                Long length = objectStream.response() != null ? objectStream.response().contentLength() : null;
-                return new NamedInputStreamResource(objectStream, extractLeafFileName(normalizedKey), length);
-            } catch (NoSuchKeyException ex) {
-                throw new ResourceNotFoundException("File not found");
-            } catch (S3Exception ex) {
-                if (ex.statusCode() == 404) {
-                    throw new ResourceNotFoundException("File not found");
+                return loadR2Resource(normalizedKey);
+            } catch (ResourceNotFoundException ex) {
+                if (normalizedKey.startsWith("stores/1/")) {
+                    return loadR2Resource(normalizedKey.substring("stores/1/".length()));
                 }
                 throw ex;
             }
         }
 
+        try {
+            return loadLocalResource(normalizedKey);
+        } catch (ResourceNotFoundException ex) {
+            if (normalizedKey.startsWith("stores/1/")) {
+                return loadLocalResource(normalizedKey.substring("stores/1/".length()));
+            }
+            throw ex;
+        }
+    }
+
+    private Resource loadR2Resource(String objectKey) {
+        try {
+            ResponseInputStream<GetObjectResponse> objectStream = s3Client.getObject(
+                    GetObjectRequest.builder()
+                            .bucket(r2BucketName)
+                            .key(objectKey)
+                            .build()
+            );
+            Long length = objectStream.response() != null ? objectStream.response().contentLength() : null;
+            return new NamedInputStreamResource(objectStream, extractLeafFileName(objectKey), length);
+        } catch (NoSuchKeyException ex) {
+            throw new ResourceNotFoundException("File not found");
+        } catch (S3Exception ex) {
+            if (ex.statusCode() == 404) {
+                throw new ResourceNotFoundException("File not found");
+            }
+            throw ex;
+        }
+    }
+
+    private Resource loadLocalResource(String normalizedKey) {
         try {
             Path filePath = resolveLocalPath(normalizedKey);
             Resource resource = new UrlResource(filePath.toUri());
@@ -378,7 +400,12 @@ public class FileUploadServiceImpl implements FileUploadService {
 
     private String buildObjectKey(String normalizedDir, String extension) {
         String leaf = UUID.randomUUID() + extension;
-        return normalizedDir.isEmpty() ? leaf : normalizedDir + "/" + leaf;
+        String basePath = normalizedDir.isEmpty() ? leaf : normalizedDir + "/" + leaf;
+        Long storeId = com.sanitaryware.crm.security.TenantContext.getStoreId();
+        if (storeId != null && !basePath.startsWith("stores/")) {
+            return "stores/" + storeId + "/" + basePath;
+        }
+        return basePath;
     }
 
     private String normalizeObjectKey(String fileName) {

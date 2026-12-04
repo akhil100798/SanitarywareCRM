@@ -9,6 +9,8 @@ import com.sanitaryware.crm.mapper.PurchaseOrderMapper;
 import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,9 +61,15 @@ class PurchaseOrderServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         service = new PurchaseOrderServiceImpl(
                 purchaseOrderRepository, distributorRepository, productRepository, purchaseOrderMapper, pdfGeneratorService, auditService,
                 locks, new InventoryService(productRepository, entityManager), financialConsistency);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
     }
 
     @Test
@@ -72,7 +81,7 @@ class PurchaseOrderServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(purchaseOrderRepository, never()).save(any(PurchaseOrder.class));
-        verify(productRepository, never()).findById(any());
+        verify(productRepository, never()).findByIdAndStoreId(any(), any());
     }
 
     @Test
@@ -80,7 +89,7 @@ class PurchaseOrderServiceImplTest {
         Distributor distributor = distributor(1L);
         PurchaseOrderDTO request = purchaseOrderRequest(1L, 999L);
         when(locks.distributor(1L)).thenReturn(distributor);
-        when(productRepository.findById(999L)).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndStoreId(999L, 1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.createPurchaseOrder(request))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -109,7 +118,7 @@ class PurchaseOrderServiceImplTest {
         PurchaseOrderDTO request = purchaseOrderRequest(1L, 999L);
         when(locks.purchaseOrder(55L, 1L)).thenReturn(existing);
         when(locks.distributor(1L)).thenReturn(distributor);
-        when(productRepository.findById(999L)).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndStoreId(999L, 1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.updatePurchaseOrder(55L, request))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -123,8 +132,8 @@ class PurchaseOrderServiceImplTest {
         Product product = product(10L);
         PurchaseOrderDTO request = purchaseOrderRequest(1L, 10L);
         when(locks.distributor(1L)).thenReturn(distributor);
-        when(productRepository.findById(10L)).thenReturn(Optional.of(product));
-        when(purchaseOrderRepository.findByPoNumber(any())).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndStoreId(10L, 1L)).thenReturn(Optional.of(product));
+        when(purchaseOrderRepository.findByPoNumberAndStoreId(any(), eq(1L))).thenReturn(Optional.empty());
         when(purchaseOrderRepository.save(any(PurchaseOrder.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -153,8 +162,8 @@ class PurchaseOrderServiceImplTest {
         request.getItems().get(0).setUnitCost(null); // No unit cost supplied
 
         when(locks.distributor(1L)).thenReturn(distributor);
-        when(productRepository.findById(10L)).thenReturn(Optional.of(product));
-        when(purchaseOrderRepository.findByPoNumber(any())).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndStoreId(10L, 1L)).thenReturn(Optional.of(product));
+        when(purchaseOrderRepository.findByPoNumberAndStoreId(any(), eq(1L))).thenReturn(Optional.empty());
         when(purchaseOrderRepository.save(any(PurchaseOrder.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -176,8 +185,8 @@ class PurchaseOrderServiceImplTest {
         request.getItems().get(0).setUnitCost(null);
 
         when(locks.distributor(1L)).thenReturn(distributor);
-        when(productRepository.findById(10L)).thenReturn(Optional.of(product));
-        when(purchaseOrderRepository.findByPoNumber(any())).thenReturn(Optional.empty());
+        when(productRepository.findByIdAndStoreId(10L, 1L)).thenReturn(Optional.of(product));
+        when(purchaseOrderRepository.findByPoNumberAndStoreId(any(), eq(1L))).thenReturn(Optional.empty());
         when(purchaseOrderRepository.save(any(PurchaseOrder.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -210,7 +219,7 @@ class PurchaseOrderServiceImplTest {
         existing.setItems(List.of(item));
 
         when(locks.purchaseOrder(55L, null)).thenReturn(existing);
-        when(productRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(product));
+        when(productRepository.findByIdAndStoreIdForUpdate(10L, 1L)).thenReturn(Optional.of(product));
         when(purchaseOrderRepository.save(any(PurchaseOrder.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PurchaseOrderDTO result = service.receivePurchaseOrder(55L);
@@ -256,7 +265,7 @@ class PurchaseOrderServiceImplTest {
         PurchaseOrder existing = existingPurchaseOrder(55L, distributor(1L));
         byte[] samplePdf = new byte[]{1, 2, 3};
 
-        when(purchaseOrderRepository.findById(55L)).thenReturn(Optional.of(existing));
+        when(purchaseOrderRepository.findByIdAndStoreId(55L, 1L)).thenReturn(Optional.of(existing));
         when(pdfGeneratorService.generatePurchaseOrderPdf(existing)).thenReturn(samplePdf);
 
         byte[] result = service.getPurchaseOrderPdf(55L);

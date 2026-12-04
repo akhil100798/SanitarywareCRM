@@ -6,6 +6,7 @@ import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -21,20 +22,22 @@ public class PurchaseOrderLockService {
 
     public Distributor distributor(Long id) {
         if (id == null) throw new ResourceNotFoundException("Distributor not found");
-        Distributor distributor = distributors.findByIdForUpdate(id)
+        Long storeId = TenantContext.requireStoreId();
+        Distributor distributor = distributors.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Distributor not found with id: " + id));
         entityManager.refresh(distributor, LockModeType.PESSIMISTIC_WRITE);
         return distributor;
     }
 
     public PurchaseOrder purchaseOrder(Long id, Long targetDistributorId) {
-        Long owner = purchaseOrders.findDistributorIdById(id)
+        Long storeId = TenantContext.requireStoreId();
+        Long owner = purchaseOrders.findDistributorIdByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Order not found with id: " + id));
         TreeSet<Long> owners = new TreeSet<>();
         owners.add(owner);
         if (targetDistributorId != null) owners.add(targetDistributorId);
         owners.forEach(this::distributor);
-        PurchaseOrder order = purchaseOrders.findByIdForUpdate(id)
+        PurchaseOrder order = purchaseOrders.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Order not found with id: " + id));
         entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
         if (!owner.equals(order.getDistributor().getId())) {

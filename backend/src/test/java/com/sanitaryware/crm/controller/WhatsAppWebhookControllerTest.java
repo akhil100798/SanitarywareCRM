@@ -60,6 +60,7 @@ class WhatsAppWebhookControllerTest {
     void webhookStatusUpdatesDispatchLogAndRejectsInvalidHmacSignature() throws Exception {
         String wamid = "wamid.test." + UUID.randomUUID();
         NotificationDispatchLog initial = dispatchLogRepository.save(NotificationDispatchLog.builder()
+                .storeId(1L)
                 .channel("WHATSAPP")
                 .recipient("+919876543210")
                 .subject("WhatsApp - QUOTATION_SHARE")

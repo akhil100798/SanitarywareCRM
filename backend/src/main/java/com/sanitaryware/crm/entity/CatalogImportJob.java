@@ -21,6 +21,9 @@ public class CatalogImportJob {
     @Column(name = "job_id", length = 64)
     private String jobId;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @Column(name = "job_type", nullable = false, length = 16)
     private String jobType;
 

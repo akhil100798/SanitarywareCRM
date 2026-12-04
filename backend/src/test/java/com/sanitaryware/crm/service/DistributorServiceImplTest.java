@@ -5,6 +5,8 @@ import com.sanitaryware.crm.entity.Distributor;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.DistributorMapper;
 import com.sanitaryware.crm.repository.DistributorRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +38,13 @@ class DistributorServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         distributorService = new DistributorServiceImpl(distributorRepository, purchaseOrderRepository, distributorMapper, auditService, entityManager);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
     }
 
     @Test
@@ -62,7 +70,7 @@ class DistributorServiceImplTest {
 
     @Test
     void deleteDistributor_WhenNotFound_ThrowsResourceNotFoundException() {
-        when(distributorRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
+        when(distributorRepository.findByIdAndStoreIdForUpdate(999L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> distributorService.deleteDistributor(999L));
         verify(auditService, never()).logEvent(any(), any(), any(), any());
@@ -75,8 +83,8 @@ class DistributorServiceImplTest {
         entity.setName("Ceramic Hub");
         entity.setIsActive(true);
 
-        when(distributorRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(entity));
-        when(purchaseOrderRepository.countByDistributorId(5L)).thenReturn(0L);
+        when(distributorRepository.findByIdAndStoreIdForUpdate(5L, 1L)).thenReturn(Optional.of(entity));
+        when(purchaseOrderRepository.countByStoreIdAndDistributorId(1L, 5L)).thenReturn(0L);
 
         distributorService.deleteDistributor(5L);
 
@@ -92,8 +100,8 @@ class DistributorServiceImplTest {
         entity.setName("Ceramic Hub");
         entity.setIsActive(true);
 
-        when(distributorRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(entity));
-        when(purchaseOrderRepository.countByDistributorId(5L)).thenReturn(3L);
+        when(distributorRepository.findByIdAndStoreIdForUpdate(5L, 1L)).thenReturn(Optional.of(entity));
+        when(purchaseOrderRepository.countByStoreIdAndDistributorId(1L, 5L)).thenReturn(3L);
 
         assertThrows(com.sanitaryware.crm.exception.BusinessValidationException.class,
                 () -> distributorService.deleteDistributor(5L));
@@ -101,7 +109,7 @@ class DistributorServiceImplTest {
 
     @Test
     void toggleActiveStatus_WhenNotFound_ThrowsResourceNotFoundException() {
-        when(distributorRepository.findByIdForUpdate(999L)).thenReturn(Optional.empty());
+        when(distributorRepository.findByIdAndStoreIdForUpdate(999L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> distributorService.toggleActiveStatus(999L));
     }

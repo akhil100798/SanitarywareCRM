@@ -106,12 +106,14 @@ public class OrderMapper {
         if (dto.getBillPadImageUrl() != null) order.setBillPadImageUrl(dto.getBillPadImageUrl());
 
         if (dto.getCustomerId() != null) {
-            order.setCustomer(customerRepository.findById(dto.getCustomerId())
+            Long storeId = com.sanitaryware.crm.security.TenantContext.requireStoreId();
+            order.setCustomer(customerRepository.findByIdAndStoreId(dto.getCustomerId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + dto.getCustomerId())));
         }
 
         if (dto.getQuotationId() != null) {
-            order.setQuotation(quotationRepository.findById(dto.getQuotationId())
+            Long storeId = com.sanitaryware.crm.security.TenantContext.requireStoreId();
+            order.setQuotation(quotationRepository.findByIdAndStoreId(dto.getQuotationId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + dto.getQuotationId())));
         }
     }
@@ -127,7 +129,8 @@ public class OrderMapper {
         item.setNotes(dto.getNotes());
 
         if (dto.getProductId() != null) {
-            Product product = productRepository.findById(dto.getProductId())
+            Long storeId = com.sanitaryware.crm.security.TenantContext.requireStoreId();
+            Product product = productRepository.findByIdAndStoreId(dto.getProductId(), storeId)
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found with id: " + dto.getProductId()));
             if (!Boolean.TRUE.equals(product.getIsAvailable())) {
                 throw new IllegalArgumentException("Product " + product.getName() + " is currently unavailable");

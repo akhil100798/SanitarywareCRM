@@ -8,6 +8,7 @@ import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.CatalogVersionRepository;
 import com.sanitaryware.crm.repository.ProductPriceHistoryRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.AuditService;
 import com.sanitaryware.crm.service.CatalogVersionService;
 import com.sanitaryware.crm.util.CsvFormulaSanitizer;
@@ -36,7 +37,8 @@ public class CatalogVersionServiceImpl implements CatalogVersionService {
     @Override
     @Transactional(readOnly = true)
     public List<CatalogVersionDTO> getVersionsForBrand(Long brandId) {
-        return catalogVersionRepository.findByBrandIdOrderByCreatedAtDesc(brandId)
+        Long storeId = TenantContext.requireStoreId();
+        return catalogVersionRepository.findByStoreIdAndBrandIdOrderByCreatedAtDesc(storeId, brandId)
                 .stream()
                 .map(this::toDto)
                 .toList();
@@ -45,7 +47,8 @@ public class CatalogVersionServiceImpl implements CatalogVersionService {
     @Override
     @Transactional
     public CatalogVersionDTO rollbackVersion(Long versionId) {
-        CatalogVersion version = catalogVersionRepository.findById(versionId)
+        Long storeId = TenantContext.requireStoreId();
+        CatalogVersion version = catalogVersionRepository.findByIdAndStoreId(versionId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Catalog version not found with id: " + versionId));
 
         if ("ROLLED_BACK".equalsIgnoreCase(version.getStatus())) {
@@ -92,7 +95,8 @@ public class CatalogVersionServiceImpl implements CatalogVersionService {
     @Override
     @Transactional(readOnly = true)
     public byte[] generatePriceRevisionCsv(Long versionId) {
-        CatalogVersion version = catalogVersionRepository.findById(versionId)
+        Long storeId = TenantContext.requireStoreId();
+        CatalogVersion version = catalogVersionRepository.findByIdAndStoreId(versionId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Catalog version not found with id: " + versionId));
 
         List<ProductPriceHistory> histories = productPriceHistoryRepository.findByCatalogVersionIdOrderBySkuAsc(versionId);
@@ -137,7 +141,8 @@ public class CatalogVersionServiceImpl implements CatalogVersionService {
     @Override
     @Transactional(readOnly = true)
     public String getVersionFileName(Long versionId) {
-        CatalogVersion version = catalogVersionRepository.findById(versionId)
+        Long storeId = TenantContext.requireStoreId();
+        CatalogVersion version = catalogVersionRepository.findByIdAndStoreId(versionId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Catalog version not found with id: " + versionId));
         return version.getFileName();
     }

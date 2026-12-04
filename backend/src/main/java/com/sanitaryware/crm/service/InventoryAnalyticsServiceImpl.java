@@ -10,6 +10,7 @@ import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -35,7 +36,8 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
     @Override
     @Transactional(readOnly = true)
     public List<LowStockAlertDTO> getLowStockAlerts() {
-        List<Product> products = productRepository.findAll();
+        Long storeId = TenantContext.requireStoreId();
+        List<Product> products = productRepository.findByStoreId(storeId);
         Map<Long, LowStockAlertDTO> alertMap = new LinkedHashMap<>();
 
         for (Product product : products) {
@@ -83,16 +85,17 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
     @Override
     @Transactional(readOnly = true)
     public List<ReorderSuggestionDTO> getReorderSuggestions() {
+        Long storeId = TenantContext.requireStoreId();
         LocalDate thirtyDaysAgo = LocalDate.now().minusDays(30);
         List<OrderRepository.ProductSalesVelocity> velocities = orderRepository
-                .findSalesVelocitySince(thirtyDaysAgo, Order.OrderStatus.CANCELLED);
+                .findSalesVelocitySinceByStoreId(storeId, thirtyDaysAgo, Order.OrderStatus.CANCELLED);
 
         Map<Long, Long> velocityMap = new HashMap<>();
         for (OrderRepository.ProductSalesVelocity v : velocities) {
             velocityMap.put(v.getProductId(), v.getTotalSold() != null ? v.getTotalSold() : 0L);
         }
 
-        List<Product> products = productRepository.findAll();
+        List<Product> products = productRepository.findByStoreId(storeId);
         Map<Long, ReorderSuggestionDTO> suggestionsMap = new LinkedHashMap<>();
 
         for (Product product : products) {
@@ -139,7 +142,7 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
                 String supplierName = "Not Available";
                 try {
                     List<PurchaseOrderRepository.DistributorSupplierInfo> suppliers = purchaseOrderRepository
-                            .findRecentSuppliersForProduct(product.getId(), PageRequest.of(0, 1));
+                            .findRecentSuppliersForProductByStoreId(storeId, product.getId(), PageRequest.of(0, 1));
                     if (suppliers != null && !suppliers.isEmpty()) {
                         supplierId = suppliers.get(0).getDistributorId();
                         supplierName = suppliers.get(0).getDistributorName();
@@ -194,21 +197,22 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
     @Override
     @Transactional(readOnly = true)
     public DeadStockSummaryDTO getDeadStockSummary() {
+        Long storeId = TenantContext.requireStoreId();
         // Fetch last sold dates
-        List<OrderRepository.ProductLastSold> lastSoldList = orderRepository.findLastSoldDates(Order.OrderStatus.CANCELLED);
+        List<OrderRepository.ProductLastSold> lastSoldList = orderRepository.findLastSoldDatesByStoreId(storeId, Order.OrderStatus.CANCELLED);
         Map<Long, LocalDate> lastSoldMap = new HashMap<>();
         for (OrderRepository.ProductLastSold ls : lastSoldList) {
             lastSoldMap.put(ls.getProductId(), ls.getLastSoldDate());
         }
 
         // Fetch top-selling products to suggest as bundle partners
-        List<OrderRepository.ProductSales> topSales = orderRepository.findTopProductSales(
-                Order.OrderStatus.CANCELLED, PageRequest.of(0, 5));
+        List<OrderRepository.ProductSales> topSales = orderRepository.findTopProductSalesByStoreId(
+                storeId, Order.OrderStatus.CANCELLED, PageRequest.of(0, 5));
         String defaultBundlePartner = (topSales != null && !topSales.isEmpty())
                 ? topSales.get(0).getProductName()
                 : "Premium Chrome Basin Mixer";
 
-        List<Product> products = productRepository.findAll();
+        List<Product> products = productRepository.findByStoreId(storeId);
         List<DeadStockItemDTO> deadStockItems = new ArrayList<>();
 
         long deadCount = 0;
@@ -310,7 +314,7 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
         List<ReorderSuggestionDTO> suggestions = getReorderSuggestions();
         DeadStockSummaryDTO deadStock = getDeadStockSummary();
 
-        long totalProducts = productRepository.count();
+        long totalProducts = productRepository.countByStoreId(TenantContext.requireStoreId());
         long outOfStock = alerts.stream().filter(a -> "OUT_OF_STOCK".equals(a.getUrgency())).count();
         long lowStock = alerts.size() - outOfStock;
         long healthy = Math.max(0, totalProducts - alerts.size());

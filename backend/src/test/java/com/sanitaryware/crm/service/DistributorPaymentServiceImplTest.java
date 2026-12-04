@@ -9,6 +9,8 @@ import com.sanitaryware.crm.repository.DistributorPaymentRepository;
 import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.PurchaseOrderRepository;
 import com.sanitaryware.crm.repository.UserRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,12 +57,19 @@ class DistributorPaymentServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.setStoreId(1L);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("qaadmin", "pass")
         );
         com.sanitaryware.crm.entity.User actor = new com.sanitaryware.crm.entity.User();
         actor.setId(1L);
         when(userRepository.findByUsername("qaadmin")).thenReturn(Optional.of(actor));
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+        SecurityContextHolder.clearContext();
     }
 
     @Test

@@ -6,6 +6,9 @@ import com.sanitaryware.crm.entity.Brand;
 import com.sanitaryware.crm.entity.CatalogImportJob;
 import com.sanitaryware.crm.repository.BrandRepository;
 import com.sanitaryware.crm.repository.CatalogImportJobRepository;
+import com.sanitaryware.crm.security.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,9 +43,20 @@ class CatalogJobServicePersistenceTest {
     @MockBean
     private CatalogPdfImportService catalogPdfImportService;
 
+    @BeforeEach
+    void setTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
+
     @Test
     void persistedCatalogPreviewJobSurvivesInMemoryCacheRestart() throws Exception {
         Brand brand = new Brand();
+        brand.setStoreId(1L);
         brand.setName("Jaquar-Persist-" + UUID.randomUUID().toString().substring(0, 6));
         brand.setIsActive(true);
         brand = brandRepository.save(brand);
@@ -88,6 +102,7 @@ class CatalogJobServicePersistenceTest {
         String orphanId = "orphan-" + UUID.randomUUID();
         CatalogImportJob orphan = new CatalogImportJob();
         orphan.setJobId(orphanId);
+        orphan.setStoreId(1L);
         orphan.setJobType("IMPORT");
         orphan.setBrandId(1L);
         orphan.setBrandName("TestBrand");

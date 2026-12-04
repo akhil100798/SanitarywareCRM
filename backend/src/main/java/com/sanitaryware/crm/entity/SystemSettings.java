@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "system_settings")
+@Table(name = "system_settings", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_system_settings_store", columnNames = {"store_id"})
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -19,6 +21,9 @@ public class SystemSettings {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
 
     private String companyName;
     private String address;

@@ -6,6 +6,9 @@ import com.sanitaryware.crm.dto.BoqItemMatchDTO;
 import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.entity.ProductImage;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.repository.specification.ProductSpecification;
+import com.sanitaryware.crm.dto.ProductFilterDTO;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.BoqImportService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -348,9 +351,10 @@ public class BoqImportServiceImpl implements BoqImportService {
             }
         }
 
+        Long storeId = TenantContext.requireStoreId();
         Map<String, Product> skuMap = new HashMap<>();
         if (!candidateSkus.isEmpty()) {
-            for (Product p : productRepository.findBySkuIn(candidateSkus)) {
+            for (Product p : productRepository.findByStoreIdAndSkuIn(storeId, candidateSkus)) {
                 skuMap.put(p.getSku().toUpperCase(Locale.ROOT), p);
             }
         }
@@ -383,7 +387,7 @@ public class BoqImportServiceImpl implements BoqImportService {
 
             if (matchedProduct == null && raw.detectedSku != null) {
                 // Try barcode lookup
-                matchedProduct = productRepository.findByBarcode(raw.detectedSku).orElse(null);
+                matchedProduct = productRepository.findByBarcodeAndStoreId(raw.detectedSku, storeId).orElse(null);
                 if (matchedProduct != null) {
                     match.setMatchStatus("EXACT_MATCH");
                     matched++;
@@ -394,7 +398,9 @@ public class BoqImportServiceImpl implements BoqImportService {
             if (matchedProduct == null && raw.detectedDescription != null && !raw.detectedDescription.isBlank()) {
                 String cleanQuery = cleanKeywords(raw.detectedDescription);
                 if (!cleanQuery.isBlank()) {
-                    Page<Product> searchResults = productRepository.searchProducts(cleanQuery, PageRequest.of(0, 5));
+                    Page<Product> searchResults = productRepository.findAll(
+                            ProductSpecification.withFilters(ProductFilterDTO.builder().query(cleanQuery).build(), storeId),
+                            PageRequest.of(0, 5));
                     if (!searchResults.isEmpty()) {
                         matchedProduct = searchResults.getContent().get(0);
                         match.setMatchStatus("FUZZY_MATCH");

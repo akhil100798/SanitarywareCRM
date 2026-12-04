@@ -6,7 +6,10 @@ import com.sanitaryware.crm.entity.ProductPriceHistory;
 import com.sanitaryware.crm.repository.CatalogVersionRepository;
 import com.sanitaryware.crm.repository.ProductPriceHistoryRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.security.TenantContext;
 import com.sanitaryware.crm.service.impl.CatalogVersionServiceImpl;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -39,6 +42,16 @@ class CatalogVersionServiceImplTest {
 
     @InjectMocks
     private CatalogVersionServiceImpl catalogVersionService;
+
+    @BeforeEach
+    void setUpTenant() {
+        TenantContext.setStoreId(1L);
+    }
+
+    @AfterEach
+    void tearDownTenant() {
+        TenantContext.clear();
+    }
 
     @Test
     void generatePriceRevisionCsv_SanitizesFormulasAndEscapesQuotes() {
@@ -80,7 +93,7 @@ class CatalogVersionServiceImplTest {
                 .newMrp(new BigDecimal("500.00"))
                 .build();
 
-        when(catalogVersionRepository.findById(10L)).thenReturn(Optional.of(version));
+        when(catalogVersionRepository.findByIdAndStoreId(10L, 1L)).thenReturn(Optional.of(version));
         when(productPriceHistoryRepository.findByCatalogVersionIdOrderBySkuAsc(10L))
                 .thenReturn(List.of(h1, h2, h3));
 

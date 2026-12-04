@@ -71,7 +71,7 @@ public class PdfGeneratorService {
         Document doc = new Document(pdfDoc);
         doc.setMargins(28, 28, 28, 28);
         
-        SystemSettings settings = systemSettingsRepository.findAll().stream().findFirst().orElse(null);
+        SystemSettings settings = loadSettingsForStore(quotation != null ? quotation.getStoreId() : null);
         String compName = settings != null && settings.getCompanyName() != null ? settings.getCompanyName() : "Sanitaryware Store CRM";
         String compAddr = settings != null && settings.getAddress() != null ? settings.getAddress() : "Main Warehouse Hub";
         String compCityState = (settings != null && settings.getCity() != null ? settings.getCity() : "") +
@@ -439,6 +439,14 @@ public class PdfGeneratorService {
         return baos.toByteArray();
     }
 
+    private SystemSettings loadSettingsForStore(Long entityStoreId) {
+        Long storeId = entityStoreId != null ? entityStoreId : com.sanitaryware.crm.security.TenantContext.getStoreId();
+        if (storeId != null) {
+            return systemSettingsRepository.findByStoreId(storeId).orElse(null);
+        }
+        return systemSettingsRepository.findTopByOrderByIdAsc();
+    }
+
     public byte[] generateOrderInvoicePdf(Order order) {
         return CrmMetricsService.timePdf(crmMetricsService, "order_invoice", () -> buildOrderInvoicePdf(order));
     }
@@ -449,7 +457,7 @@ public class PdfGeneratorService {
         PdfDocument pdfDoc = new PdfDocument(writer);
         Document doc = new Document(pdfDoc);
         
-        SystemSettings settings = systemSettingsRepository.findAll().stream().findFirst().orElse(null);
+        SystemSettings settings = loadSettingsForStore(order != null ? order.getStoreId() : null);
         String compName = (settings != null && settings.getCompanyName() != null && !settings.getCompanyName().isBlank()) 
                 ? settings.getCompanyName() : "Sanitaryware CRM Store";
         String compAddr = (settings != null && settings.getAddress() != null && !settings.getAddress().isBlank()) 
@@ -634,7 +642,7 @@ public class PdfGeneratorService {
         PdfDocument pdfDoc = new PdfDocument(writer);
         Document doc = new Document(pdfDoc);
         
-        SystemSettings settings = systemSettingsRepository.findAll().stream().findFirst().orElse(null);
+        SystemSettings settings = loadSettingsForStore(po != null ? po.getStoreId() : null);
         String compName = settings != null && settings.getCompanyName() != null ? settings.getCompanyName() : "Sanitaryware Store CRM";
         String compAddr = settings != null && settings.getAddress() != null ? settings.getAddress() : "Main Warehouse Hub";
         String compPhone = settings != null && settings.getPhone() != null ? settings.getPhone() : "+91-98765-43210";

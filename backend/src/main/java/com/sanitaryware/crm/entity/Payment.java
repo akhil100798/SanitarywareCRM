@@ -13,7 +13,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payments")
+@Table(name = "payments", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_payments_store_number", columnNames = {"store_id", "payment_number"})
+})
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -23,11 +25,14 @@ public class Payment {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "store_id", nullable = false)
+    private Long storeId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "order_id", nullable = false)
     private Order order;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(name = "payment_number", nullable = false, length = 50)
     private String paymentNumber;
 
     @Column(nullable = false)

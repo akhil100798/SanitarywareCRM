@@ -37,6 +37,9 @@ public class User {
     @Column(length = 15)
     private String phoneNumber;
 
+    @Column(name = "store_id")
+    private Long storeId;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
@@ -66,6 +69,7 @@ public class User {
     private LocalDateTime lastLogin;
 
     public enum UserRole {
+        SUPER_ADMIN,
         ADMIN,
         MANAGER,
         SALES,
