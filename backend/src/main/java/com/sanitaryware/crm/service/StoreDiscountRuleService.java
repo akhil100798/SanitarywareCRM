@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface StoreDiscountRuleService {
     List<StoreDiscountRuleDTO> getRules();
+    StoreDiscountRuleDTO getRule(Long id);
     StoreDiscountRuleDTO create(StoreDiscountRuleDTO request);
     StoreDiscountRuleDTO update(Long id, StoreDiscountRuleDTO request);
     void delete(Long id);

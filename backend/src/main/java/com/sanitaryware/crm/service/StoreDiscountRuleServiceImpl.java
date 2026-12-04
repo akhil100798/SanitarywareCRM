@@ -39,6 +39,15 @@ public class StoreDiscountRuleServiceImpl implements StoreDiscountRuleService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public StoreDiscountRuleDTO getRule(Long id) {
+        Long storeId = TenantContext.requireStoreId();
+        return ruleRepository.findByIdAndStoreId(id, storeId)
+                .map(this::toDto)
+                .orElseThrow(() -> new ResourceNotFoundException("Discount rule not found with id: " + id));
+    }
+
+    @Override
     public StoreDiscountRuleDTO create(StoreDiscountRuleDTO request) {
         Long storeId = TenantContext.requireStoreId();
         validate(request, storeId);

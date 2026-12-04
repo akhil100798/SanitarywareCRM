@@ -560,6 +560,86 @@
         }
       }
     },
+    "/api/discount-rules/{id}" : {
+      "get" : {
+        "tags" : [ "discount-rule-controller" ],
+        "operationId" : "getRule",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreDiscountRuleDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "discount-rule-controller" ],
+        "operationId" : "update",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreDiscountRuleDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreDiscountRuleDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "discount-rule-controller" ],
+        "operationId" : "delete",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
     "/api/customers/{id}" : {
       "get" : {
         "tags" : [ "customer-controller" ],
@@ -2292,6 +2372,53 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/DistributorPaymentDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discount-rules" : {
+      "get" : {
+        "tags" : [ "discount-rule-controller" ],
+        "operationId" : "getRules",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/StoreDiscountRuleDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "discount-rule-controller" ],
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StoreDiscountRuleDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreDiscountRuleDTO"
                 }
               }
             }
@@ -4779,6 +4906,49 @@
         }
       }
     },
+    "/api/discount-rules/resolve" : {
+      "get" : {
+        "tags" : [ "discount-rule-controller" ],
+        "operationId" : "resolve",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "customerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "asOfDate",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DiscountResolutionDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboard/stats" : {
       "get" : {
         "tags" : [ "dashboard-controller" ],
@@ -5278,170 +5448,7 @@
         }
       }
     }
-  ,
-    "/api/discount-rules/{id}" : {
-      "put": {
-        "tags": [
-          "discount-rule-controller"
-        ],
-        "operationId": "update",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StoreDiscountRuleDTO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreDiscountRuleDTO"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "discount-rule-controller"
-        ],
-        "operationId": "delete",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/discount-rules" : {
-      "get": {
-        "tags": [
-          "discount-rule-controller"
-        ],
-        "operationId": "getRules",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/StoreDiscountRuleDTO"
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "discount-rule-controller"
-        ],
-        "operationId": "create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StoreDiscountRuleDTO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoreDiscountRuleDTO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/discount-rules/resolve" : {
-      "get": {
-        "tags": [
-          "discount-rule-controller"
-        ],
-        "operationId": "resolve",
-        "parameters": [
-          {
-            "name": "productId",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "customerId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "asOfDate",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiscountResolutionDTO"
-                }
-              }
-            }
-          }
-        }
-      }
-    }},
+  },
   "components" : {
     "schemas" : {
       "OrderDTO" : {
@@ -6152,6 +6159,59 @@
           },
           "outstandingBalance" : {
             "type" : "number"
+          },
+          "isActive" : {
+            "type" : "boolean"
+          },
+          "notes" : {
+            "type" : "string"
+          }
+        }
+      },
+      "StoreDiscountRuleDTO" : {
+        "required" : [ "discountPercent", "maxDiscountPercent" ],
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "storeId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "brandId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "categoryId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "customerType" : {
+            "type" : "string"
+          },
+          "discountPercent" : {
+            "maximum" : 100.0,
+            "exclusiveMaximum" : false,
+            "minimum" : 0.0,
+            "exclusiveMinimum" : false,
+            "type" : "number"
+          },
+          "maxDiscountPercent" : {
+            "maximum" : 100.0,
+            "exclusiveMaximum" : false,
+            "minimum" : 0.0,
+            "exclusiveMinimum" : false,
+            "type" : "number"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "effectiveTo" : {
+            "type" : "string",
+            "format" : "date"
           },
           "isActive" : {
             "type" : "boolean"
@@ -7975,13 +8035,19 @@
       "PageQuotationDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8010,12 +8076,6 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
           }
@@ -8034,6 +8094,10 @@
               "$ref" : "#/components/schemas/SortObject"
             }
           },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "paged" : {
             "type" : "boolean"
           },
@@ -8041,10 +8105,6 @@
             "type" : "boolean"
           },
           "pageNumber" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "pageSize" : {
             "type" : "integer",
             "format" : "int32"
           }
@@ -8196,13 +8256,19 @@
       "PagePurchaseOrderDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8231,12 +8297,6 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
           }
@@ -8245,13 +8305,19 @@
       "PageProductDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8280,12 +8346,6 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
           }
@@ -8303,13 +8363,19 @@
       "PageOrderDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8338,12 +8404,6 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
           }
@@ -8352,13 +8412,19 @@
       "PageNotificationDispatchLog" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8386,12 +8452,6 @@
           },
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
-          },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
           },
           "empty" : {
             "type" : "boolean"
@@ -8645,13 +8705,19 @@
       "PageDistributorDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8680,12 +8746,6 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
           }
@@ -8694,13 +8754,19 @@
       "PageDistributorPaymentDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8729,14 +8795,26 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "DiscountResolutionDTO" : {
+        "type" : "object",
+        "properties" : {
+          "discountPercent" : {
+            "type" : "number"
+          },
+          "maxDiscountPercent" : {
+            "type" : "number"
+          },
+          "matchedScope" : {
+            "type" : "string"
+          },
+          "ruleId" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -8820,13 +8898,19 @@
       "PageCustomerDTO" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -8854,12 +8938,6 @@
           },
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
-          },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
           },
           "empty" : {
             "type" : "boolean"
@@ -9014,13 +9092,19 @@
       "PageAuditLog" : {
         "type" : "object",
         "properties" : {
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "totalPages" : {
             "type" : "integer",
             "format" : "int32"
           },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64"
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
           },
           "size" : {
             "type" : "integer",
@@ -9049,92 +9133,12 @@
           "pageable" : {
             "$ref" : "#/components/schemas/PageableObject"
           },
-          "first" : {
-            "type" : "boolean"
-          },
-          "last" : {
-            "type" : "boolean"
-          },
           "empty" : {
             "type" : "boolean"
           }
         }
       }
-    ,
-      "DiscountResolutionDTO" : {
-        "type": "object",
-        "properties": {
-          "discountPercent": {
-            "type": "number"
-          },
-          "maxDiscountPercent": {
-            "type": "number"
-          },
-          "matchedScope": {
-            "type": "string"
-          },
-          "ruleId": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "StoreDiscountRuleDTO" : {
-        "required": [
-          "discountPercent",
-          "maxDiscountPercent"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "storeId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "brandId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "categoryId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "customerType": {
-            "type": "string"
-          },
-          "discountPercent": {
-            "maximum": 100,
-            "exclusiveMaximum": false,
-            "minimum": 0,
-            "exclusiveMinimum": false,
-            "type": "number"
-          },
-          "maxDiscountPercent": {
-            "maximum": 100,
-            "exclusiveMaximum": false,
-            "minimum": 0,
-            "exclusiveMinimum": false,
-            "type": "number"
-          },
-          "effectiveFrom": {
-            "type": "string",
-            "format": "date"
-          },
-          "effectiveTo": {
-            "type": "string",
-            "format": "date"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "notes": {
-            "type": "string"
-          }
-        }
-      }},
+    },
     "securitySchemes" : {
       "bearerAuth" : {
         "type" : "http",
