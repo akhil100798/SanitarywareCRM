@@ -2,11 +2,13 @@ package com.sanitaryware.crm.repository;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
@@ -65,5 +67,42 @@ public class FlywayMigrationValidationTest {
 
         Integer paymentRequestCount = jdbcTemplate.queryForObject("SELECT count(*) FROM payment_requests", Integer.class);
         assertThat(paymentRequestCount).isNotNull();
+    }
+
+    @Test
+    @DisplayName("V25 keeps the legacy settings row selected by the pre-migration service")
+    void multiTenantMigrationConsolidatesLegacySettingsRows() {
+        String databaseName = "tenant_migration_" + java.util.UUID.randomUUID().toString().replace("-", "");
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:" + databaseName + ";DB_CLOSE_DELAY=-1", "sa", "");
+        dataSource.setDriverClassName("org.h2.Driver");
+
+        Flyway legacyFlyway = Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/h2")
+                .target(MigrationVersion.fromVersion("24"))
+                .load();
+        legacyFlyway.migrate();
+
+        JdbcTemplate legacyDatabase = new JdbcTemplate(dataSource);
+        legacyDatabase.update("""
+                INSERT INTO system_settings (id, company_name, currency_symbol, created_at, updated_at)
+                VALUES (9001, 'Legacy Company Settings', 'INR', CURRENT_TIMESTAMP, TIMESTAMP '2025-01-01 00:00:00')
+                """);
+        legacyDatabase.update("""
+                INSERT INTO system_settings (id, company_name, currency_symbol, created_at, updated_at)
+                VALUES (9002, 'Duplicate Company Settings', 'INR', CURRENT_TIMESTAMP, TIMESTAMP '2025-02-01 00:00:00')
+                """);
+
+        Flyway.configure()
+                .dataSource(dataSource)
+                .locations("classpath:db/h2")
+                .load()
+                .migrate();
+
+        assertThat(legacyDatabase.queryForObject("SELECT COUNT(*) FROM system_settings", Integer.class)).isEqualTo(1);
+        assertThat(legacyDatabase.queryForObject("SELECT id FROM system_settings", Long.class)).isEqualTo(9001L);
+        assertThat(legacyDatabase.queryForObject("SELECT company_name FROM system_settings", String.class))
+                .isEqualTo("Legacy Company Settings");
     }
 }

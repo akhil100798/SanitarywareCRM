@@ -16,17 +16,78 @@ INSERT IGNORE INTO stores (id, code, name, is_active, created_at, updated_at)
 VALUES (1, 'DEFAULT', 'Default Store', TRUE, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6));
 
 -- 1. users (nullable so platform SUPER_ADMIN has store_id = NULL)
-ALTER TABLE users ADD COLUMN store_id BIGINT NULL;
+-- MySQL commits DDL even when a later statement in this migration fails. Guard the
+-- first steps so a repaired/retried V25 can resume after a partial deployment.
+SET @v25_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'store_id') = 0,
+    'ALTER TABLE users ADD COLUMN store_id BIGINT NULL',
+    'SELECT 1'
+);
+PREPARE v25_stmt FROM @v25_sql;
+EXECUTE v25_stmt;
+DEALLOCATE PREPARE v25_stmt;
 UPDATE users SET store_id = 1 WHERE store_id IS NULL;
-ALTER TABLE users ADD CONSTRAINT fk_users_store FOREIGN KEY (store_id) REFERENCES stores(id);
-CREATE INDEX idx_users_store_id ON users(store_id);
+SET @v25_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.referential_constraints
+      WHERE constraint_schema = DATABASE() AND table_name = 'users' AND constraint_name = 'fk_users_store') = 0,
+    'ALTER TABLE users ADD CONSTRAINT fk_users_store FOREIGN KEY (store_id) REFERENCES stores(id)',
+    'SELECT 1'
+);
+PREPARE v25_stmt FROM @v25_sql;
+EXECUTE v25_stmt;
+DEALLOCATE PREPARE v25_stmt;
+SET @v25_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = 'users' AND index_name = 'idx_users_store_id') = 0,
+    'CREATE INDEX idx_users_store_id ON users(store_id)',
+    'SELECT 1'
+);
+PREPARE v25_stmt FROM @v25_sql;
+EXECUTE v25_stmt;
+DEALLOCATE PREPARE v25_stmt;
 
 -- 2. system_settings (1 row per store)
-ALTER TABLE system_settings ADD COLUMN store_id BIGINT NULL;
+SET @v25_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'system_settings' AND column_name = 'store_id') = 0,
+    'ALTER TABLE system_settings ADD COLUMN store_id BIGINT NULL',
+    'SELECT 1'
+);
+PREPARE v25_stmt FROM @v25_sql;
+EXECUTE v25_stmt;
+DEALLOCATE PREPARE v25_stmt;
 UPDATE system_settings SET store_id = 1 WHERE store_id IS NULL;
 ALTER TABLE system_settings MODIFY COLUMN store_id BIGINT NOT NULL;
-ALTER TABLE system_settings ADD CONSTRAINT fk_system_settings_store FOREIGN KEY (store_id) REFERENCES stores(id);
-ALTER TABLE system_settings ADD CONSTRAINT uk_system_settings_store UNIQUE (store_id);
+SET @v25_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.referential_constraints
+      WHERE constraint_schema = DATABASE() AND table_name = 'system_settings' AND constraint_name = 'fk_system_settings_store') = 0,
+    'ALTER TABLE system_settings ADD CONSTRAINT fk_system_settings_store FOREIGN KEY (store_id) REFERENCES stores(id)',
+    'SELECT 1'
+);
+PREPARE v25_stmt FROM @v25_sql;
+EXECUTE v25_stmt;
+DEALLOCATE PREPARE v25_stmt;
+
+-- Before V25 the application read and updated the lowest-ID settings row.
+-- Retain that effective row so legacy duplicates cannot block the new invariant.
+DELETE FROM system_settings
+WHERE id NOT IN (
+    SELECT id FROM (
+        SELECT MIN(id) AS id
+        FROM system_settings
+        GROUP BY store_id
+    ) AS retained_store_settings
+);
+SET @v25_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = 'system_settings' AND index_name = 'uk_system_settings_store') = 0,
+    'ALTER TABLE system_settings ADD CONSTRAINT uk_system_settings_store UNIQUE (store_id)',
+    'SELECT 1'
+);
+PREPARE v25_stmt FROM @v25_sql;
+EXECUTE v25_stmt;
+DEALLOCATE PREPARE v25_stmt;
 
 -- 3. brands
 ALTER TABLE brands ADD COLUMN store_id BIGINT NULL;
