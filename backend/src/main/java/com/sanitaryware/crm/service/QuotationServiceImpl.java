@@ -42,6 +42,9 @@ public class QuotationServiceImpl implements QuotationService {
     @Autowired
     private AuditService auditService;
 
+    @Autowired
+    private DiscountResolutionService discountResolutionService;
+
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
 
@@ -51,6 +54,11 @@ public class QuotationServiceImpl implements QuotationService {
     public QuotationDTO createQuotation(QuotationDTO quotationDTO) {
         Long storeId = TenantContext.requireStoreId();
         validateQuotationDTO(quotationDTO);
+        User currentUser = accessControlService.currentUser();
+        LocalDate quotationDate = quotationDTO.getQuotationDate() == null ? LocalDate.now() : quotationDTO.getQuotationDate();
+        List<DiscountResolutionService.DiscountCapOverride> discountOverrides = discountResolutionService.validateDiscounts(
+                storeId, quotationDTO.getCustomerId(), quotationDate,
+                discountLines(quotationDTO.getItems()), currentUser);
         
         Quotation quotation = quotationMapper.toEntity(quotationDTO);
         quotation.setStoreId(storeId);
@@ -68,7 +76,7 @@ public class QuotationServiceImpl implements QuotationService {
         }
 
         // Set creator
-        quotation.setCreatedBy(accessControlService.currentUser());
+        quotation.setCreatedBy(currentUser);
 
         // Map items
         if (quotationDTO.getItems() != null) {
@@ -83,6 +91,7 @@ public class QuotationServiceImpl implements QuotationService {
 
         auditService.logEvent("CREATE", "QUOTATION", savedQuotation.getId(),
                 "Created quotation " + savedQuotation.getQuotationNumber() + " with total Rs. " + savedQuotation.getTotal());
+        discountResolutionService.auditOverrides(auditService, "QUOTATION", savedQuotation.getId(), discountOverrides);
 
         return quotationMapper.toDTO(savedQuotation);
     }
@@ -101,6 +110,17 @@ public class QuotationServiceImpl implements QuotationService {
             throw new IllegalArgumentException("Cannot update a rejected quotation");
         }
 
+        Long storeId = TenantContext.requireStoreId();
+        User currentUser = accessControlService.currentUser();
+        LocalDate quotationDate = quotationDTO.getQuotationDate() != null
+                ? quotationDTO.getQuotationDate()
+                : existingQuotation.getQuotationDate();
+        Long customerId = quotationDTO.getCustomerId() != null
+                ? quotationDTO.getCustomerId()
+                : existingQuotation.getCustomer().getId();
+        List<DiscountResolutionService.DiscountCapOverride> discountOverrides = discountResolutionService.validateDiscounts(
+                storeId, customerId, quotationDate, discountLines(quotationDTO.getItems()), currentUser);
+
         quotationMapper.updateEntity(existingQuotation, quotationDTO);
 
         // Update items
@@ -117,6 +137,7 @@ public class QuotationServiceImpl implements QuotationService {
 
         auditService.logEvent("UPDATE", "QUOTATION", updatedQuotation.getId(),
                 "Updated quotation " + updatedQuotation.getQuotationNumber() + " (total Rs. " + updatedQuotation.getTotal() + ")");
+        discountResolutionService.auditOverrides(auditService, "QUOTATION", updatedQuotation.getId(), discountOverrides);
 
         return quotationMapper.toDTO(updatedQuotation);
     }
@@ -287,6 +308,13 @@ public class QuotationServiceImpl implements QuotationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + id));
         entityManager.refresh(quotation, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         return quotation;
+    }
+
+    private List<DiscountResolutionService.DiscountLine> discountLines(List<QuotationDTO.QuotationItemDTO> items) {
+        if (items == null) return List.of();
+        return items.stream()
+                .map(item -> new DiscountResolutionService.DiscountLine(item.getProductId(), item.getDiscountPercentage()))
+                .collect(Collectors.toList());
     }
 
     private void validateQuotationDTO(QuotationDTO quotationDTO) {

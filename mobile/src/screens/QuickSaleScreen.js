@@ -25,7 +25,7 @@ import {
   Zap
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { customerService, orderService, paymentService, productService } from '../api/services';
+import { customerService, discountRuleService, orderService, paymentService, productService } from '../api/services';
 import { AnimatedBottomSheet, ScalePressable, StaggeredFadeSlide } from '../components/AnimatedPrimitives';
 import AppHeader from '../components/AppHeader';
 import GstInvoiceModal from '../components/GstInvoiceModal';
@@ -106,6 +106,23 @@ const QuickSaleScreen = ({ navigation }) => {
     [cartItems, retailDiscount]
   );
 
+  const addProductWithDiscount = async (product) => {
+    quickSaleCart.addProduct(product, 1);
+    try {
+      const rule = await discountRuleService.resolve(product.id, selectedCustomer?.id);
+      quickSaleCart.updateDiscount(product.id, rule.discountPercent ?? 0, rule.maxDiscountPercent, rule.matchedScope);
+    } catch { /* Keep a zero discount when offline; the backend remains authoritative. */ }
+  };
+
+  const refreshCartDiscounts = async (customerId) => {
+    await Promise.all(cartItems.map(async (item) => {
+      try {
+        const rule = await discountRuleService.resolve(item.id, customerId);
+        quickSaleCart.updateDiscount(item.id, rule.discountPercent ?? 0, rule.maxDiscountPercent, rule.matchedScope);
+      } catch { /* Keep the last resolved values when offline. */ }
+    }));
+  };
+
   const matchingProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return products.slice(0, 8);
@@ -141,7 +158,7 @@ const QuickSaleScreen = ({ navigation }) => {
         String(p.sku || '').toLowerCase() === code.toLowerCase()
     );
     if (localMatch) {
-      quickSaleCart.addProduct(localMatch, 1);
+      addProductWithDiscount(localMatch);
       setBarcodeInput('');
       return;
     }
@@ -150,7 +167,7 @@ const QuickSaleScreen = ({ navigation }) => {
       setLookingUpBarcode(true);
       const found = await productService.getByBarcode(code);
       if (found?.id) {
-        quickSaleCart.addProduct(found, 1);
+        addProductWithDiscount(found);
         setBarcodeInput('');
       }
     } catch {
@@ -398,7 +415,7 @@ const QuickSaleScreen = ({ navigation }) => {
               {matchingProducts.map((prod) => (
                 <ScalePressable
                   key={prod.id}
-                  onPress={() => quickSaleCart.addProduct(prod, 1)}
+                  onPress={() => addProductWithDiscount(prod)}
                   style={[
                     styles.catalogChip,
                     { backgroundColor: colors.background, borderColor: colors.border }
@@ -450,6 +467,7 @@ const QuickSaleScreen = ({ navigation }) => {
                       <Text style={[styles.cartItemMeta, typography.mono, { color: colors.muted }]}>
                         {item.sku} • {formatMoney(item.unitPrice)} + {line.gstRate}% GST
                       </Text>
+                      {item.maxDiscountPercent != null && <Text style={{ color: colors.muted, fontSize: 11 }}>Suggested {item.discountPercentage}% · max {item.maxDiscountPercent}%</Text>}
                     </View>
 
                     <View style={[styles.stepper, { backgroundColor: colors.background, borderColor: colors.border }]}>
@@ -671,6 +689,7 @@ const QuickSaleScreen = ({ navigation }) => {
               <TouchableOpacity
                 onPress={() => {
                   setSelectedCustomer(item);
+                  refreshCartDiscounts(item.id);
                   setShowCustomerModal(false);
                 }}
                 style={[

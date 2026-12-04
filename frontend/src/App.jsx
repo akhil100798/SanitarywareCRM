@@ -21,6 +21,7 @@ const PaymentListPage = lazy(() => import('./pages/payments/PaymentListPage'));
 const PaymentFormPage = lazy(() => import('./pages/payments/PaymentFormPage'));
 const BrandListPage = lazy(() => import('./pages/brands/BrandListPage'));
 const CategoryListPage = lazy(() => import('./pages/categories/CategoryListPage'));
+const DiscountsPage = lazy(() => import('./pages/discounts/DiscountsPage'));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
@@ -121,6 +122,7 @@ function App() {
                             </ProtectedRoute>
                         }
                     />
+                    <Route path="/discounts" element={<ProtectedRoute allowedRoles={managementRoles}><DiscountsPage /></ProtectedRoute>} />
                     <Route
                         path="/products/new"
                         element={

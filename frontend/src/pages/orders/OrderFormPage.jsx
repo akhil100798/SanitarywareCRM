@@ -10,6 +10,7 @@ import { useFilePreview } from '../../hooks/useFilePreview';
 import toast from 'react-hot-toast';
 import ProductSearchSelect from '../../components/ProductSearchSelect';
 import { useAuthStore } from '../../store/authStore';
+import discountRuleService from '../../services/discountRuleService';
 import { createPaymentIntentStore } from '../../utils/paymentIntent';
 
 const OrderFormPage = () => {
@@ -195,6 +196,29 @@ const OrderFormPage = () => {
         item.lineTotal = price * qty * (1 - discountPercentage / 100);
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
+        if (productId) discountRuleService.resolve(productId, formData.customerId).then(({ data }) => {
+            setFormData((current) => ({ ...current, items: current.items.map((line, lineIndex) =>
+                lineIndex === index && String(line.productId) === String(productId)
+                    ? { ...line, discountPercentage: data.discountPercent ?? 0,
+                        maxDiscountPercent: data.maxDiscountPercent, matchedScope: data.matchedScope,
+                        lineTotal: (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0) * (1 - (Number(data.discountPercent) || 0) / 100) }
+                    : line) }));
+        }).catch(() => {});
+    };
+
+    const handleCustomerChange = async (customerId) => {
+        setFormData((current) => ({ ...current, customerId }));
+        const updates = await Promise.all(formData.items.map(async (item, index) => {
+            if (!item.productId) return null;
+            try { return { index, data: (await discountRuleService.resolve(item.productId, customerId)).data }; }
+            catch { return null; }
+        }));
+        setFormData((current) => ({ ...current, items: current.items.map((item, index) => {
+            const resolved = updates.find((entry) => entry?.index === index)?.data;
+            return resolved ? { ...item, discountPercentage: resolved.discountPercent ?? 0,
+                maxDiscountPercent: resolved.maxDiscountPercent, matchedScope: resolved.matchedScope,
+                lineTotal: (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0) * (1 - (Number(resolved.discountPercent) || 0) / 100) } : item;
+        }) }));
     };
 
     const handleItemChange = (index, field, value) => {
@@ -377,7 +401,7 @@ const OrderFormPage = () => {
                                 name="customerId"
                                 className="input-field text-sm font-medium"
                                 value={formData.customerId}
-                                onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
+                                onChange={(e) => handleCustomerChange(e.target.value)}
                             >
                                 <option value="">Select Customer</option>
                                 {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -556,6 +580,7 @@ const OrderFormPage = () => {
                                                         />
                                                         <span className="text-slate-400 text-xs font-semibold">%</span>
                                                     </div>
+                                                    {item.maxDiscountPercent != null && <p className="mt-1 text-[10px] text-slate-500">Suggested {item.discountPercentage || 0}% · maximum {item.maxDiscountPercent}%</p>}
                                                 </td>
                                                 <td className="px-4 py-3 font-extrabold text-slate-900">
                                                     ₹{(item.lineTotal || 0).toLocaleString()}

@@ -24,6 +24,7 @@ import {
     Droplet,
     ShieldCheck,
     Building2,
+    Percent,
 } from 'lucide-react';
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
@@ -52,6 +53,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         { icon: Users, label: 'Customers', path: '/customers', roles: ['ADMIN', 'MANAGER', 'SALES'] },
         { icon: Package, label: 'Products', path: '/products', roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE'] },
         { icon: Tag, label: 'Brands', path: '/brands', roles: ['ADMIN', 'MANAGER'] },
+        { icon: Percent, label: 'Discounts', path: '/discounts', roles: ['ADMIN', 'MANAGER'] },
         { icon: FolderTree, label: 'Categories', path: '/categories', roles: ['ADMIN', 'MANAGER', 'SALES'] },
         { icon: Truck, label: 'Distributors', path: '/distributors', roles: ['ADMIN', 'MANAGER'] },
         { icon: ShoppingCartIcon, label: 'Purchase Orders', path: '/purchase-orders', roles: ['ADMIN', 'MANAGER'] },
@@ -210,6 +212,7 @@ const DashboardLayout = ({ children }) => {
         if (path.startsWith('/products')) return 'Product Catalog';
         if (path.startsWith('/categories')) return 'Inventory Categories';
         if (path.startsWith('/brands')) return 'Brand Management';
+        if (path.startsWith('/discounts')) return 'Discount Matrix';
         if (path.startsWith('/distributors')) return 'Supplier Directory';
         if (path.startsWith('/purchase-orders')) return 'Purchase Orders';
         if (path.startsWith('/distributor-payments')) return 'Supplier Payments';

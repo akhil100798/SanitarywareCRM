@@ -334,6 +334,12 @@ export interface components {
       totalMonthlyCarryingCost?: number;
       items?: Array<components['schemas']["DeadStockItemDTO"]>;
     };
+    DiscountResolutionDTO: {
+      discountPercent?: number;
+      maxDiscountPercent?: number;
+      matchedScope?: string;
+      ruleId?: number;
+    };
     DistributorBalanceSummary: {
       distributorId?: number;
       distributorName?: string;
@@ -969,6 +975,19 @@ export interface components {
     SseEmitter: {
       timeout?: number;
     };
+    StoreDiscountRuleDTO: {
+      id?: number;
+      storeId?: number;
+      brandId?: number;
+      categoryId?: number;
+      customerType?: string;
+      discountPercent: number;
+      maxDiscountPercent: number;
+      effectiveFrom?: string;
+      effectiveTo?: string;
+      isActive?: boolean;
+      notes?: string;
+    };
     SupplierPoGroupDTO: {
       brandId?: number;
       brandName?: string;
@@ -1274,6 +1293,29 @@ export interface paths {
     "/api/dashboard/stats": {
       get: {
         response: components['schemas']["DashboardDTO"];
+      };
+    };
+    "/api/discount-rules": {
+      get: {
+        response: Array<components['schemas']["StoreDiscountRuleDTO"]>;
+      };
+      post: {
+        requestBody: components['schemas']["StoreDiscountRuleDTO"];
+        response: components['schemas']["StoreDiscountRuleDTO"];
+      };
+    };
+    "/api/discount-rules/resolve": {
+      get: {
+        response: components['schemas']["DiscountResolutionDTO"];
+      };
+    };
+    "/api/discount-rules/{id}": {
+      put: {
+        requestBody: components['schemas']["StoreDiscountRuleDTO"];
+        response: components['schemas']["StoreDiscountRuleDTO"];
+      };
+      delete: {
+        response: void;
       };
     };
     "/api/distributor-payments": {
