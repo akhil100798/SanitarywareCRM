@@ -1,4 +1,4 @@
-CREATE TABLE store_discount_rules (
+CREATE TABLE IF NOT EXISTS store_discount_rules (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     store_id BIGINT NOT NULL,
     brand_id BIGINT NULL,
@@ -25,7 +25,46 @@ CREATE TABLE store_discount_rules (
     )
 );
 
-CREATE INDEX idx_store_discount_rules_store_active ON store_discount_rules(store_id, is_active);
-CREATE INDEX idx_store_discount_rules_store_brand ON store_discount_rules(store_id, brand_id);
-CREATE INDEX idx_store_discount_rules_store_category ON store_discount_rules(store_id, category_id);
-CREATE INDEX idx_store_discount_rules_store_customer_type ON store_discount_rules(store_id, customer_type);
+SET @v26_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = 'store_discount_rules'
+        AND index_name = 'idx_store_discount_rules_store_active') > 0,
+    'SELECT 1',
+    'CREATE INDEX idx_store_discount_rules_store_active ON store_discount_rules(store_id, is_active)'
+);
+PREPARE v26_stmt FROM @v26_sql;
+EXECUTE v26_stmt;
+DEALLOCATE PREPARE v26_stmt;
+
+SET @v26_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = 'store_discount_rules'
+        AND index_name = 'idx_store_discount_rules_store_brand') > 0,
+    'SELECT 1',
+    'CREATE INDEX idx_store_discount_rules_store_brand ON store_discount_rules(store_id, brand_id)'
+);
+PREPARE v26_stmt FROM @v26_sql;
+EXECUTE v26_stmt;
+DEALLOCATE PREPARE v26_stmt;
+
+SET @v26_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = 'store_discount_rules'
+        AND index_name = 'idx_store_discount_rules_store_category') > 0,
+    'SELECT 1',
+    'CREATE INDEX idx_store_discount_rules_store_category ON store_discount_rules(store_id, category_id)'
+);
+PREPARE v26_stmt FROM @v26_sql;
+EXECUTE v26_stmt;
+DEALLOCATE PREPARE v26_stmt;
+
+SET @v26_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND table_name = 'store_discount_rules'
+        AND index_name = 'idx_store_discount_rules_store_customer_type') > 0,
+    'SELECT 1',
+    'CREATE INDEX idx_store_discount_rules_store_customer_type ON store_discount_rules(store_id, customer_type)'
+);
+PREPARE v26_stmt FROM @v26_sql;
+EXECUTE v26_stmt;
+DEALLOCATE PREPARE v26_stmt;
