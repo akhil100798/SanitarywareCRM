@@ -4,6 +4,7 @@ import { Toaster, ToastBar, toast, useToasterStore } from 'react-hot-toast';
 import { X } from 'lucide-react';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
+import { useAuthStore } from './store/authStore';
 
 // Distributor Module Imports
 
@@ -39,6 +40,12 @@ const OrderFormPage = lazy(() => import('./pages/orders/OrderFormPage'));
 const PurchaseOrderFormPage = lazy(() => import('./pages/purchase-orders/PurchaseOrderFormPage'));
 const UserManagementPage = lazy(() => import('./pages/users/UserManagementPage'));
 const CustomerPortalPage = lazy(() => import('./pages/portal/CustomerPortalPage'));
+const PlatformStoresPage = lazy(() => import('./pages/platform/PlatformStoresPage'));
+
+const HomeRedirect = () => {
+    const user = useAuthStore((state) => state.user);
+    return <Navigate to={user?.role === 'SUPER_ADMIN' ? '/platform/stores' : '/dashboard'} replace />;
+};
 
 const managementRoles = ['ADMIN', 'MANAGER'];
 const orderAccessRoles = ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE'];
@@ -69,7 +76,7 @@ function App() {
                     <Route
                         path="/dashboard"
                         element={
-                            <ProtectedRoute>
+                            <ProtectedRoute allowedRoles={orderAccessRoles}>
                                 <DashboardPage />
                             </ProtectedRoute>
                         }
@@ -227,6 +234,7 @@ function App() {
                     <Route path="/reports" element={<ProtectedRoute allowedRoles={managementRoles}><ReportsPage /></ProtectedRoute>} />
                     <Route path="/audit-logs" element={<ProtectedRoute allowedRoles={managementRoles}><AuditLogsPage /></ProtectedRoute>} />
                     <Route path="/users" element={<ProtectedRoute allowedRoles={['ADMIN']}><UserManagementPage /></ProtectedRoute>} />
+                    <Route path="/platform/stores" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']}><PlatformStoresPage /></ProtectedRoute>} />
 
                     <Route
                         path="/profile"
@@ -236,7 +244,7 @@ function App() {
                             </ProtectedRoute>
                         }
                     />
-                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                    <Route path="/" element={<HomeRedirect />} />
                     <Route path="*" element={<NotFoundPage />} />
                     </Routes>
                     </Suspense>

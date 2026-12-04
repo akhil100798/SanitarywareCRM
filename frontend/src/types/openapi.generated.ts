@@ -208,6 +208,26 @@ export interface components {
       phoneNumber?: string;
       role: "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "SALES" | "WAREHOUSE";
     };
+    CreatePlatformStoreRequest: {
+      code: string;
+      name: string;
+      gstNumber?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      currencySymbol?: string;
+      ownerUsername: string;
+      ownerEmail: string;
+      ownerPassword: string;
+      ownerFullName: string;
+      ownerPhoneNumber?: string;
+    };
+    CreateStoreOwnerRequest: {
+      username: string;
+      email: string;
+      password: string;
+      fullName: string;
+      phoneNumber?: string;
+    };
     CustomerAgingItem: {
       customerId?: number;
       customerName?: string;
@@ -513,129 +533,129 @@ export interface components {
       notes?: string;
     };
     PageAuditLog: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["AuditLog"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageCustomerDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["CustomerDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageDistributorDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["DistributorDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageDistributorPaymentDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["DistributorPaymentDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageNotificationDispatchLog: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["NotificationDispatchLog"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageOrderDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["OrderDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageProductDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["ProductDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PagePurchaseOrderDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["PurchaseOrderDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageQuotationDTO: {
-      totalElements?: number;
       totalPages?: number;
-      first?: boolean;
-      last?: boolean;
+      totalElements?: number;
       size?: number;
       content?: Array<components['schemas']["QuotationDTO"]>;
       number?: number;
       sort?: Array<components['schemas']["SortObject"]>;
       numberOfElements?: number;
       pageable?: components['schemas']["PageableObject"];
+      first?: boolean;
+      last?: boolean;
       empty?: boolean;
     };
     PageableObject: {
       offset?: number;
       sort?: Array<components['schemas']["SortObject"]>;
-      unpaged?: boolean;
       paged?: boolean;
-      pageSize?: number;
+      unpaged?: boolean;
       pageNumber?: number;
+      pageSize?: number;
     };
     PaymentAgingReport: {
       totalOutstanding?: number;
@@ -690,6 +710,20 @@ export interface components {
       portalUrl?: string;
       alreadySentToday?: boolean;
       lastSentAt?: string;
+    };
+    PlatformStoreDTO: {
+      id?: number;
+      code?: string;
+      name?: string;
+      gstNumber?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      isActive?: boolean;
+      userCount?: number;
+      productCount?: number;
+      orderCount?: number;
+      createdAt?: string;
+      updatedAt?: string;
     };
     PoGroupRequestDTO: {
       distributorId: number;
@@ -966,12 +1000,21 @@ export interface components {
       otpauthUri?: string;
       issuer?: string;
     };
+    UpdatePlatformStoreRequest: {
+      name: string;
+      gstNumber?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+    };
     UpdateProfileRequest: {
       fullName?: string;
       phoneNumber?: string;
       email?: string;
       currentPassword?: string;
       newPassword?: string;
+    };
+    UpdateStoreStatusRequest: {
+      active: boolean;
     };
     UpdateUserAccessRequest: {
       role: "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "SALES" | "WAREHOUSE";
@@ -1439,6 +1482,33 @@ export interface paths {
       post: {
         requestBody: components['schemas']["WhatsAppMessageRequest"];
         response: components['schemas']["WhatsAppMessageResponse"];
+      };
+    };
+    "/api/platform/stores": {
+      get: {
+        response: Array<components['schemas']["PlatformStoreDTO"]>;
+      };
+      post: {
+        requestBody: components['schemas']["CreatePlatformStoreRequest"];
+        response: components['schemas']["PlatformStoreDTO"];
+      };
+    };
+    "/api/platform/stores/{id}": {
+      put: {
+        requestBody: components['schemas']["UpdatePlatformStoreRequest"];
+        response: components['schemas']["PlatformStoreDTO"];
+      };
+    };
+    "/api/platform/stores/{id}/owners": {
+      post: {
+        requestBody: components['schemas']["CreateStoreOwnerRequest"];
+        response: components['schemas']["UserAdminDTO"];
+      };
+    };
+    "/api/platform/stores/{id}/status": {
+      patch: {
+        requestBody: components['schemas']["UpdateStoreStatusRequest"];
+        response: components['schemas']["PlatformStoreDTO"];
       };
     };
     "/api/portal/quotations/{token}": {

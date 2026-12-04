@@ -25,9 +25,9 @@ const LoginPage = () => {
 
         try {
             if (challengeToken) {
-                await verifyTwoFactor(challengeToken, totpCode.trim());
+                const verified = await verifyTwoFactor(challengeToken, totpCode.trim());
                 toast.success('Welcome back!');
-                navigate('/dashboard');
+                navigate(verified?.role === 'SUPER_ADMIN' ? '/platform/stores' : '/dashboard');
                 return;
             }
 
@@ -42,7 +42,7 @@ const LoginPage = () => {
             }
 
             toast.success('Welcome back!');
-            navigate('/dashboard');
+            navigate(result?.role === 'SUPER_ADMIN' ? '/platform/stores' : '/dashboard');
         } catch (error) {
             const msg = error.response?.data?.message || 'Invalid username or password';
             setErrorMsg(msg);

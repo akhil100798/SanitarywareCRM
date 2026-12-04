@@ -16,6 +16,8 @@ export type CatalogJobProgressDTO = ApiSchemas['CatalogJobProgressDTO'];
 export type CatalogVersionDTO = ApiSchemas['CatalogVersionDTO'];
 export type CategoryDTO = ApiSchemas['CategoryDTO'];
 export type CreateManagedUserRequestDTO = ApiSchemas['CreateManagedUserRequest'];
+export type CreatePlatformStoreRequestDTO = ApiSchemas['CreatePlatformStoreRequest'];
+export type CreateStoreOwnerRequestDTO = ApiSchemas['CreateStoreOwnerRequest'];
 export type CustomerDTO = ApiSchemas['CustomerDTO'];
 export type CustomerOutstandingReportDTO = ApiSchemas['CustomerOutstandingReport'];
 export type DashboardDTO = ApiSchemas['DashboardDTO'];
@@ -38,6 +40,7 @@ export type OrderItemDTO = ApiSchemas['OrderItemDTO'];
 export type PaymentAgingReportDTO = ApiSchemas['PaymentAgingReport'];
 export type PaymentDTO = ApiSchemas['PaymentDTO'];
 export type PaymentSummaryReportDTO = ApiSchemas['PaymentSummaryReport'];
+export type PlatformStoreDTO = ApiSchemas['PlatformStoreDTO'];
 export type ProductDTO = ApiSchemas['ProductDTO'];
 export type ProductImageDTO = ApiSchemas['ProductImageDTO'];
 export type PurchaseOrderDTO = ApiSchemas['PurchaseOrderDTO'];
@@ -55,7 +58,9 @@ export type SalesSummaryReportDTO = ApiSchemas['SalesSummaryReport'];
 export type SystemSettingsDTO = ApiSchemas['SystemSettingsDTO'];
 export type TotpCodeRequestDTO = ApiSchemas['TotpCodeRequest'];
 export type TotpSetupResponseDTO = ApiSchemas['TotpSetupResponse'];
+export type UpdatePlatformStoreRequestDTO = ApiSchemas['UpdatePlatformStoreRequest'];
 export type UpdateProfileRequestDTO = ApiSchemas['UpdateProfileRequest'];
+export type UpdateStoreStatusRequestDTO = ApiSchemas['UpdateStoreStatusRequest'];
 export type UpdateUserAccessRequestDTO = ApiSchemas['UpdateUserAccessRequest'];
 export type UserAdminDTO = ApiSchemas['UserAdminDTO'];
 export type WhatsAppMessageRequestDTO = ApiSchemas['WhatsAppMessageRequest'];
@@ -79,7 +84,7 @@ export interface ListQueryParams {
     [key: string]: string | number | boolean | undefined;
 }
 
-export type UserRole = 'ADMIN' | 'MANAGER' | 'SALES' | 'WAREHOUSE';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'SALES' | 'WAREHOUSE';
 
 export interface AuthUserSession {
     id?: number;
@@ -89,6 +94,8 @@ export interface AuthUserSession {
     email?: string;
     phoneNumber?: string;
     role: UserRole | string;
+    storeId?: number | null;
+    storeName?: string | null;
     twoFactorEnabled?: boolean;
     requiresTwoFactor?: boolean;
     challengeToken?: string;

@@ -125,6 +125,13 @@ public class AuthController {
                             .body(new MessageResponse("Account is deactivated"));
                 }
 
+                if (isStoreSuspended(user)) {
+                    SecurityContextHolder.clearContext();
+                    log.warn("Login attempt for suspended store #{} by user: {}", user.getStoreId(), request.getUsername());
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                            .body(new MessageResponse("Store account is suspended"));
+                }
+
                 if (User.UserRole.ADMIN.equals(user.getRole())
                         && Boolean.TRUE.equals(user.getTotpEnabled())
                         && totpService != null) {
@@ -196,6 +203,18 @@ public class AuthController {
         try {
             RefreshTokenService.RotationResult rotated = refreshTokenService.rotate(rawRefreshToken);
             User user = rotated.user();
+            if (!Boolean.TRUE.equals(user.getIsActive())) {
+                ResponseCookie cleared = buildRefreshCookie("", 0);
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .header(HttpHeaders.SET_COOKIE, cleared.toString())
+                        .body(new MessageResponse("Account is deactivated"));
+            }
+            if (isStoreSuspended(user)) {
+                ResponseCookie cleared = buildRefreshCookie("", 0);
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .header(HttpHeaders.SET_COOKIE, cleared.toString())
+                        .body(new MessageResponse("Store account is suspended"));
+            }
             String accessJwt = generateAccessToken(user);
 
             AuthResponse body = buildAuthResponse(accessJwt, user);
@@ -304,6 +323,9 @@ public class AuthController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid challenge"));
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Account is deactivated"));
+        }
+        if (isStoreSuspended(user)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Store account is suspended"));
         }
         if (!Boolean.TRUE.equals(user.getTotpEnabled())
                 || totpService == null
@@ -435,6 +457,15 @@ public class AuthController {
         return storeRepository.findById(storeId)
                 .map(Store::getName)
                 .orElse(null);
+    }
+
+    private boolean isStoreSuspended(User user) {
+        if (user == null || user.getRole() == User.UserRole.SUPER_ADMIN || user.getStoreId() == null || storeRepository == null) {
+            return false;
+        }
+        return storeRepository.findById(user.getStoreId())
+                .map(store -> !Boolean.TRUE.equals(store.getIsActive()))
+                .orElse(true);
     }
 
     private Long resolveRegistrationStoreId(boolean firstUser) {

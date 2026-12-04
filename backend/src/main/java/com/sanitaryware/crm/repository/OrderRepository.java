@@ -26,6 +26,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByIdAndStoreId(Long id, Long storeId);
     boolean existsByIdAndStoreId(Long id, Long storeId);
     long countByStoreId(Long storeId);
+
+    interface StoreOrderCount {
+        Long getStoreId();
+        Long getCount();
+    }
+
+    @Query("SELECT o.storeId AS storeId, COUNT(o) AS count FROM Order o GROUP BY o.storeId")
+    List<StoreOrderCount> countOrdersGroupedByStoreId();
     Page<Order> findByStoreId(Long storeId, Pageable pageable);
     List<Order> findByStoreId(Long storeId);
 

@@ -23,7 +23,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmailIgnoreCase(String email);
     Optional<User> findByIdAndStoreId(Long id, Long storeId);
     List<User> findByStoreId(Long storeId, org.springframework.data.domain.Sort sort);
+    long countByRole(UserRole role);
+    long countByStoreId(Long storeId);
     long countByRoleAndIsActiveTrue(UserRole role);
+
+    interface StoreUserCount {
+        Long getStoreId();
+        Long getCount();
+    }
+
+    @Query("select user.storeId as storeId, count(user) as count from User user where user.storeId is not null group by user.storeId")
+    List<StoreUserCount> countUsersGroupedByStoreId();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.role = :role and user.isActive = true order by user.id")
