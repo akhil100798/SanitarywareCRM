@@ -31,6 +31,16 @@ ALTER TABLE system_settings ADD COLUMN store_id BIGINT NULL;
 UPDATE system_settings SET store_id = 1 WHERE store_id IS NULL;
 ALTER TABLE system_settings ALTER COLUMN store_id SET NOT NULL;
 ALTER TABLE system_settings ADD CONSTRAINT fk_system_settings_store FOREIGN KEY (store_id) REFERENCES stores(id);
+-- Retain the row selected by the pre-V25 service (lowest ID) before enforcing
+-- one settings row per store.
+DELETE FROM system_settings
+WHERE id NOT IN (
+    SELECT id FROM (
+        SELECT MIN(id) AS id
+        FROM system_settings
+        GROUP BY store_id
+    ) AS retained_store_settings
+);
 ALTER TABLE system_settings ADD CONSTRAINT uk_system_settings_store UNIQUE (store_id);
 
 -- 3. brands
