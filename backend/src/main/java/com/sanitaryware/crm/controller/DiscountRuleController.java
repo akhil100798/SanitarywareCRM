@@ -32,6 +32,12 @@ public class DiscountRuleController {
         return ResponseEntity.ok(discountRuleService.getRules());
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<StoreDiscountRuleDTO> getRule(@PathVariable Long id) {
+        return ResponseEntity.ok(discountRuleService.getRule(id));
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<StoreDiscountRuleDTO> create(@RequestBody @Valid StoreDiscountRuleDTO request) {
