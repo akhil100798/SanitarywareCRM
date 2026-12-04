@@ -23,6 +23,7 @@ import {
     CreditCard,
     Droplet,
     ShieldCheck,
+    Building2,
 } from 'lucide-react';
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
@@ -46,6 +47,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     };
 
     const menuItems = [
+        { icon: Building2, label: 'Platform Stores', path: '/platform/stores', roles: ['SUPER_ADMIN'] },
         { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard', roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE'] },
         { icon: Users, label: 'Customers', path: '/customers', roles: ['ADMIN', 'MANAGER', 'SALES'] },
         { icon: Package, label: 'Products', path: '/products', roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE'] },
@@ -91,7 +93,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                 <div className="flex flex-col h-full">
                     {/* Brand Header */}
                     <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-                        <Link to="/dashboard" className="flex items-center space-x-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded-lg">
+                        <Link to={user?.role === 'SUPER_ADMIN' ? '/platform/stores' : '/dashboard'} className="flex items-center space-x-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded-lg">
                             <div className="bg-[#0F766E] p-2 rounded-xl text-white shadow-sm">
                                 <Droplet size={20} className="fill-current" aria-hidden="true" />
                             </div>
@@ -184,6 +186,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 const DashboardLayout = ({ children }) => {
     const [sidebarOpen, setSidebarOpen] = React.useState(false);
     const [dbHealthy, setDbHealthy] = React.useState(true);
+    const { user } = useAuthStore();
     const location = useLocation();
 
     React.useEffect(() => {
@@ -201,6 +204,7 @@ const DashboardLayout = ({ children }) => {
 
     const getPageTitle = () => {
         const path = location.pathname;
+        if (path.startsWith('/platform/stores')) return 'Platform Stores';
         if (path === '/dashboard') return 'Dashboard Overview';
         if (path.startsWith('/customers')) return 'Customer Directory';
         if (path.startsWith('/products')) return 'Product Catalog';
@@ -243,6 +247,24 @@ const DashboardLayout = ({ children }) => {
                             <h2 className="text-lg font-bold text-slate-900 tracking-tight">{getPageTitle()}</h2>
                         </div>
                         <div className="flex items-center space-x-3">
+                            {user?.role !== 'SUPER_ADMIN' && user?.storeName && (
+                                <span
+                                    data-testid="active-store-badge"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]"
+                                >
+                                    <Building2 size={13} aria-hidden="true" />
+                                    <span>{user.storeName}</span>
+                                </span>
+                            )}
+                            {user?.role === 'SUPER_ADMIN' && (
+                                <span
+                                    data-testid="platform-admin-badge"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border border-slate-200 bg-slate-100 text-slate-700"
+                                >
+                                    <ShieldCheck size={13} aria-hidden="true" />
+                                    <span>Platform Control Plane</span>
+                                </span>
+                            )}
                             <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 border border-slate-200 bg-[#F8FAFC] px-2.5 py-1 rounded-lg">
                                 <kbd className="font-mono font-bold text-slate-700">/</kbd>
                                 <span>Search</span>

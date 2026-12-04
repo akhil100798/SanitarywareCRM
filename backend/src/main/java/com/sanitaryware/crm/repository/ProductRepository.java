@@ -21,6 +21,14 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     long countByStoreIdAndStockQuantityLessThan(Long storeId, Integer threshold);
     long countByStoreId(Long storeId);
 
+    interface StoreProductCount {
+        Long getStoreId();
+        Long getCount();
+    }
+
+    @Query("SELECT p.storeId AS storeId, COUNT(p) AS count FROM Product p GROUP BY p.storeId")
+    List<StoreProductCount> countProductsGroupedByStoreId();
+
     Optional<Product> findBySku(String sku);
     Optional<Product> findBySkuAndStoreId(String sku, Long storeId);
     List<Product> findBySkuIn(Collection<String> skus);

@@ -109,10 +109,14 @@ public class UserManagementServiceImpl implements UserManagementService {
     }
 
     private Long resolveActorStoreId(User actor) {
-        if (actor != null && actor.getStoreId() != null) {
-            return actor.getStoreId();
+        if (actor == null || actor.getRole() == User.UserRole.SUPER_ADMIN || actor.getStoreId() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Store-scoped user access is required");
         }
-        return TenantContext.requireStoreId();
+        Long contextStoreId = TenantContext.getStoreId();
+        if (contextStoreId != null && !actor.getStoreId().equals(contextStoreId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cross-store user management is forbidden");
+        }
+        return actor.getStoreId();
     }
 
     private void requireManageableRole(User actor, User.UserRole role) {

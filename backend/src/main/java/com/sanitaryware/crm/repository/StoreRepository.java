@@ -10,6 +10,9 @@ import java.util.Optional;
 @Repository
 public interface StoreRepository extends JpaRepository<Store, Long> {
     Optional<Store> findByCode(String code);
+    Optional<Store> findByCodeIgnoreCase(String code);
     List<Store> findByIsActiveTrue();
     boolean existsByCode(String code);
+    boolean existsByCodeIgnoreCase(String code);
+    boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);
 }

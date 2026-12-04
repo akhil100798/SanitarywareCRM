@@ -119,6 +119,29 @@ class UserManagementServiceImplTest {
         verify(userRepository, never()).save(any());
     }
 
+    @Test
+    void adminCannotAssignSuperAdminRole() {
+        authenticate(user(1L, "admin", User.UserRole.ADMIN, true));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.createUser(createRequest("escalate", User.UserRole.SUPER_ADMIN)));
+
+        assertEquals(403, exception.getStatusCode().value());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void superAdminActorRejectedInStoreUserManagement() {
+        User superAdmin = user(99L, "super", User.UserRole.SUPER_ADMIN, true);
+        superAdmin.setStoreId(null);
+        authenticate(superAdmin);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.listUsers());
+
+        assertEquals(403, exception.getStatusCode().value());
+    }
+
     private void authenticate(User user) {
         when(userRepository.findByUsername(user.getUsername())).thenReturn(Optional.of(user));
         SecurityContextHolder.getContext().setAuthentication(
