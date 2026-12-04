@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { ChevronDown, Plus, Trash2, User } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { customerService, orderService } from '../api/services';
+import { customerService, discountRuleService, orderService } from '../api/services';
 import AppHeader from '../components/AppHeader';
 import AppTextInput from '../components/AppTextInput';
 import DetailSection from '../components/DetailSection';
@@ -134,7 +134,10 @@ const OrderFormScreen = ({ route, navigation }) => {
   // Handle product picked from ProductPickerScreen
   useEffect(() => {
     if (!selectedProduct) return;
-    setForm((current) => ({
+    const addProduct = async () => {
+      let resolution = null;
+      try { resolution = await discountRuleService.resolve(selectedProduct.id, form.customerId); } catch { /* Preserve zero discount while offline. */ }
+      setForm((current) => ({
       ...current,
       items: [
         ...current.items,
@@ -144,14 +147,18 @@ const OrderFormScreen = ({ route, navigation }) => {
           productSku: selectedProduct.sku,
           quantity: '1',
           unitPrice: String(selectedProduct.sellingPrice ?? 0),
-          discountPercentage: '0',
+          discountPercentage: String(resolution?.discountPercent ?? 0),
+          maxDiscountPercent: resolution?.maxDiscountPercent,
+          matchedScope: resolution?.matchedScope,
           lineTotal: Number(selectedProduct.sellingPrice ?? 0),
           notes: ''
         }
       ]
-    }));
+      }));
+    };
+    addProduct();
     navigation.setParams({ selectedProduct: undefined });
-  }, [navigation, selectedProduct]);
+  }, [form.customerId, navigation, selectedProduct]);
 
   const totals = useMemo(() => {
     const calculated = calculateQuotationTotals(form.items, form.taxPercentage, form.discount);
@@ -349,6 +356,7 @@ const OrderFormScreen = ({ route, navigation }) => {
                 <Text style={styles.lineTotal}>
                   Line Total: {formatMoney(calculateLineTotal(item))}
                 </Text>
+                {item.maxDiscountPercent != null && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Suggested {item.discountPercentage}% · maximum {item.maxDiscountPercent}%</Text>}
               </View>
             ))
           ) : (
@@ -428,8 +436,17 @@ const OrderFormScreen = ({ route, navigation }) => {
                 <TouchableOpacity
                   key={c.id}
                   style={styles.modalItem}
-                  onPress={() => {
+                  onPress={async () => {
                     setForm({ ...form, customerId: c.id, customerName: c.name });
+                    const resolvedItems = await Promise.all(form.items.map(async (item) => {
+                      if (!item.productId) return item;
+                      try {
+                        const resolution = await discountRuleService.resolve(item.productId, c.id);
+                        return { ...item, discountPercentage: String(resolution.discountPercent ?? 0),
+                          maxDiscountPercent: resolution.maxDiscountPercent, matchedScope: resolution.matchedScope };
+                      } catch { return item; }
+                    }));
+                    setForm((current) => ({ ...current, customerId: c.id, customerName: c.name, items: resolvedItems }));
                     setShowCustomerPicker(false);
                   }}
                 >

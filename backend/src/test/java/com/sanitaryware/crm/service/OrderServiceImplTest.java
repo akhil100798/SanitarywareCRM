@@ -6,6 +6,7 @@ import com.sanitaryware.crm.entity.OrderItem;
 import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.entity.Quotation;
 import com.sanitaryware.crm.entity.QuotationItem;
+import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.mapper.OrderMapper;
 import com.sanitaryware.crm.repository.OrderRepository;
@@ -58,11 +59,14 @@ class OrderServiceImplTest {
     private AuditService auditService;
 
     @Mock private FinancialConsistencyService financialConsistency;
+    @Mock private DiscountResolutionService discountResolutionService;
     @Mock private jakarta.persistence.EntityManager entityManager;
 
     @org.junit.jupiter.api.BeforeEach
     void configureInventory() {
         TenantContext.setStoreId(1L);
+        org.mockito.Mockito.lenient().when(discountResolutionService.validateDiscounts(any(), org.mockito.ArgumentMatchers.nullable(Long.class),
+                any(), any(), any(User.class))).thenReturn(List.of());
         org.springframework.test.util.ReflectionTestUtils.setField(orderService, "inventoryService",
                 new InventoryService(productRepository, entityManager));
     }
@@ -120,6 +124,9 @@ class OrderServiceImplTest {
         quotation.setTaxPercentage(BigDecimal.valueOf(18));
         quotation.setTaxAmount(BigDecimal.valueOf(342));
         quotation.setDiscount(BigDecimal.ZERO);
+        Customer customer = new Customer();
+        customer.setId(1L);
+        quotation.setCustomer(customer);
         quotation.setTotal(BigDecimal.valueOf(2242));
         quotation.setItems(List.of(quotationItem));
 

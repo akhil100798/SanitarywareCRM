@@ -42,6 +42,8 @@ class QuotationServiceImplTest {
 
     @Mock
     private AuditService auditService;
+    @Mock
+    private DiscountResolutionService discountResolutionService;
     @Mock private jakarta.persistence.EntityManager entityManager;
 
     @InjectMocks
@@ -50,6 +52,8 @@ class QuotationServiceImplTest {
     @BeforeEach
     void setUpTenant() {
         TenantContext.setStoreId(1L);
+        org.mockito.Mockito.lenient().when(discountResolutionService.validateDiscounts(any(), org.mockito.ArgumentMatchers.nullable(Long.class),
+                any(), any(), any(User.class))).thenReturn(List.of());
     }
 
     @AfterEach

@@ -184,6 +184,14 @@ export const createQuickSaleCartStore = () => {
       notify();
       return items;
     },
+    updateDiscount(productId, discountPercentage, maxDiscountPercent, matchedScope) {
+      const idx = items.findIndex((item) => item.id === productId);
+      if (idx < 0) return items;
+      items = [...items];
+      items[idx] = { ...items[idx], discountPercentage, maxDiscountPercent, matchedScope };
+      notify();
+      return items;
+    },
     removeProduct(productId) {
       items = items.filter((i) => i.id !== productId);
       notify();

@@ -48,6 +48,9 @@ public class OrderServiceImpl implements OrderService {
     private AuditService auditService;
 
     @Autowired
+    private DiscountResolutionService discountResolutionService;
+
+    @Autowired
     private InventoryService inventoryService;
 
     @Autowired
@@ -111,6 +114,9 @@ public class OrderServiceImpl implements OrderService {
         if (currentUser == null) {
             currentUser = accessControlService.currentUser();
         }
+        LocalDate orderDate = orderDTO.getOrderDate() == null ? LocalDate.now() : orderDTO.getOrderDate();
+        List<DiscountResolutionService.DiscountCapOverride> discountOverrides = discountResolutionService.validateDiscounts(
+                storeId, orderDTO.getCustomerId(), orderDate, discountLines(orderDTO.getItems()), currentUser);
         order.setCreatedBy(currentUser);
 
         if (orderDTO.getItems() != null) {
@@ -130,6 +136,7 @@ public class OrderServiceImpl implements OrderService {
 
         auditService.logEvent("CREATE", "ORDER", savedOrder.getId(),
                 "Created order " + savedOrder.getOrderNumber() + " with total Rs. " + savedOrder.getTotal() + " (status: " + savedOrder.getStatus() + ")");
+        discountResolutionService.auditOverrides(auditService, "ORDER", savedOrder.getId(), discountOverrides);
 
         OrderDTO response = orderMapper.toDTO(savedOrder);
         if (key != null) {
@@ -192,6 +199,14 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalArgumentException("Cannot convert an expired quotation to an order");
         }
 
+        User currentUser = accessControlService.currentUser();
+        List<DiscountResolutionService.DiscountCapOverride> discountOverrides = discountResolutionService.validateDiscounts(
+                storeId, quotation.getCustomer().getId(), LocalDate.now(),
+                quotation.getItems().stream()
+                        .map(item -> new DiscountResolutionService.DiscountLine(
+                                item.getProduct().getId(), item.getDiscountPercentage()))
+                        .collect(Collectors.toList()), currentUser);
+
         Order order = new Order();
         order.setStoreId(storeId);
         order.setOrderNumber(generateOrderNumber());
@@ -204,7 +219,7 @@ public class OrderServiceImpl implements OrderService {
         order.setDiscount(quotation.getDiscount());
         order.setNotes("Created from Quotation: " + quotation.getQuotationNumber());
 
-        order.setCreatedBy(accessControlService.currentUser());
+        order.setCreatedBy(currentUser);
 
         List<OrderItem> orderItems = quotation.getItems().stream()
                 .map(qItem -> {
@@ -234,6 +249,7 @@ public class OrderServiceImpl implements OrderService {
 
         auditService.logEvent("CONVERT_FROM_QUOTATION", "ORDER", savedOrder.getId(),
                 "Converted quotation " + quotation.getQuotationNumber() + " into order " + savedOrder.getOrderNumber());
+        discountResolutionService.auditOverrides(auditService, "ORDER", savedOrder.getId(), discountOverrides);
 
         evictDashboard(storeId);
         return orderMapper.toDTO(savedOrder);
@@ -254,6 +270,13 @@ public class OrderServiceImpl implements OrderService {
         }
 
         validateOrderDTO(orderDTO);
+        User currentUser = accessControlService.currentUser();
+        Long customerId = orderDTO.getCustomerId() != null
+                ? orderDTO.getCustomerId()
+                : existingOrder.getCustomer().getId();
+        LocalDate orderDate = orderDTO.getOrderDate() != null ? orderDTO.getOrderDate() : existingOrder.getOrderDate();
+        List<DiscountResolutionService.DiscountCapOverride> discountOverrides = discountResolutionService.validateDiscounts(
+                TenantContext.requireStoreId(), customerId, orderDate, discountLines(orderDTO.getItems()), currentUser);
         Map<Long, Integer> previousReservation = reservation(existingOrder);
 
         orderMapper.updateEntity(existingOrder, orderDTO);
@@ -280,6 +303,7 @@ public class OrderServiceImpl implements OrderService {
 
         auditService.logEvent("UPDATE", "ORDER", updatedOrder.getId(),
                 "Updated order " + updatedOrder.getOrderNumber() + " (total Rs. " + updatedOrder.getTotal() + ")");
+        discountResolutionService.auditOverrides(auditService, "ORDER", updatedOrder.getId(), discountOverrides);
 
         evictDashboard(updatedOrder.getStoreId());
         return orderMapper.toDTO(updatedOrder);
@@ -469,5 +493,12 @@ public class OrderServiceImpl implements OrderService {
                 }
             }
         }
+    }
+
+    private List<DiscountResolutionService.DiscountLine> discountLines(List<OrderDTO.OrderItemDTO> items) {
+        if (items == null) return List.of();
+        return items.stream()
+                .map(item -> new DiscountResolutionService.DiscountLine(item.getProductId(), item.getDiscountPercentage()))
+                .collect(Collectors.toList());
     }
 }

@@ -778,6 +778,15 @@ export const orderService = {
   }
 };
 
+export const discountRuleService = {
+  async resolve(productId, customerId) {
+    const response = await api.get('/discount-rules/resolve', {
+      params: { productId, customerId: customerId || undefined }
+    });
+    return response.data;
+  }
+};
+
 export const paymentService = {
   async getAll(params = {}) {
     const response = await api.get('/payments', { params });

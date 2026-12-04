@@ -11,6 +11,7 @@ import ProductSearchSelect from '../../components/ProductSearchSelect';
 import BoqImportModal from './BoqImportModal';
 import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
 import { useAuthStore } from '../../store/authStore';
+import discountRuleService from '../../services/discountRuleService';
 
 const QuotationFormPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -89,7 +90,7 @@ const QuotationFormPage = () => {
         });
     };
 
-    const handleBoqItemsImported = (importedItems, appendMode) => {
+    const handleBoqItemsImported = async (importedItems, appendMode) => {
         setProducts(prev => {
             const map = new Map(prev.map(p => [p.id, p]));
             importedItems.forEach(it => {
@@ -108,9 +109,17 @@ const QuotationFormPage = () => {
             return Array.from(map.values());
         });
 
+        const resolvedItems = await Promise.all(importedItems.map(async (item) => {
+            if (!item.productId) return item;
+            try {
+                const resolution = (await discountRuleService.resolve(item.productId, formData.customerId)).data;
+                return { ...item, discountPercentage: resolution.discountPercent ?? 0,
+                    maxDiscountPercent: resolution.maxDiscountPercent, matchedScope: resolution.matchedScope };
+            } catch { return item; }
+        }));
         setFormData(prev => ({
             ...prev,
-            items: appendMode ? [...prev.items, ...importedItems] : importedItems
+            items: appendMode ? [...prev.items, ...resolvedItems] : resolvedItems
         }));
     };
 
@@ -196,6 +205,31 @@ const QuotationFormPage = () => {
         item.lineTotal = sub - (sub * disc) / 100;
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
+        if (productId) discountRuleService.resolve(productId, formData.customerId).then(({ data }) => {
+            setFormData((current) => ({ ...current, items: current.items.map((line, lineIndex) =>
+                lineIndex === index && String(line.productId) === String(productId)
+                    ? { ...line, discountPercentage: data.discountPercent ?? 0,
+                        maxDiscountPercent: data.maxDiscountPercent, matchedScope: data.matchedScope,
+                        lineTotal: (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0) * (1 - (Number(data.discountPercent) || 0) / 100) }
+                    : line) }));
+        }).catch(() => {});
+    };
+
+    const handleCustomerChange = async (customerId) => {
+        setFormData((current) => ({ ...current, customerId }));
+        const updates = await Promise.all(formData.items.map(async (item, index) => {
+            if (!item.productId) return null;
+            try {
+                const { data } = await discountRuleService.resolve(item.productId, customerId);
+                return { index, data };
+            } catch { return null; }
+        }));
+        setFormData((current) => ({ ...current, items: current.items.map((item, index) => {
+            const update = updates.find((entry) => entry?.index === index);
+            return update ? { ...item, discountPercentage: update.data.discountPercent ?? 0,
+                maxDiscountPercent: update.data.maxDiscountPercent, matchedScope: update.data.matchedScope,
+                lineTotal: (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0) * (1 - (Number(update.data.discountPercent) || 0) / 100) } : item;
+        }) }));
     };
 
     // BUG-077: Handle empty string inputs without flashing NaN
@@ -347,7 +381,7 @@ const QuotationFormPage = () => {
                                 name="customerId"
                                 className="input-field text-sm font-medium"
                                 value={formData.customerId}
-                                onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
+                                onChange={(e) => handleCustomerChange(e.target.value)}
                             >
                                 <option value="">Select Customer</option>
                                 {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -484,6 +518,7 @@ const QuotationFormPage = () => {
                                                             handleItemChange(index, 'quantity', val === '' ? '' : parseInt(val, 10));
                                                         }}
                                                     />
+                                                    {item.maxDiscountPercent != null && <p className="mt-1 text-[10px] text-slate-500">Suggested {item.discountPercentage || 0}% · maximum {item.maxDiscountPercent}%</p>}
                                                 </td>
                                                 <td className="px-4 py-3 font-bold text-slate-800">
                                                     ₹{(item.unitPrice || 0).toLocaleString()}
