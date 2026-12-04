@@ -36,6 +36,7 @@ const CustomerFormPage = () => {
     });
 
     const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
     const [emailError, setEmailError] = useState('');
     const [sameAsBilling, setSameAsBilling] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
@@ -56,9 +57,12 @@ const CustomerFormPage = () => {
         try {
             setLoading(true);
             const response = await customerService.getById(id);
-            setFormData(response.data);
+            setFormData((current) => ({ ...current, ...response.data }));
         } catch (error) {
-            toast.error('Failed to fetch customer details');
+            const message = error.code === 'ECONNABORTED'
+                ? 'Customer request timed out. Check your connection and try again.'
+                : error.response?.data?.message || 'Failed to fetch customer details. Please try again.';
+            toast.error(message);
             navigate('/customers');
         } finally {
             setLoading(false);
@@ -91,7 +95,7 @@ const CustomerFormPage = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         try {
-            setLoading(true);
+            setSaving(true);
             if (isEditMode) {
                 await customerService.update(id, formData);
                 toast.success('Customer updated successfully');
@@ -101,9 +105,12 @@ const CustomerFormPage = () => {
             }
             navigate('/customers');
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Something went wrong');
+            const message = error.code === 'ECONNABORTED'
+                ? 'Customer save timed out. Check your connection and try again.'
+                : error.response?.data?.message || error.message || 'Could not save customer. Please try again.';
+            toast.error(message);
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
 
@@ -351,11 +358,11 @@ const CustomerFormPage = () => {
                         </button>
                         <button
                             type="submit"
-                            disabled={loading}
+                            disabled={saving}
                             className="btn-primary text-sm px-8"
                         >
                             <Save size={16} />
-                            <span>{loading ? 'Saving...' : 'Save Customer'}</span>
+                            <span>{saving ? 'Saving...' : 'Save Customer'}</span>
                         </button>
                     </div>
                 </form>

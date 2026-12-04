@@ -12,6 +12,7 @@ import BoqImportModal from './BoqImportModal';
 import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
 import { useAuthStore } from '../../store/authStore';
 import discountRuleService from '../../services/discountRuleService';
+import { Link } from 'react-router-dom';
 
 const QuotationFormPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -124,15 +125,19 @@ const QuotationFormPage = () => {
     };
 
     const fetchInitialData = async () => {
-        try {
-            const [custRes, prodRes] = await Promise.all([
-                customerService.getActive(),
-                productService.getAll({ isActive: true, size: 100 })
-            ]);
-            setCustomers(custRes.data);
-            setProducts(prodRes.data?.content || prodRes.data || []);
-        } catch (error) {
-            toast.error('Failed to load customers or products');
+        const [customersResult, productsResult] = await Promise.allSettled([
+            customerService.getActive(),
+            productService.getAll({ isActive: true, isAvailable: true, size: 100 })
+        ]);
+        if (customersResult.status === 'fulfilled') {
+            setCustomers(Array.isArray(customersResult.value.data) ? customersResult.value.data : []);
+        } else {
+            toast.error(customersResult.reason.response?.data?.message || 'Could not load customers. Please refresh and try again.');
+        }
+        if (productsResult.status === 'fulfilled') {
+            setProducts(productsResult.value.data?.content || productsResult.value.data || []);
+        } else {
+            toast.error(productsResult.reason.response?.data?.message || 'Could not load products. Please refresh and try again.');
         }
     };
 
@@ -333,7 +338,7 @@ const QuotationFormPage = () => {
     }
 
     return (
-        <div className="max-w-6xl mx-auto space-y-6 w-full max-w-full overflow-x-hidden">
+        <div className="max-w-6xl mx-auto w-full space-y-6">
             <div className="flex items-center justify-between">
                 <button
                     onClick={() => navigate('/quotations')}
@@ -386,6 +391,7 @@ const QuotationFormPage = () => {
                                 <option value="">Select Customer</option>
                                 {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                             </select>
+                            {customers.length === 0 && <p className="text-xs text-amber-700">No active customers found. <Link className="font-semibold underline" to="/customers/new">Create a customer</Link>.</p>}
                         </div>
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-500">Quotation Date</label>
@@ -409,7 +415,7 @@ const QuotationFormPage = () => {
                 </div>
 
                 {/* Items Canvas */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden w-full max-w-full">
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-visible w-full max-w-full">
                     <div className="p-4 bg-slate-50 border-b border-slate-100 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                         <div className="flex items-center gap-3">
                             <h3 className="text-sm font-bold text-slate-700">Estimate Items Line</h3>

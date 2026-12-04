@@ -12,6 +12,7 @@ import ProductSearchSelect from '../../components/ProductSearchSelect';
 import { useAuthStore } from '../../store/authStore';
 import discountRuleService from '../../services/discountRuleService';
 import { createPaymentIntentStore } from '../../utils/paymentIntent';
+import { Link } from 'react-router-dom';
 
 const OrderFormPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -406,6 +407,7 @@ const OrderFormPage = () => {
                                 <option value="">Select Customer</option>
                                 {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                             </select>
+                            {customers.length === 0 && <p className="text-xs text-amber-700">No active customers found. <Link className="font-semibold underline" to="/customers/new">Create a customer</Link>.</p>}
                         </div>
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-500">Order Date</label>

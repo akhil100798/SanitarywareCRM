@@ -18,6 +18,9 @@ const ProductSearchSelect = ({
     const [isSearching, setIsSearching] = useState(false);
     const containerRef = useRef(null);
     const searchInputRef = useRef(null);
+    const initialLoadAttemptedRef = useRef(false);
+    const onProductsUpdateRef = useRef(onProductsUpdate);
+    onProductsUpdateRef.current = onProductsUpdate;
 
     // Selected product lookup
     const selectedProduct = useMemo(() => {
@@ -46,6 +49,30 @@ const ProductSearchSelect = ({
             }, 50);
         }
     }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            initialLoadAttemptedRef.current = false;
+            return undefined;
+        }
+        if (products.length > 0 || !onProductsUpdate || initialLoadAttemptedRef.current) return undefined;
+        initialLoadAttemptedRef.current = true;
+        let active = true;
+        setIsSearching(true);
+        productService.getAll({ isActive: true, isAvailable: true, size: 50 })
+            .then((res) => {
+                if (!active) return;
+                const fetched = res.data?.content || res.data || [];
+                onProductsUpdateRef.current(Array.isArray(fetched) ? fetched : []);
+            })
+            .catch(() => {
+                if (active) setIsSearching(false);
+            })
+            .finally(() => {
+                if (active) setIsSearching(false);
+            });
+        return () => { active = false; };
+    }, [isOpen, products.length]);
 
     // Backend search when query is not matched locally
     useEffect(() => {
