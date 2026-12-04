@@ -87,18 +87,20 @@ const DiscountsPage = () => {
             isActive: form.isActive,
             notes: form.notes.trim() || null
         };
+        setSaving(true);
+        let saved = false;
         try {
-            setSaving(true);
             if (editingId) await discountRuleService.update(editingId, payload);
             else await discountRuleService.create(payload);
             toast.success(editingId ? 'Discount rule updated' : 'Discount rule created');
             resetForm();
-            await loadData();
+            saved = true;
         } catch (error) {
             toast.error(error.response?.data?.message || 'Could not save the discount rule');
         } finally {
             setSaving(false);
         }
+        if (saved) await loadData();
     };
 
     const removeRule = async (rule) => {

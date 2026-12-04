@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Search, CreditCard, Calendar, User, ShoppingBag, MessageCircle, X, Download, Printer } from 'lucide-react';
+import { Search, CreditCard, Calendar, User, ShoppingBag, MessageCircle, X, Download, Printer, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import paymentService from '../../services/paymentService';
 import { filterPayments } from '../../utils/paymentSearch';
 import toast from 'react-hot-toast';
@@ -116,6 +117,10 @@ const PaymentListPage = () => {
                     <p className="text-gray-500">Track and manage customer payments and receipts.</p>
                 </div>
                 <div className="flex items-center gap-2">
+                    <Link to="/payments/new" className="btn-primary text-xs px-3.5 py-2 inline-flex items-center gap-1.5">
+                        <Plus size={14} />
+                        <span>Record Payment</span>
+                    </Link>
                     <button
                         type="button"
                         onClick={handleExportCsv}

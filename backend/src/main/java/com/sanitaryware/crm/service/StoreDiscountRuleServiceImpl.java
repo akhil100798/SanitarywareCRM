@@ -5,6 +5,7 @@ import com.sanitaryware.crm.dto.StoreDiscountRuleDTO;
 import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.StoreDiscountRule;
 import com.sanitaryware.crm.exception.BusinessValidationException;
+import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.repository.BrandRepository;
 import com.sanitaryware.crm.repository.CategoryRepository;
@@ -51,6 +52,7 @@ public class StoreDiscountRuleServiceImpl implements StoreDiscountRuleService {
     public StoreDiscountRuleDTO create(StoreDiscountRuleDTO request) {
         Long storeId = TenantContext.requireStoreId();
         validate(request, storeId);
+        ensureNoOverlappingRule(request, storeId, null);
         StoreDiscountRule rule = fromDto(request);
         rule.setId(null);
         rule.setStoreId(storeId);
@@ -63,6 +65,7 @@ public class StoreDiscountRuleServiceImpl implements StoreDiscountRuleService {
         StoreDiscountRule rule = ruleRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Discount rule not found with id: " + id));
         validate(request, storeId);
+        ensureNoOverlappingRule(request, storeId, id);
         rule.setBrandId(request.getBrandId());
         rule.setCategoryId(request.getCategoryId());
         rule.setCustomerType(normalizeCustomerType(request.getCustomerType()));
@@ -112,6 +115,16 @@ public class StoreDiscountRuleServiceImpl implements StoreDiscountRuleService {
                 && request.getEffectiveTo().isBefore(request.getEffectiveFrom())) {
             throw new BusinessValidationException("Effective-to date must be on or after effective-from date");
         }
+    }
+
+    private void ensureNoOverlappingRule(StoreDiscountRuleDTO request, Long storeId, Long excludeId) {
+        if (request.getIsActive() != null && !request.getIsActive()) return;
+        String customerType = normalizeCustomerType(request.getCustomerType());
+        ruleRepository.findOverlappingActiveRule(storeId, request.getBrandId(), request.getCategoryId(), customerType,
+                        request.getEffectiveFrom(), request.getEffectiveTo(), excludeId)
+                .ifPresent(existing -> {
+                    throw new ConflictException("An active discount rule with the same scope already overlaps these effective dates");
+                });
     }
 
     private String normalizeCustomerType(String customerType) {
