@@ -35,6 +35,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 class CatalogPdfImportServiceTest {
 
+    @Test
+    void missingCatalogIdentifiersAreStoredAsNullInsteadOfPlaceholder() {
+        assertNull(CatalogPdfImportService.optionalCatalogIdentifier(null));
+        assertNull(CatalogPdfImportService.optionalCatalogIdentifier("  "));
+        assertNull(CatalogPdfImportService.optionalCatalogIdentifier("--"));
+        assertEquals("MAT-42", CatalogPdfImportService.optionalCatalogIdentifier(" MAT-42 "));
+    }
+
     @BeforeEach
     void setUpTenant() {
         TenantContext.setStoreId(1L);

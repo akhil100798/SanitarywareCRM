@@ -78,4 +78,37 @@ class StoreCacheEvictorTest {
             requestThread.shutdownNow();
         }
     }
+
+    @Test
+    void genericCacheEvictionRunsAfterCommitAndOffRequestThread() throws Exception {
+        ObjectProvider<CacheManager> cacheManagerProvider = mock(ObjectProvider.class);
+        ObjectProvider<RedisConnectionFactory> redisFactoryProvider = mock(ObjectProvider.class);
+        CacheManager cacheManager = mock(CacheManager.class);
+        RedisCache cache = mock(RedisCache.class);
+        CountDownLatch evictionStarted = new CountDownLatch(1);
+        CountDownLatch allowEvictionToFinish = new CountDownLatch(1);
+        when(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager);
+        when(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE)).thenReturn(cache);
+        doAnswer(invocation -> {
+            evictionStarted.countDown();
+            allowEvictionToFinish.await(2, TimeUnit.SECONDS);
+            return true;
+        }).when(cache).evictIfPresent("store:17:active");
+
+        StoreCacheEvictor evictor = new StoreCacheEvictor(cacheManagerProvider, redisFactoryProvider);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            evictor.evictCacheEntryAfterCommit(CacheConfig.BRANDS_ACTIVE_CACHE, "store:17:active");
+            assertTrue(evictionStarted.getCount() == 1, "eviction must wait until commit");
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCommit();
+            }
+            assertTrue(evictionStarted.await(1, TimeUnit.SECONDS));
+        } finally {
+            allowEvictionToFinish.countDown();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 }

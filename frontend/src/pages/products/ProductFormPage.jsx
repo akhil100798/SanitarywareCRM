@@ -4,6 +4,7 @@ import { ArrowLeft, Save, Upload, Trash2, Image as ImageIcon, Star } from 'lucid
 import { productService, brandService, categoryService } from '../../services/productService';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
+import { resolveMediaUrl } from '../../utils/resolveMediaUrl';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -725,7 +726,7 @@ const ProductFormPage = () => {
                                     >
                                         <div className="w-full h-36 flex items-center justify-center p-2 bg-white">
                                             <img
-                                                src={img.imageUrl}
+                                                src={resolveMediaUrl(img.imageUrl)}
                                                 alt="Product thumbnail"
                                                 className="w-full h-full object-contain"
                                                 onError={(e) => {

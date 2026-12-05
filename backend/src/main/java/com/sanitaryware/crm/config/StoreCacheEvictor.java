@@ -41,6 +41,29 @@ public class StoreCacheEvictor {
         Runnable scheduleEviction = () -> CompletableFuture.runAsync(
                 () -> evictDashboardStatsForStoreNow(storeId, username));
 
+        runAfterCommit(scheduleEviction);
+    }
+
+    /** Evicts a single tenant-scoped cache entry away from the request thread. */
+    public void evictCacheEntryAfterCommit(String cacheName, String cacheKey) {
+        if (cacheName == null || cacheName.isBlank() || cacheKey == null || cacheKey.isBlank()) {
+            return;
+        }
+
+        runAfterCommit(() -> CompletableFuture.runAsync(() -> {
+            try {
+                CacheManager cacheManager = cacheManagerProvider.getIfAvailable();
+                Cache cache = cacheManager != null ? cacheManager.getCache(cacheName) : null;
+                if (cache != null) {
+                    cache.evictIfPresent(cacheKey);
+                }
+            } catch (Exception ex) {
+                log.debug("Cache eviction skipped for {}:{}: {}", cacheName, cacheKey, ex.getMessage());
+            }
+        }));
+    }
+
+    private void runAfterCommit(Runnable scheduleEviction) {
         if (TransactionSynchronizationManager.isSynchronizationActive()
                 && TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

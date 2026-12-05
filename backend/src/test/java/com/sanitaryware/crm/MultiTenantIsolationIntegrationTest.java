@@ -39,11 +39,13 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -624,7 +626,8 @@ class MultiTenantIsolationIntegrationTest {
         // Mutate Store #2 customer -> evicts Store #2's dashboardStats, must NOT evict Store #1's dashboardStats
         createCustomer(store2Session.token(), "Store2 Extra Customer", "9800099999");
         assertThat(statsCache.get(s1CacheKey)).isNotNull();
-        assertThat(statsCache.get(s2CacheKey)).isNull();
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                assertThat(statsCache.get(s2CacheKey)).isNull());
 
         // Settings cache must stay store-scoped
         mockMvc.perform(get("/api/settings")

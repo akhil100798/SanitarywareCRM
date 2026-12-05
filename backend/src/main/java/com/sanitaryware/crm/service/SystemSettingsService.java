@@ -1,12 +1,12 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.SystemSettingsDTO;
 import com.sanitaryware.crm.entity.SystemSettings;
 import com.sanitaryware.crm.repository.SystemSettingsRepository;
 import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +16,7 @@ public class SystemSettingsService {
 
     private final SystemSettingsRepository systemSettingsRepository;
     private final AuditService auditService;
+    private final StoreCacheEvictor storeCacheEvictor;
 
     @Cacheable(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE,
             key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId()")
@@ -36,8 +37,6 @@ public class SystemSettingsService {
         return mapToDTO(settings);
     }
 
-    @CacheEvict(cacheNames = CacheConfig.SYSTEM_SETTINGS_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId()")
     public SystemSettingsDTO updateSettings(SystemSettingsDTO dto) {
         Long storeId = TenantContext.requireStoreId();
         SystemSettings settings = systemSettingsRepository.findByStoreId(storeId).orElse(null);
@@ -62,6 +61,8 @@ public class SystemSettingsService {
 
         auditService.logEvent("UPDATE", "SYSTEM_SETTINGS", saved.getId(),
                 "Updated system settings (Company: " + saved.getCompanyName() + ", Currency: " + saved.getCurrencySymbol() + ")");
+        storeCacheEvictor.evictCacheEntryAfterCommit(
+                CacheConfig.SYSTEM_SETTINGS_CACHE, "store:" + storeId);
 
         return mapToDTO(saved);
     }

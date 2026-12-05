@@ -1,6 +1,7 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.exception.BusinessValidationException;
 import com.sanitaryware.crm.exception.ConflictException;
@@ -32,6 +33,8 @@ class BrandServiceImplTest {
     private AuditService auditService;
     @Mock
     private FileUploadService fileUploadService;
+    @Mock
+    private StoreCacheEvictor storeCacheEvictor;
     @InjectMocks
     private BrandServiceImpl brandService;
 
@@ -61,6 +64,8 @@ class BrandServiceImplTest {
         verify(brandRepository).findByNameAndStoreId("Parryware", 1L);
         verify(brandRepository).save(org.mockito.ArgumentMatchers.argThat(brand -> "Parryware".equals(brand.getName())));
         verify(auditService).logEvent("CREATE", "BRAND", 7L, "Created brand Parryware");
+        verify(storeCacheEvictor).evictCacheEntryAfterCommit(
+                com.sanitaryware.crm.config.CacheConfig.BRANDS_ACTIVE_CACHE, "store:1:active");
     }
 
     @Test

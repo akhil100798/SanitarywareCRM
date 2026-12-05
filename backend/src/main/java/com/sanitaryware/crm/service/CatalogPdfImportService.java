@@ -1399,8 +1399,8 @@ public class CatalogPdfImportService {
                 product.setGstRate(deriveGstRate(family.hsnCode()));
                 product.setColor(variant.color() != null && !variant.color().isBlank() ? limit(variant.color(), 100) : null);
                 product.setMaterial(variant.material() != null && !variant.material().isBlank() ? variant.material() : "--");
-                product.setMaterialCode(variant.materialCode() != null && !variant.materialCode().isBlank() ? variant.materialCode() : "--");
-                product.setItemCode(variant.itemCode() != null && !variant.itemCode().isBlank() ? variant.itemCode() : "--");
+                product.setMaterialCode(optionalCatalogIdentifier(variant.materialCode()));
+                product.setItemCode(optionalCatalogIdentifier(variant.itemCode()));
                 product.setBrand(brand);
                 product.setCategory(category);
                 product.setHsnCode(family.hsnCode() != null && !family.hsnCode().isBlank() ? family.hsnCode() : "--");
@@ -1453,6 +1453,13 @@ public class CatalogPdfImportService {
                 }
             }
         }
+    }
+
+    static String optionalCatalogIdentifier(String value) {
+        if (value == null || value.isBlank() || "--".equals(value.trim())) {
+            return null;
+        }
+        return value.trim();
     }
 
     private List<ProductFamily> parseFamilies(String text, int pageNumber) {

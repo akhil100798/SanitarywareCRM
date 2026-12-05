@@ -1,6 +1,7 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.entity.Brand;
 import com.sanitaryware.crm.exception.BusinessValidationException;
@@ -10,7 +11,6 @@ import com.sanitaryware.crm.mapper.BrandMapper;
 import com.sanitaryware.crm.repository.BrandRepository;
 import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -28,10 +28,14 @@ public class BrandServiceImpl implements BrandService {
     private final BrandRepository brandRepository;
     private final AuditService auditService;
     private final FileUploadService fileUploadService;
+    private final StoreCacheEvictor storeCacheEvictor;
+
+    private void evictActiveBrands(Long storeId) {
+        storeCacheEvictor.evictCacheEntryAfterCommit(
+                CacheConfig.BRANDS_ACTIVE_CACHE, "store:" + storeId + ":active");
+    }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public BrandDTO createBrand(BrandDTO brandDTO) {
         Long storeId = TenantContext.requireStoreId();
         String name = normalizedBrandName(brandDTO);
@@ -45,13 +49,12 @@ public class BrandServiceImpl implements BrandService {
 
         auditService.logEvent("CREATE", "BRAND", savedBrand.getId(),
                 "Created brand " + savedBrand.getName());
+        evictActiveBrands(storeId);
 
         return BrandMapper.toDTO(savedBrand);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public BrandDTO updateBrand(Long id, BrandDTO brandDTO) {
         Long storeId = TenantContext.requireStoreId();
         Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
@@ -66,6 +69,7 @@ public class BrandServiceImpl implements BrandService {
 
         auditService.logEvent("UPDATE", "BRAND", updatedBrand.getId(),
                 "Updated brand " + updatedBrand.getName());
+        evictActiveBrands(storeId);
 
         return BrandMapper.toDTO(updatedBrand);
     }
@@ -111,8 +115,6 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public BrandDTO attachCatalog(Long id, MultipartFile file) {
         Long storeId = TenantContext.requireStoreId();
         Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
@@ -123,6 +125,7 @@ public class BrandServiceImpl implements BrandService {
         Brand savedBrand = brandRepository.save(brand);
         auditService.logEvent("UPLOAD_CATALOG", "BRAND", id,
                 "Associated catalog " + savedBrand.getCatalogFileName() + " with brand " + savedBrand.getName());
+        evictActiveBrands(storeId);
         return BrandMapper.toDTO(savedBrand);
     }
 
@@ -140,8 +143,6 @@ public class BrandServiceImpl implements BrandService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.BRANDS_ACTIVE_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':active'")
     public void deleteBrand(Long id) {
         Long storeId = TenantContext.requireStoreId();
         Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
@@ -151,5 +152,6 @@ public class BrandServiceImpl implements BrandService {
 
         auditService.logEvent("DEACTIVATE", "BRAND", id,
                 "Deactivated brand " + brand.getName());
+        evictActiveBrands(storeId);
     }
 }

@@ -1,6 +1,7 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.config.CacheConfig;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.CategoryDTO;
 import com.sanitaryware.crm.entity.Category;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
@@ -8,7 +9,6 @@ import com.sanitaryware.crm.mapper.CategoryMapper;
 import com.sanitaryware.crm.repository.CategoryRepository;
 import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,10 +23,14 @@ public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final AuditService auditService;
+    private final StoreCacheEvictor storeCacheEvictor;
+
+    private void evictRootCategories(Long storeId) {
+        storeCacheEvictor.evictCacheEntryAfterCommit(
+                CacheConfig.CATEGORIES_ROOTS_CACHE, "store:" + storeId + ":roots");
+    }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public CategoryDTO createCategory(CategoryDTO categoryDTO) {
         Long storeId = TenantContext.requireStoreId();
         Category parent = null;
@@ -40,13 +44,12 @@ public class CategoryServiceImpl implements CategoryService {
 
         auditService.logEvent("CREATE", "CATEGORY", savedCategory.getId(),
                 "Created category " + savedCategory.getName());
+        evictRootCategories(storeId);
 
         return CategoryMapper.toDTO(savedCategory);
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public CategoryDTO updateCategory(Long id, CategoryDTO categoryDTO) {
         Long storeId = TenantContext.requireStoreId();
         Category category = categoryRepository.findByIdAndStoreId(id, storeId)
@@ -74,6 +77,7 @@ public class CategoryServiceImpl implements CategoryService {
 
         auditService.logEvent("UPDATE", "CATEGORY", updatedCategory.getId(),
                 "Updated category " + updatedCategory.getName());
+        evictRootCategories(storeId);
 
         return CategoryMapper.toDTO(updatedCategory);
     }
@@ -147,8 +151,6 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     @Override
-    @CacheEvict(cacheNames = CacheConfig.CATEGORIES_ROOTS_CACHE,
-            key = "'store:' + T(com.sanitaryware.crm.security.TenantContext).requireStoreId() + ':roots'")
     public void deleteCategory(Long id) {
         Long storeId = TenantContext.requireStoreId();
         Category category = categoryRepository.findByIdAndStoreId(id, storeId)
@@ -158,5 +160,6 @@ public class CategoryServiceImpl implements CategoryService {
 
         auditService.logEvent("DEACTIVATE", "CATEGORY", id,
                 "Deactivated category " + category.getName());
+        evictRootCategories(storeId);
     }
 }

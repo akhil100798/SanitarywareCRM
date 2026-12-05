@@ -3,6 +3,7 @@ import { X, Upload, FileText, CheckCircle, AlertTriangle, Loader2, Package, Tren
 import { brandService, productService } from '../../services/productService';
 import toast from 'react-hot-toast';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
+import { resolveMediaUrl } from '../../utils/resolveMediaUrl';
 
 const MAX_FILE_SIZE_BYTES = 160 * 1024 * 1024;
 
@@ -60,7 +61,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
     const fetchBrands = async () => {
         try {
             const response = await brandService.getAll();
-            setBrands(response.data);
+            setBrands((response.data || []).filter((brand) => brand.active !== false && brand.isActive !== false));
         } catch (error) {
             toast.error('Failed to load brands');
         }
@@ -104,7 +105,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
         setJobProgress({
             status: 'PROCESSING',
             progressPercent: 5,
-            stageMessage: 'Upload: 5% (Transferring vendor catalog PDF...)',
+            stageMessage: 'Upload: 5% (Transferring vendor catalogue PDF...)',
             currentPage: 0,
             totalPages: 0,
             productsFound: 0,
@@ -120,7 +121,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                         ...(prev || {}),
                         status: 'PROCESSING',
                         progressPercent: Math.min(percent, 95),
-                        stageMessage: `Upload: ${percent}% (Transferring vendor catalog PDF...)`
+                        stageMessage: `Upload: ${percent}% (Transferring vendor catalogue PDF...)`
                     }));
                 }
             });
@@ -152,7 +153,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                     } else if (job.status === 'FAILED') {
                         stopPolling();
                         setPreviewing(false);
-                        toast.error(job.errorMessage || 'Catalog preview analysis failed.');
+                        toast.error(job.errorMessage || 'Catalogue preview analysis failed.');
                     }
                 } catch (pollErr) {
                     console.error('Polling error', pollErr);
@@ -216,7 +217,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                     } else if (job.status === 'FAILED') {
                         stopPolling();
                         setUploading(false);
-                        toast.error(job.errorMessage || 'Catalog database import failed.');
+                        toast.error(job.errorMessage || 'Catalogue database import failed.');
                     }
                 } catch (pollErr) {
                     console.error('Import polling error', pollErr);
@@ -254,13 +255,13 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
             role="dialog"
             aria-modal="true"
-            aria-label="Bulk Catalog PDF Import"
+            aria-label="Bulk Catalogue PDF Import"
         >
                     <div className={`bg-white rounded-2xl shadow-2xl w-full ${preview ? 'max-w-6xl' : 'max-w-xl'} max-h-[90vh] flex flex-col overflow-hidden transition-all duration-200 animate-in fade-in zoom-in`}>
                         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
                             <div className="flex items-center space-x-2">
                                 <FileText className="text-teal-700" size={24} />
-                                <h2 className="text-xl font-bold text-gray-900">Bulk Import Catalog (PDF)</h2>
+                                <h2 className="text-xl font-bold text-gray-900">Bulk Import Catalogue (PDF)</h2>
                             </div>
                             <button onClick={onClose} disabled={previewing || uploading} className="p-2 hover:bg-gray-100 rounded-full transition-colors disabled:opacity-40">
                                 <X size={20} className="text-gray-500" />
@@ -278,7 +279,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                 </div>
                                                 <div>
                                                     <div className="font-bold text-gray-900 text-sm">
-                                                        {previewing ? 'Analyzing Catalog Structure & Extracting Products' : 'Importing Products into Database'}
+                                                        {previewing ? 'Analyzing Catalogue Structure & Extracting Products' : 'Importing Products into Database'}
                                                     </div>
                                                     <div className="text-xs text-teal-800 font-medium">{jobProgress.stageMessage || 'Processing...'}</div>
                                                 </div>
@@ -312,7 +313,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                 <span>Images Cropped: <strong>{jobProgress.imagesCropped || 0}</strong></span>
                                             </div>
                                             <div className="text-[11px] text-slate-500 ml-auto italic">
-                                                Large catalogs run securely in the background without timeout.
+                                                Large catalogues run securely in the background without timeout.
                                             </div>
                                         </div>
                                     </div>
@@ -342,7 +343,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                             setFile(catalog);
                                                         }).catch((error) => {
                                                             setFile(null);
-                                                            toast.error(error.response?.data?.message || 'Could not load brand catalog');
+                                                            toast.error(error.response?.data?.message || 'Could not load brand catalogue');
                                                         });
                                                     } else {
                                                         setFile(null);
@@ -388,8 +389,8 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                         <div className="bg-amber-50 rounded-lg p-4 flex items-start space-x-3">
                                             <AlertTriangle size={20} className="text-amber-500 flex-shrink-0 mt-0.5" />
                                             <div className="text-xs text-amber-800">
-                                                <p className="font-bold mb-1">Universal Catalog Ingestion Engine:</p>
-                                                <p>Analyzes visual grid, high-res raster, and pipe fitting tabular catalogs. Automatic canvas cropping extracts high-resolution product imagery, detects model variants/sizes, and computes annual price list revisions.</p>
+                                                <p className="font-bold mb-1">Universal Catalogue Ingestion Engine:</p>
+                                                <p>Analyzes visual grid, high-res raster, and pipe fitting tabular catalogues. Automatic canvas cropping extracts high-resolution product imagery, detects model variants/sizes, and computes annual price list revisions.</p>
                                             </div>
                                         </div>
 
@@ -397,7 +398,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                             <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-center justify-between gap-3 animate-in fade-in">
                                                 <div className="flex items-center space-x-2.5 text-red-700 text-xs font-semibold">
                                                     <AlertTriangle size={18} className="text-red-500 shrink-0" />
-                                                    <span>Slow 3G connection timed out transferring catalog.</span>
+                                                    <span>Slow 3G connection timed out transferring catalogue.</span>
                                                 </div>
                                                 <button
                                                     type="button"
@@ -417,7 +418,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                             {previewing ? (
                                                 <>
                                                     <Loader2 size={20} className="animate-spin" />
-                                                    <span>Analyzing catalog in background...</span>
+                                                    <span>Analyzing catalogue in background...</span>
                                                 </>
                                             ) : (
                                                 <>
@@ -441,7 +442,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                             </p>
                                         </div>
 
-                                        {/* Catalog Overview Metrics */}
+                                        {/* Catalogue Overview Metrics */}
                                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
                                             {[
                                                 ['Candidates', preview.candidateCount],
@@ -583,7 +584,7 @@ const BulkUploadModal = ({ isOpen, onClose, onUploadSuccess }) => {
                                                             <td className="p-2.5">
                                                                 {item.imagePreviewUrl ? (
                                                                     <img
-                                                                        src={item.imagePreviewUrl}
+                                                                        src={resolveMediaUrl(item.imagePreviewUrl)}
                                                                         alt={item.name}
                                                                         className="w-12 h-12 object-contain rounded-lg border border-gray-200 bg-white"
                                                                     />

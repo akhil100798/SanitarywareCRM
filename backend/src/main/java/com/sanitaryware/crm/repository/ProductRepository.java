@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -37,7 +38,12 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Optional<Product> findByBarcodeAndStoreId(String barcode, Long storeId);
     Optional<Product> findByIdAndStoreId(Long id, Long storeId);
     List<Product> findByStoreId(Long storeId);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByStoreId(Long storeId, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = {"brand", "category"})
+    Page<Product> findAll(org.springframework.data.jpa.domain.Specification<Product> spec, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Product p WHERE p.id = :id")
@@ -55,10 +61,13 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Page<Product> searchProducts(@Param("search") String search, Pageable pageable);
     
     Page<Product> findByCategoryId(Long categoryId, Pageable pageable);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByCategoryIdAndStoreId(Long categoryId, Long storeId, Pageable pageable);
     Page<Product> findByBrandId(Long brandId, Pageable pageable);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByBrandIdAndStoreId(Long brandId, Long storeId, Pageable pageable);
     Page<Product> findByHsnCode(String hsnCode, Pageable pageable);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByHsnCodeAndStoreId(String hsnCode, Long storeId, Pageable pageable);
     
     @Query("SELECT p FROM Product p WHERE p.isActive = true AND p.stockQuantity <= p.reorderLevel")

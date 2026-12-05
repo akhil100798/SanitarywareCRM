@@ -126,21 +126,14 @@ const QuotationFormPage = () => {
         }));
     };
 
-    const fetchInitialData = async () => {
-        const [customersResult, productsResult] = await Promise.allSettled([
-            customerService.getActive(),
-            productService.getAll({ isActive: true, isAvailable: true, size: 100 })
-        ]);
-        if (customersResult.status === 'fulfilled') {
-            setCustomers(Array.isArray(customersResult.value.data) ? customersResult.value.data : []);
-        } else {
-            toast.error(customersResult.reason.response?.data?.message || 'Could not load customers. Please refresh and try again.');
-        }
-        if (productsResult.status === 'fulfilled') {
-            setProducts(productsResult.value.data?.content || productsResult.value.data || []);
-        } else {
-            toast.error(productsResult.reason.response?.data?.message || 'Could not load products. Please refresh and try again.');
-        }
+    const fetchInitialData = () => {
+        customerService.getActive()
+            .then((response) => setCustomers(Array.isArray(response.data) ? response.data : []))
+            .catch((error) => toast.error(error.response?.data?.message || 'Could not load customers. Please refresh and try again.'));
+
+        productService.getAll({ isActive: true, isAvailable: true, size: 25 })
+            .then((response) => setProducts(response.data?.content || response.data || []))
+            .catch((error) => toast.error(error.response?.data?.message || 'Could not load products. Please refresh and try again.'));
     };
 
     const fetchQuotation = async () => {
