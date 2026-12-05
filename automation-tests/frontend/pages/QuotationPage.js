@@ -33,7 +33,7 @@ class QuotationPage {
       await this.page.getByText(productName, { exact: true }).last().waitFor({ state: 'visible', timeout: 15000 });
       await this.page.getByText(productName, { exact: true }).last().click();
     } else {
-      const firstProduct = this.page.locator('div.max-h-56 > div[class*="cursor-pointer"]').first();
+      const firstProduct = this.page.getByTestId('product-search-results').getByTestId('product-search-option').first();
       await firstProduct.waitFor({ state: 'visible', timeout: 15000 });
       await firstProduct.click();
     }

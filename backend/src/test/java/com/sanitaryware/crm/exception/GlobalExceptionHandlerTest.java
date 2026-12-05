@@ -299,6 +299,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void discountRuleConflictReturns409WithTheBusinessMessage() {
+        String message = "An active discount rule with the same scope already overlaps these effective dates";
+        var response = new GlobalExceptionHandler().handleConflict(new ConflictException(message));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().message()).isEqualTo(message);
+    }
+
+    @Test
     void deliberateBusinessValidationIsActionable() {
         var response = new GlobalExceptionHandler().handleBusinessValidation(
                 new BusinessValidationException("Payment exceeds the balance due"));

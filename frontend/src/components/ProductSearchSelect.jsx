@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, ChevronDown, X, Loader2 } from 'lucide-react';
 import { productService } from '../services/productService';
 
@@ -17,10 +18,12 @@ const ProductSearchSelect = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearching, setIsSearching] = useState(false);
     const containerRef = useRef(null);
+    const triggerRef = useRef(null);
+    const dropdownRef = useRef(null);
     const searchInputRef = useRef(null);
-    const initialLoadAttemptedRef = useRef(false);
     const onProductsUpdateRef = useRef(onProductsUpdate);
     onProductsUpdateRef.current = onProductsUpdate;
+    const [dropdownPosition, setDropdownPosition] = useState(null);
 
     // Selected product lookup
     const selectedProduct = useMemo(() => {
@@ -32,7 +35,8 @@ const ProductSearchSelect = ({
     // Close on outside click
     useEffect(() => {
         const handleClickOutside = (event) => {
-            if (containerRef.current && !containerRef.current.contains(event.target)) {
+            if (containerRef.current && !containerRef.current.contains(event.target)
+                && !dropdownRef.current?.contains(event.target)) {
                 setIsOpen(false);
             }
         };
@@ -52,55 +56,73 @@ const ProductSearchSelect = ({
 
     useEffect(() => {
         if (!isOpen) {
-            initialLoadAttemptedRef.current = false;
+            setIsSearching(false);
             return undefined;
         }
-        if (products.length > 0 || !onProductsUpdate || initialLoadAttemptedRef.current) return undefined;
-        initialLoadAttemptedRef.current = true;
+
+        const query = searchQuery.trim();
+        if (query.length > 0 && query.length < 2) {
+            setIsSearching(false);
+            return undefined;
+        }
+
         let active = true;
-        setIsSearching(true);
-        productService.getAll({ isActive: true, isAvailable: true, size: 50 })
-            .then((res) => {
-                if (!active) return;
-                const fetched = res.data?.content || res.data || [];
-                onProductsUpdateRef.current(Array.isArray(fetched) ? fetched : []);
-            })
-            .catch(() => {
-                if (active) setIsSearching(false);
-            })
-            .finally(() => {
-                if (active) setIsSearching(false);
-            });
-        return () => { active = false; };
-    }, [isOpen, products.length]);
-
-    // Backend search when query is not matched locally
-    useEffect(() => {
-        const trimmed = searchQuery.trim();
-        if (!trimmed || trimmed.length < 2) return;
-
+        const controller = new AbortController();
         const timer = setTimeout(async () => {
             setIsSearching(true);
             try {
-                const res = await productService.getAll({
-                    query: trimmed,
-                    isActive: true,
-                    isAvailable: true,
-                    size: 50
-                });
-                const fetched = res.data?.content || res.data || [];
-                if (fetched.length > 0 && onProductsUpdate) {
-                    onProductsUpdate(fetched);
+                const params = { isActive: true, isAvailable: true, size: 50 };
+                const response = query
+                    ? await productService.search(query, params, controller.signal)
+                    : await productService.getAll(params);
+                if (!active) return;
+                const result = response.data;
+                const fetched = Array.isArray(result) ? result : Array.isArray(result?.content) ? result.content : [];
+                if (fetched.length > 0 || !query) {
+                    onProductsUpdateRef.current?.(fetched);
                 }
-            } catch (err) {
-                // Silently handle search error
+            } catch (error) {
+                if (active && error.name !== 'CanceledError' && error.code !== 'ERR_CANCELED') {
+                    // Keep already loaded product options available when a search fails.
+                }
             } finally {
-                setIsSearching(false);
+                if (active) setIsSearching(false);
             }
-        }, 300);
+        }, query ? 300 : 0);
 
-        return () => clearTimeout(timer);
-    }, [searchQuery, onProductsUpdate]);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [isOpen, searchQuery]);
+
+    useLayoutEffect(() => {
+        if (!isOpen || !triggerRef.current) {
+            setDropdownPosition(null);
+            return undefined;
+        }
+
+        const updatePosition = () => {
+            const rect = triggerRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const width = Math.min(Math.max(rect.width, 320), window.innerWidth - 16, 512);
+            const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+            const estimatedHeight = 320;
+            const placeAbove = window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight;
+            const top = placeAbove ? rect.top - estimatedHeight - 4 : rect.bottom + 4;
+            const maxHeight = Math.max(120, Math.min(estimatedHeight, window.innerHeight - top - 8));
+            setDropdownPosition({ left, top: Math.max(8, top), width, maxHeight });
+        };
+
+        updatePosition();
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
+        return () => {
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
+        };
+    }, [isOpen]);
 
     // Filter displayed products
     const displayedProducts = useMemo(() => {
@@ -137,6 +159,7 @@ const ProductSearchSelect = ({
         <div ref={containerRef} className="relative w-full">
             {/* Trigger Button */}
             <button
+                ref={triggerRef}
                 type="button"
                 disabled={disabled}
                 onClick={() => setIsOpen(prev => !prev)}
@@ -178,8 +201,8 @@ const ProductSearchSelect = ({
             />
 
             {/* Dropdown Popover */}
-            {isOpen && (
-                <div className="absolute left-0 top-full z-50 mt-1 w-full min-w-[320px] max-w-lg bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+            {isOpen && dropdownPosition && createPortal(
+                <div ref={dropdownRef} style={{ left: dropdownPosition.left, top: dropdownPosition.top, width: dropdownPosition.width, maxHeight: dropdownPosition.maxHeight }} className="fixed z-[1000] flex flex-col rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
                     {/* Search Bar inside dropdown */}
                     <div className="p-2.5 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
                         <Search size={14} className="text-slate-400 shrink-0" />
@@ -204,7 +227,7 @@ const ProductSearchSelect = ({
                     </div>
 
                     {/* Results list */}
-                    <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                    <div data-testid="product-search-results" style={{ maxHeight: Math.max(64, dropdownPosition.maxHeight - 48) }} className="overflow-y-auto divide-y divide-slate-100">
                         {displayedProducts.length === 0 ? (
                             <div className="px-4 py-6 text-center text-xs text-slate-400">
                                 {isSearching ? 'Searching products...' : 'No matching products found'}
@@ -216,6 +239,7 @@ const ProductSearchSelect = ({
                                 return (
                                     <div
                                         key={p.id}
+                                        data-testid="product-search-option"
                                         onClick={() => handleSelect(p)}
                                         className={`px-3.5 py-2.5 text-xs cursor-pointer hover:bg-teal-50/50 flex items-center justify-between gap-3 transition-colors ${
                                             isSelected ? 'bg-teal-50 border-l-4 border-teal text-teal-950 font-medium' : 'text-slate-700'
@@ -248,7 +272,8 @@ const ProductSearchSelect = ({
                             })
                         )}
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

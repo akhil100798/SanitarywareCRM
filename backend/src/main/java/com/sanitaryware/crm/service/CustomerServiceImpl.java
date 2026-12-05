@@ -16,6 +16,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -32,6 +33,7 @@ public class CustomerServiceImpl implements CustomerService {
     private StoreCacheEvictor storeCacheEvictor;
 
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public CustomerDTO createCustomer(CustomerDTO customerDTO) {
         Long storeId = TenantContext.requireStoreId();
         normalizeAndValidate(customerDTO, null, storeId);

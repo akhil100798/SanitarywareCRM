@@ -35,6 +35,8 @@ class ProductionConfigurationTest {
 
         assertEquals("validate", properties.getProperty("spring.jpa.hibernate.ddl-auto"));
         assertEquals("true", properties.getProperty("spring.flyway.enabled"));
+        assertEquals("240000", properties.getProperty("spring.datasource.hikari.max-lifetime"));
+        assertEquals("60000", properties.getProperty("spring.datasource.hikari.keepalive-time"));
         assertEquals("false", properties.getProperty("spring.h2.console.enabled"));
         assertEquals("never", properties.getProperty("server.error.include-stacktrace"));
         assertEquals("never", properties.getProperty("server.error.include-message"));

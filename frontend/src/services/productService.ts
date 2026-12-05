@@ -24,8 +24,8 @@ export const productService = {
         api.put<ProductDTO>(`/products/${id}`, data),
     delete: (id: number | string) =>
         api.delete<void>(`/products/${id}`),
-    search: (query: string, params?: ListQueryParams) =>
-        api.get<PageResponse<ProductDTO>>('/products/search', { params: { ...params, query } }),
+    search: (query: string, params?: ListQueryParams, signal?: AbortSignal) =>
+        api.get<PageResponse<ProductDTO>>('/products/search', { params: { ...params, query }, signal }),
     getLowStock: () =>
         api.get<ProductDTO[]>('/products/low-stock'),
     getFeatured: () =>

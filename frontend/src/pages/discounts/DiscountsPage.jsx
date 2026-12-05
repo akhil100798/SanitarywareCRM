@@ -18,6 +18,8 @@ const DiscountsPage = () => {
     const [editingId, setEditingId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [confirmingDeleteId, setConfirmingDeleteId] = useState(null);
+    const [deletingId, setDeletingId] = useState(null);
     const brandNames = useMemo(() => new Map(brands.map((brand) => [String(brand.id), brand.name])), [brands]);
     const categoryNames = useMemo(() => new Map(categories.map((category) => [String(category.id), category.name])), [categories]);
 
@@ -104,14 +106,17 @@ const DiscountsPage = () => {
     };
 
     const removeRule = async (rule) => {
-        if (!window.confirm('Delete this discount rule?')) return;
+        setDeletingId(rule.id);
         try {
             await discountRuleService.delete(rule.id);
             setRules((current) => current.filter((item) => item.id !== rule.id));
             if (editingId === rule.id) resetForm();
+            setConfirmingDeleteId(null);
             toast.success('Discount rule deleted');
         } catch (error) {
             toast.error(error.response?.data?.message || 'Could not delete the discount rule');
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -204,7 +209,19 @@ const DiscountsPage = () => {
                                     <td className="px-5 py-4 font-medium tabular-nums">{Number(rule.maxDiscountPercent).toFixed(2)}%</td>
                                     <td className="px-5 py-4 text-xs text-slate-600">{rule.effectiveFrom || 'Any date'} – {rule.effectiveTo || 'No end'}</td>
                                     <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${rule.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{rule.isActive ? 'Active' : 'Inactive'}</span></td>
-                                    <td className="px-5 py-4"><div className="flex justify-end gap-2"><button type="button" onClick={() => editRule(rule)} aria-label={`Edit rule ${rule.id}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil size={15} /></button><button type="button" onClick={() => removeRule(rule)} aria-label={`Delete rule ${rule.id}`} className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-700"><Trash2 size={15} /></button></div></td>
+                                    <td className="px-5 py-4"><div className="flex justify-end gap-2">
+                                        {confirmingDeleteId === rule.id ? (
+                                            <>
+                                                <button type="button" onClick={() => removeRule(rule)} disabled={deletingId === rule.id} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60">{deletingId === rule.id ? 'Deleting…' : 'Confirm delete'}</button>
+                                                <button type="button" onClick={() => setConfirmingDeleteId(null)} disabled={deletingId === rule.id} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <button type="button" onClick={() => editRule(rule)} aria-label={`Edit rule ${rule.id}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil size={15} /></button>
+                                                <button type="button" onClick={() => setConfirmingDeleteId(rule.id)} aria-label={`Delete rule ${rule.id}`} className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-700"><Trash2 size={15} /></button>
+                                            </>
+                                        )}
+                                    </div></td>
                                 </tr>)}
                             </tbody>
                         </table>
