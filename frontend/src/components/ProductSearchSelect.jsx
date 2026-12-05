@@ -227,7 +227,7 @@ const ProductSearchSelect = ({
                     </div>
 
                     {/* Results list */}
-                    <div style={{ maxHeight: Math.max(64, dropdownPosition.maxHeight - 48) }} className="overflow-y-auto divide-y divide-slate-100">
+                    <div data-testid="product-search-results" style={{ maxHeight: Math.max(64, dropdownPosition.maxHeight - 48) }} className="overflow-y-auto divide-y divide-slate-100">
                         {displayedProducts.length === 0 ? (
                             <div className="px-4 py-6 text-center text-xs text-slate-400">
                                 {isSearching ? 'Searching products...' : 'No matching products found'}
@@ -239,6 +239,7 @@ const ProductSearchSelect = ({
                                 return (
                                     <div
                                         key={p.id}
+                                        data-testid="product-search-option"
                                         onClick={() => handleSelect(p)}
                                         className={`px-3.5 py-2.5 text-xs cursor-pointer hover:bg-teal-50/50 flex items-center justify-between gap-3 transition-colors ${
                                             isSelected ? 'bg-teal-50 border-l-4 border-teal text-teal-950 font-medium' : 'text-slate-700'
