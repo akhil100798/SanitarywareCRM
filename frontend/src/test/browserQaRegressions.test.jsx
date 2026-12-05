@@ -17,7 +17,7 @@ vi.mock('../services/customerService', () => ({ default: { create: vi.fn(), getB
 vi.mock('../services/discountRuleService', () => ({ default: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() } }));
 vi.mock('../services/paymentService', () => ({ default: { getAll: vi.fn(), sendWhatsApp: vi.fn() } }));
 vi.mock('../services/productService', () => ({
-    productService: { getAll: vi.fn() },
+    productService: { getAll: vi.fn(), search: vi.fn() },
     brandService: { getActive: vi.fn() },
     categoryService: { getActive: vi.fn() },
 }));
@@ -93,14 +93,35 @@ describe('live browser QA regressions', () => {
         brandService.getActive.mockResolvedValue(emptyList);
         categoryService.getActive.mockResolvedValue({ data: [{ id: 3, name: 'CPVC Pipes' }] });
         discountRuleService.delete.mockResolvedValue({ status: 204 });
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
         renderInRouter(<DiscountsPage />);
 
         await screen.findByRole('button', { name: 'Delete rule 12' });
         expect(screen.getAllByText('CPVC Pipes').length).toBeGreaterThan(0);
         fireEvent.click(screen.getByRole('button', { name: 'Delete rule 12' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
         await waitFor(() => expect(screen.getByText('No discount rules configured')).toBeInTheDocument());
         expect(discountRuleService.delete).toHaveBeenCalledWith(12);
+    });
+
+    it('renders server conflict copy after overlapping discount rule rejection', async () => {
+        const toast = (await import('react-hot-toast')).default;
+        brandService.getActive.mockResolvedValue({ data: [{ id: 7, name: 'Ashirvad' }] });
+        categoryService.getActive.mockResolvedValue(emptyList);
+        discountRuleService.getAll.mockResolvedValue(emptyList);
+        discountRuleService.create.mockRejectedValue({ response: { data: {
+            message: 'An active discount rule with the same scope already overlaps these effective dates',
+        } } });
+        renderInRouter(<DiscountsPage />);
+
+        await screen.findByRole('option', { name: 'Ashirvad' });
+        fireEvent.change(screen.getByLabelText('Brand'), { target: { value: '7' } });
+        fireEvent.change(screen.getByLabelText('Suggested discount (%)'), { target: { value: '5' } });
+        fireEvent.change(screen.getByLabelText('Maximum sales discount (%)'), { target: { value: '10' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+            'An active discount rule with the same scope already overlaps these effective dates'
+        ));
     });
 
     it('loads and displays initial active product choices when the selector opens empty', async () => {
@@ -117,7 +138,47 @@ describe('live browser QA regressions', () => {
 
         expect(await screen.findByText('CPVC Pipe')).toBeInTheDocument();
         expect(screen.getByText('GST: 18%')).toBeInTheDocument();
+        expect(screen.getByText('GST: 18%').closest('.fixed')).not.toBeNull();
         expect(productService.getAll).toHaveBeenCalledWith({ isActive: true, isAvailable: true, size: 50 });
+    });
+
+    it('uses the paged search response and always clears the searching state', async () => {
+        productService.getAll.mockResolvedValue({ data: { content: [] } });
+        productService.search.mockResolvedValue({ data: { content: [{
+            id: 247, name: 'CPVC Pipe 70000247', sku: '70000247', sellingPrice: 175, gstRate: 18,
+            stockQuantity: 10, isAvailable: true,
+        }] } });
+        const Wrapper = () => {
+            const [products, setProducts] = useState([]);
+            return <ProductSearchSelect value="" onChange={vi.fn()} products={products} onProductsUpdate={(next) => setProducts(next)} />;
+        };
+        render(<Wrapper />);
+        fireEvent.click(screen.getByRole('button', { name: 'Select Product' }));
+        const search = screen.getByPlaceholderText('Type to search name, SKU, barcode...');
+        fireEvent.change(search, { target: { value: '70000247' } });
+
+        expect(await screen.findByText('CPVC Pipe 70000247')).toBeInTheDocument();
+        expect(productService.search).toHaveBeenCalledWith('70000247', {
+            isActive: true, isAvailable: true, size: 50,
+        }, expect.any(AbortSignal));
+        expect(screen.queryByText('Searching products...')).not.toBeInTheDocument();
+    });
+
+    it('clears the spinner after product search fails', async () => {
+        productService.getAll.mockResolvedValue({ data: { content: [] } });
+        productService.search.mockRejectedValueOnce(new Error('Search unavailable'));
+        const Wrapper = () => {
+            const [products, setProducts] = useState([]);
+            return <ProductSearchSelect value="" onChange={vi.fn()} products={products} onProductsUpdate={(next) => setProducts(next)} />;
+        };
+        render(<Wrapper />);
+        fireEvent.click(screen.getByRole('button', { name: 'Select Product' }));
+        fireEvent.change(screen.getByPlaceholderText('Type to search name, SKU, barcode...'), {
+            target: { value: '70000247' },
+        });
+
+        expect(await screen.findByText('No matching products found')).toBeInTheDocument();
+        expect(screen.queryByText('Searching products...')).not.toBeInTheDocument();
     });
 
     it('provides a Record Payment link beside CSV export', async () => {

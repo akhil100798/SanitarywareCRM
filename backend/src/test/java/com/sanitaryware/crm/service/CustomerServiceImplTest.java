@@ -5,6 +5,8 @@ import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.Customer.CustomerType;
 import com.sanitaryware.crm.repository.CustomerRepository;
 import com.sanitaryware.crm.security.TenantContext;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CustomerServiceImplTest {
+
+    @Test
+    void customerCreateDoesNotHoldAnOuterConnectionWhileAuditUsesRequiresNew() throws Exception {
+        Transactional transaction = CustomerServiceImpl.class
+                .getMethod("createCustomer", CustomerDTO.class)
+                .getAnnotation(Transactional.class);
+
+        assertEquals(Propagation.NOT_SUPPORTED, transaction.propagation());
+    }
 
     private boolean duplicatePhone;
     private boolean duplicatePhoneOnUpdate;
