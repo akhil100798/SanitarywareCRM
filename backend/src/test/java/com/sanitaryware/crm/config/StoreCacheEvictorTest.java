@@ -15,8 +15,41 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class StoreCacheEvictorTest {
+    @Test
+    void evictionWaitsUntilTheTransactionCommits() throws Exception {
+        ObjectProvider<CacheManager> cacheManagerProvider = mock(ObjectProvider.class);
+        ObjectProvider<RedisConnectionFactory> redisFactoryProvider = mock(ObjectProvider.class);
+        CacheManager cacheManager = mock(CacheManager.class);
+        RedisCache cache = mock(RedisCache.class);
+        CountDownLatch evictionStarted = new CountDownLatch(1);
+        when(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager);
+        when(redisFactoryProvider.getIfAvailable()).thenReturn(null);
+        when(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE)).thenReturn(cache);
+        doAnswer(invocation -> {
+            evictionStarted.countDown();
+            return true;
+        }).when(cache).evictIfPresent(anyString());
+
+        StoreCacheEvictor evictor = new StoreCacheEvictor(cacheManagerProvider, redisFactoryProvider);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            evictor.evictDashboardStatsForStore(17L);
+            assertTrue(evictionStarted.getCount() == 1, "eviction must wait until commit");
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCommit();
+            }
+            assertTrue(evictionStarted.await(1, TimeUnit.SECONDS));
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
     @Test
     void redisEvictionDoesNotBlockTheRequestThread() throws Exception {
         ObjectProvider<CacheManager> cacheManagerProvider = mock(ObjectProvider.class);

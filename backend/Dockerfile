@@ -2,10 +2,34 @@ FROM maven:3.9.9-eclipse-temurin-17 AS build
 WORKDIR /workspace
 
 COPY pom.xml ./
-RUN mvn -B dependency:go-offline
+RUN set -eu; \
+    for attempt in 1 2 3 4; do \
+        if mvn -B -ntp dependency:go-offline; then \
+            exit 0; \
+        fi; \
+        if [ "$attempt" -eq 4 ]; then \
+            echo "Maven dependency prefetch failed after $attempt attempts." >&2; \
+            exit 1; \
+        fi; \
+        delay=$((attempt * 15)); \
+        echo "Maven Central request failed; retrying dependency prefetch in ${delay}s (attempt $((attempt + 1))/4)." >&2; \
+        sleep "$delay"; \
+    done
 
 COPY src ./src
-RUN mvn -B -DskipTests package
+RUN set -eu; \
+    for attempt in 1 2 3 4; do \
+        if mvn -B -ntp -DskipTests package; then \
+            exit 0; \
+        fi; \
+        if [ "$attempt" -eq 4 ]; then \
+            echo "Maven package build failed after $attempt attempts." >&2; \
+            exit 1; \
+        fi; \
+        delay=$((attempt * 15)); \
+        echo "Maven package build failed; retrying in ${delay}s (attempt $((attempt + 1))/4)." >&2; \
+        sleep "$delay"; \
+    done
 
 FROM eclipse-temurin:17-jre-jammy AS runtime
 RUN apt-get update \
