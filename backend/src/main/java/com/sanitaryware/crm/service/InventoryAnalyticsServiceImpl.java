@@ -13,8 +13,8 @@ import com.sanitaryware.crm.repository.PurchaseOrderRepository;
 import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -96,9 +96,17 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
         }
 
         List<Product> products = productRepository.findByStoreId(storeId);
+        List<Product> candidates = products.stream().filter(product -> needsReorder(product, velocityMap)).toList();
+        Map<Long, PurchaseOrderRepository.ProductSupplierInfo> suppliersByProduct = candidates.isEmpty()
+                ? Map.of()
+                : purchaseOrderRepository.findLatestSuppliersForProductsByStoreId(
+                        storeId, candidates.stream().map(Product::getId).toList()).stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                PurchaseOrderRepository.ProductSupplierInfo::getProductId, supplier -> supplier,
+                                (first, ignored) -> first));
         Map<Long, ReorderSuggestionDTO> suggestionsMap = new LinkedHashMap<>();
 
-        for (Product product : products) {
+        for (Product product : candidates) {
             int stock = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
             int reorder = product.getReorderLevel() != null ? product.getReorderLevel() : 10;
 
@@ -138,18 +146,9 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
                         : (product.getMrp() != null ? product.getMrp() : BigDecimal.ZERO);
                 BigDecimal totalCost = unitCost.multiply(BigDecimal.valueOf(suggestedQty));
 
-                Long supplierId = null;
-                String supplierName = "Not Available";
-                try {
-                    List<PurchaseOrderRepository.DistributorSupplierInfo> suppliers = purchaseOrderRepository
-                            .findRecentSuppliersForProductByStoreId(storeId, product.getId(), PageRequest.of(0, 1));
-                    if (suppliers != null && !suppliers.isEmpty()) {
-                        supplierId = suppliers.get(0).getDistributorId();
-                        supplierName = suppliers.get(0).getDistributorName();
-                    }
-                } catch (Exception e) {
-                    log.debug("Could not resolve supplier for product {}: {}", product.getId(), e.getMessage());
-                }
+                PurchaseOrderRepository.ProductSupplierInfo supplier = suppliersByProduct.get(product.getId());
+                Long supplierId = supplier == null ? null : supplier.getDistributorId();
+                String supplierName = supplier == null ? "Not Available" : supplier.getDistributorName();
 
                 String reason;
                 if (stock <= 0) {
@@ -192,6 +191,16 @@ public class InventoryAnalyticsServiceImpl implements InventoryAnalyticsService 
                 .thenComparing((a, b) -> Integer.compare(b.getSuggestedReorderQuantity(), a.getSuggestedReorderQuantity())));
 
         return suggestions;
+    }
+
+    private boolean needsReorder(Product product, Map<Long, Long> velocityMap) {
+        int stock = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
+        int reorder = product.getReorderLevel() != null ? product.getReorderLevel() : 10;
+        double dailyVelocity = velocityMap.getOrDefault(product.getId(), 0L) / 30.0;
+        int daysRemaining = dailyVelocity > 0.001 ? (int) Math.floor(stock / dailyVelocity) : stock > 0 ? 999 : 0;
+        int leadTimeDays = resolveLeadTimeDays(product);
+        int reorderPoint = (int) Math.ceil(dailyVelocity * (leadTimeDays + 7)) + reorder;
+        return stock <= reorder || stock <= reorderPoint || daysRemaining <= (leadTimeDays + 7);
     }
 
     @Override

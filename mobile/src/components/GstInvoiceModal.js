@@ -35,7 +35,7 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
 
   if (!receipt) return null;
 
-  const { order, items = [], totals, customerName, customerPhone, paymentMethod, isOfflineDraft } = receipt;
+  const { order, items = [], totals, customerName, customerPhone, paymentMethod, storeName, isOfflineDraft } = receipt;
   const orderNumber = order?.orderNumber || (order?.id ? `ORD-${order.id}` : 'POS-DRAFT');
 
   const handleSendWhatsApp = async () => {
@@ -45,7 +45,8 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
         customerName,
         items,
         totals,
-        paymentMethod
+        paymentMethod,
+        storeName: storeName || 'HydroSleek Sanitaryware'
       });
       const url = buildWhatsAppBillUrl(customerPhone, msg);
       const canOpen = await Linking.canOpenURL(url);

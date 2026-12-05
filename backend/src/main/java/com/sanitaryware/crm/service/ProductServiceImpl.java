@@ -215,18 +215,14 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(readOnly = true)
     public List<ProductDTO> getLowStockProducts() {
         Long storeId = TenantContext.requireStoreId();
-        return productRepository.findLowStockProductsByStoreId(storeId).stream()
-                .map(this::toResponseDto)
-                .collect(Collectors.toList());
+        return mapListWithImages(productRepository.findLowStockProductsByStoreId(storeId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ProductDTO> getFeaturedProducts() {
         Long storeId = TenantContext.requireStoreId();
-        return productRepository.findByStoreIdAndIsActiveTrueAndIsFeaturedTrue(storeId).stream()
-                .map(this::toResponseDto)
-                .collect(Collectors.toList());
+        return mapListWithImages(productRepository.findByStoreIdAndIsActiveTrueAndIsFeaturedTrue(storeId));
     }
 
     @Override
@@ -444,6 +440,17 @@ public class ProductServiceImpl implements ProductService {
                         .collect(Collectors.groupingBy(image -> image.getProduct().getId()));
         return products.map(product -> toResponseDto(
                 product, imagesByProductId.getOrDefault(product.getId(), List.of()), currentUser));
+    }
+
+    private List<ProductDTO> mapListWithImages(List<Product> products) {
+        if (products.isEmpty()) return List.of();
+        List<Long> productIds = products.stream().map(Product::getId).toList();
+        User currentUser = accessControlService.currentUser();
+        Map<Long, List<ProductImage>> imagesByProductId = productImageRepository.findByProductIdIn(productIds).stream()
+                .collect(Collectors.groupingBy(image -> image.getProduct().getId()));
+        return products.stream()
+                .map(product -> toResponseDto(product, imagesByProductId.getOrDefault(product.getId(), List.of()), currentUser))
+                .toList();
     }
 
     private ProductDTO toResponseDto(Product product, List<ProductImage> images) {

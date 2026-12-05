@@ -174,7 +174,7 @@ const CategoryListPage = () => {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleEdit(c)}
-                                                        className="p-1.5 text-slate-500 hover:text-[#0F766E] rounded-lg hover:bg-[#F0FDFA] transition-colors"
+                                                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-500 hover:text-[#0F766E] rounded-lg hover:bg-[#F0FDFA] transition-colors sm:min-h-[36px] sm:min-w-[36px]"
                                                         title="Edit Category"
                                                         aria-label={`Edit category ${c.name}`}
                                                     >
@@ -183,7 +183,7 @@ const CategoryListPage = () => {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDelete(c.id)}
-                                                        className="p-1.5 text-slate-500 hover:text-[#DC2626] rounded-lg hover:bg-[#FEF2F2] transition-colors"
+                                                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-500 hover:text-[#DC2626] rounded-lg hover:bg-[#FEF2F2] transition-colors sm:min-h-[36px] sm:min-w-[36px]"
                                                         title="Deactivate Category"
                                                         aria-label={`Deactivate category ${c.name}`}
                                                     >

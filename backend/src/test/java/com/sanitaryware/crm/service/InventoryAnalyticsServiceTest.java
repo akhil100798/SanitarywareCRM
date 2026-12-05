@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -128,6 +130,8 @@ class InventoryAnalyticsServiceTest {
         assertEquals(2, s1.getDaysOfStockRemaining());
         assertTrue(s1.getSuggestedReorderQuantity() >= 18);
         assertTrue(s1.getEstimatedTotalCost().compareTo(BigDecimal.ZERO) > 0);
+        verify(purchaseOrderRepository).findLatestSuppliersForProductsByStoreId(eq(1L), any());
+        verify(purchaseOrderRepository, never()).findRecentSuppliersForProductByStoreId(any(), any(), any());
     }
 
     @Test

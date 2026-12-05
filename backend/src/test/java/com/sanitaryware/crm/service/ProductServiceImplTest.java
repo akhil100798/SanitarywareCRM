@@ -114,6 +114,19 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void lowStockAndFeaturedListsBatchLoadImages() {
+        when(productRepository.findLowStockProductsByStoreId(1L)).thenReturn(List.of(testProduct));
+        when(productRepository.findByStoreIdAndIsActiveTrueAndIsFeaturedTrue(1L)).thenReturn(List.of(testProduct));
+        when(productImageRepository.findByProductIdIn(any())).thenReturn(List.of());
+
+        assertEquals(1, productService.getLowStockProducts().size());
+        assertEquals(1, productService.getFeaturedProducts().size());
+
+        verify(productImageRepository, times(2)).findByProductIdIn(List.of(1L));
+        verify(accessControlService, times(2)).currentUser();
+    }
+
+    @Test
     void createProduct_WithDuplicateSku_ThrowsConflict() {
         ProductDTO dto = ProductDTO.builder()
                 .sku("JAQ-BASIN-001")

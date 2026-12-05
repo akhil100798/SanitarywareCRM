@@ -105,6 +105,11 @@ const ProfileSettingsScreen = ({ navigation }) => {
               <View style={styles.roleWrap}>
                 <StatusPill label={role} status={role} type="info" size="sm" />
               </View>
+              {user?.storeName ? (
+                <Text style={[styles.userEmail, { color: themeColors.primary, fontWeight: '700' }]}>
+                  Active store: {user.storeName}{user.storeId ? ` (#${user.storeId})` : ''}
+                </Text>
+              ) : null}
             </View>
           </View>
         </View>
