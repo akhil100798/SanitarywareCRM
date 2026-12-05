@@ -133,7 +133,8 @@ const OrderListPage = () => {
             </div>
 
             {/* Status Filter Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain pb-1">
+              <div className="flex w-max min-w-full items-center gap-2">
                 {statusTabs.map(tab => (
                     <button
                         key={tab.id}
@@ -153,6 +154,7 @@ const OrderListPage = () => {
                         </span>
                     </button>
                 ))}
+              </div>
             </div>
 
             {/* List Table Container */}

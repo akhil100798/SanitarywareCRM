@@ -4,6 +4,13 @@ import { sessionStorage } from '../api/storage';
 
 const AuthContext = createContext(null);
 
+export const withStoreContext = (user, previousUser = null) => ({
+  ...previousUser,
+  ...user,
+  storeId: user?.storeId ?? previousUser?.storeId ?? null,
+  storeName: user?.storeName ?? previousUser?.storeName ?? null
+});
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [bootstrapping, setBootstrapping] = useState(true);
@@ -21,7 +28,7 @@ export const AuthProvider = ({ children }) => {
         }
 
         try {
-          return await authService.getCurrentUser();
+          return withStoreContext(await authService.getCurrentUser(), storedUser);
         } catch (error) {
           if (error.response?.status === 401) {
             await authService.clearSession();
@@ -63,13 +70,15 @@ export const AuthProvider = ({ children }) => {
         if (result?.requiresTwoFactor) {
           return result;
         }
-        setUser(result);
-        return result;
+        const userWithStore = withStoreContext(result, user);
+        setUser(userWithStore);
+        return userWithStore;
       },
       async verifyTwoFactor(challengeToken, code) {
         const loggedInUser = await authService.verifyTwoFactor(challengeToken, code);
-        setUser(loggedInUser);
-        return loggedInUser;
+        const userWithStore = withStoreContext(loggedInUser, user);
+        setUser(userWithStore);
+        return userWithStore;
       },
       async logout() {
         try {

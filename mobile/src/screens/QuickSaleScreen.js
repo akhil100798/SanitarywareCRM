@@ -264,6 +264,7 @@ const QuickSaleScreen = ({ navigation }) => {
           customerName: customerNameDisplay,
           customerPhone: customerPhoneDisplay,
           paymentMethod,
+          storeName: user?.storeName || 'HydroSleek Sanitaryware',
           isOfflineDraft: true
         });
         setShowReceipt(true);
@@ -320,6 +321,7 @@ const QuickSaleScreen = ({ navigation }) => {
         customerName: resolvedCustomer.customerName,
         customerPhone: resolvedCustomer.customerPhone,
         paymentMethod,
+        storeName: user?.storeName || 'HydroSleek Sanitaryware',
         isOfflineDraft: false
       });
       setShowReceipt(true);
@@ -337,7 +339,7 @@ const QuickSaleScreen = ({ navigation }) => {
         <EmptyView
           icon={AlertTriangle}
           title="Access Restricted"
-          message="Retail billing and POS checkout are restricted to ADMIN, MANAGER, and SALES roles."
+          message="Retail billing and POS checkout are restricted to SUPER_ADMIN, ADMIN, MANAGER, and SALES roles."
         />
       </Screen>
     );

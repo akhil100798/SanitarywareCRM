@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { api } from './client';
 import { sessionStorage } from './storage';
 import { API_BASE_URL } from './config';
+import { savePdfWithStorageAccessFramework } from '../utils/pdfStorage';
 
 export const resolveMediaUrl = (url) => {
   if (!url) return null;
@@ -134,28 +135,12 @@ const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
     throw new Error(`Failed to download PDF: HTTP ${downloadResult.status}`);
   }
 
-  const externalUri = `file:///sdcard/Android/data/com.sanitarywarecrm/files/${safeFileName}`;
-  try {
-    await FileSystem.copyAsync({
-      from: downloadResult.uri,
-      to: externalUri
-    });
-  } catch {
-    // Ignored if external storage is inaccessible
-  }
-
-  try {
-    await FileSystem.copyAsync({
-      from: downloadResult.uri,
-      to: `file:///sdcard/Download/${safeFileName}`
-    });
-  } catch {
-    // Ignored if /sdcard/Download is inaccessible
-  }
+  const savedUri = Platform.OS === 'android'
+    ? await savePdfWithStorageAccessFramework(FileSystem, downloadResult.uri, safeFileName)
+    : downloadResult.uri;
 
   return {
-    uri: downloadResult.uri,
-    externalUri,
+    uri: savedUri,
     fileName: safeFileName,
     status: downloadResult.status
   };
