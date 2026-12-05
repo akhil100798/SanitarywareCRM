@@ -327,6 +327,36 @@ class ProductServiceImplTest {
     }
 
     @Test
+    void paginatedProductReadLoadsImagesInOneBatch() {
+        Product secondProduct = new Product();
+        secondProduct.setId(2L);
+        secondProduct.setSku("JAQ-BASIN-002");
+        secondProduct.setName("Second Basin");
+        secondProduct.setCategory(testCategory);
+        secondProduct.setBrand(testBrand);
+        secondProduct.setMrp(BigDecimal.valueOf(1200));
+        secondProduct.setSellingPrice(BigDecimal.valueOf(1000));
+        secondProduct.setStockQuantity(5);
+        secondProduct.setIsActive(true);
+        Page<Product> products = new PageImpl<>(List.of(testProduct, secondProduct));
+        when(productRepository.findByStoreId(eq(1L), any(Pageable.class))).thenReturn(products);
+
+        ProductImage image = new ProductImage();
+        image.setId(9L);
+        image.setProduct(testProduct);
+        image.setImageUrl("/api/files/download/products/test.jpg");
+        image.setIsPrimary(true);
+        when(productImageRepository.findByProductIdIn(List.of(1L, 2L))).thenReturn(List.of(image));
+
+        Page<ProductDTO> result = productService.getAllProducts(PageRequest.of(0, 25));
+
+        assertEquals(2, result.getTotalElements());
+        assertEquals(List.of(image.getImageUrl()), result.getContent().get(0).getImageUrls());
+        assertEquals(List.of(), result.getContent().get(1).getImageUrls());
+        verify(productImageRepository, times(1)).findByProductIdIn(List.of(1L, 2L));
+    }
+
+    @Test
     void getProductsWithFilters_NegativeMinPrice_ThrowsIllegalArgument() {
         ProductFilterDTO filter = ProductFilterDTO.builder()
                 .minPrice(BigDecimal.valueOf(-10))

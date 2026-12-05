@@ -7,11 +7,18 @@ import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.entity.ProductImage;
 
 import java.util.stream.Collectors;
+import java.util.Collection;
+import java.util.List;
 
 public class ProductMapper {
 
     public static ProductDTO toDTO(Product product) {
+        return toDTO(product, product != null ? product.getImages() : null);
+    }
+
+    public static ProductDTO toDTO(Product product, Collection<ProductImage> productImages) {
         if (product == null) return null;
+        Collection<ProductImage> images = productImages != null ? productImages : List.of();
 
         return ProductDTO.builder()
                 .id(product.getId())
@@ -41,17 +48,15 @@ public class ProductMapper {
                 .isActive(product.getIsActive())
                 .isAvailable(product.getIsAvailable())
                 .isFeatured(product.getIsFeatured())
-                .imageUrls(product.getImages() != null ? 
-                        product.getImages().stream().map(ProductImage::getImageUrl).collect(Collectors.toList()) : null)
-                .images(product.getImages() != null ?
-                        product.getImages().stream().map(img -> com.sanitaryware.crm.dto.ProductImageDTO.builder()
+                .imageUrls(images.stream().map(ProductImage::getImageUrl).collect(Collectors.toList()))
+                .images(images.stream().map(img -> com.sanitaryware.crm.dto.ProductImageDTO.builder()
                                 .id(img.getId())
                                 .productId(product.getId())
                                 .imageUrl(img.getImageUrl())
                                 .isPrimary(img.getIsPrimary())
                                 .displayOrder(img.getDisplayOrder())
                                 .uploadedAt(img.getUploadedAt())
-                                .build()).collect(Collectors.toList()) : null)
+                                .build()).collect(Collectors.toList()))
                 .createdAt(product.getCreatedAt())
                 .updatedAt(product.getUpdatedAt())
                 .build();

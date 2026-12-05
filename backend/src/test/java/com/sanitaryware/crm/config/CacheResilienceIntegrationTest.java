@@ -123,8 +123,9 @@ class CacheResilienceIntegrationTest {
         newBrand.setName("CacheBrand-" + UUID.randomUUID().toString().substring(0, 6));
         newBrand.setIsActive(true);
         brandService.createBrand(newBrand);
-        assertNull(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE).get("store:1:active"),
-                "Brand write must evict active brands cache");
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                assertNull(cacheManager.getCache(CacheConfig.BRANDS_ACTIVE_CACHE).get("store:1:active"),
+                        "Brand write must evict active brands cache"));
         List<BrandDTO> brands2 = brandService.getActiveBrands();
         assertTrue(brands2.size() >= brands1.size() + 1);
 
@@ -135,8 +136,9 @@ class CacheResilienceIntegrationTest {
         newCat.setName("CacheRootCat-" + UUID.randomUUID().toString().substring(0, 6));
         newCat.setIsActive(true);
         categoryService.createCategory(newCat);
-        assertNull(cacheManager.getCache(CacheConfig.CATEGORIES_ROOTS_CACHE).get("store:1:roots"),
-                "Category write must evict root categories cache");
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                assertNull(cacheManager.getCache(CacheConfig.CATEGORIES_ROOTS_CACHE).get("store:1:roots"),
+                        "Category write must evict root categories cache"));
         List<CategoryDTO> roots2 = categoryService.getRootCategories();
         assertTrue(roots2.size() >= roots1.size() + 1);
 
@@ -148,8 +150,9 @@ class CacheResilienceIntegrationTest {
                 .currencySymbol(settings1.getCurrencySymbol() != null ? settings1.getCurrencySymbol() : "₹")
                 .build();
         systemSettingsService.updateSettings(update);
-        assertNull(cacheManager.getCache(CacheConfig.SYSTEM_SETTINGS_CACHE).get("store:1"),
-                "Settings write must evict systemSettings cache");
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                assertNull(cacheManager.getCache(CacheConfig.SYSTEM_SETTINGS_CACHE).get("store:1"),
+                        "Settings write must evict systemSettings cache"));
         assertEquals("Cache Test Store", systemSettingsService.getSettings().getCompanyName());
 
         // 4. Dashboard stats cache with RBAC role isolation + write eviction

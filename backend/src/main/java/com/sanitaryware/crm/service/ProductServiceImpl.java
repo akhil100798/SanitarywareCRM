@@ -32,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -148,8 +149,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(readOnly = true)
     public Page<ProductDTO> getAllProducts(Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
-        return productRepository.findByStoreId(storeId, pageable)
-                .map(this::toResponseDto);
+        return mapPageWithImages(productRepository.findByStoreId(storeId, pageable));
     }
 
     @Override
@@ -157,8 +157,7 @@ public class ProductServiceImpl implements ProductService {
     public Page<ProductDTO> getProductsWithFilters(ProductFilterDTO filter, Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
         validateFilter(filter);
-        return productRepository.findAll(ProductSpecification.withFilters(filter, storeId), pageable)
-                .map(this::toResponseDto);
+        return mapPageWithImages(productRepository.findAll(ProductSpecification.withFilters(filter, storeId), pageable));
     }
 
     @Override
@@ -169,8 +168,7 @@ public class ProductServiceImpl implements ProductService {
             return getAllProducts(pageable);
         }
         ProductFilterDTO filter = ProductFilterDTO.builder().query(search).build();
-        return productRepository.findAll(ProductSpecification.withFilters(filter, storeId), pageable)
-                .map(this::toResponseDto);
+        return mapPageWithImages(productRepository.findAll(ProductSpecification.withFilters(filter, storeId), pageable));
     }
 
     @Override
@@ -179,8 +177,7 @@ public class ProductServiceImpl implements ProductService {
         Long storeId = TenantContext.requireStoreId();
         categoryRepository.findByIdAndStoreId(categoryId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + categoryId));
-        return productRepository.findByCategoryIdAndStoreId(categoryId, storeId, pageable)
-                .map(this::toResponseDto);
+        return mapPageWithImages(productRepository.findByCategoryIdAndStoreId(categoryId, storeId, pageable));
     }
 
     @Override
@@ -189,8 +186,7 @@ public class ProductServiceImpl implements ProductService {
         Long storeId = TenantContext.requireStoreId();
         brandRepository.findByIdAndStoreId(brandId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + brandId));
-        return productRepository.findByBrandIdAndStoreId(brandId, storeId, pageable)
-                .map(this::toResponseDto);
+        return mapPageWithImages(productRepository.findByBrandIdAndStoreId(brandId, storeId, pageable));
     }
 
     @Override
@@ -212,8 +208,7 @@ public class ProductServiceImpl implements ProductService {
         if (!StringUtils.hasText(hsnCode)) {
             throw new IllegalArgumentException("HSN code cannot be blank");
         }
-        return productRepository.findByHsnCodeAndStoreId(hsnCode.trim(), storeId, pageable)
-                .map(this::toResponseDto);
+        return mapPageWithImages(productRepository.findByHsnCodeAndStoreId(hsnCode.trim(), storeId, pageable));
     }
 
     @Override
@@ -437,8 +432,26 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private ProductDTO toResponseDto(Product product) {
-        ProductDTO dto = ProductMapper.toDTO(product);
+        return toResponseDto(product, product.getImages());
+    }
+
+    private Page<ProductDTO> mapPageWithImages(Page<Product> products) {
+        List<Long> productIds = products.getContent().stream().map(Product::getId).toList();
         User currentUser = accessControlService.currentUser();
+        Map<Long, List<ProductImage>> imagesByProductId = productIds.isEmpty()
+                ? Map.of()
+                : productImageRepository.findByProductIdIn(productIds).stream()
+                        .collect(Collectors.groupingBy(image -> image.getProduct().getId()));
+        return products.map(product -> toResponseDto(
+                product, imagesByProductId.getOrDefault(product.getId(), List.of()), currentUser));
+    }
+
+    private ProductDTO toResponseDto(Product product, List<ProductImage> images) {
+        return toResponseDto(product, images, accessControlService.currentUser());
+    }
+
+    private ProductDTO toResponseDto(Product product, List<ProductImage> images, User currentUser) {
+        ProductDTO dto = ProductMapper.toDTO(product, images);
         if (currentUser.getRole() != User.UserRole.ADMIN && currentUser.getRole() != User.UserRole.MANAGER) {
             dto.setPurchasePrice(null);
         }

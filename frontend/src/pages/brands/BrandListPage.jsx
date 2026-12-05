@@ -126,14 +126,14 @@ const BrandListPage = () => {
                 </div>
 
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left">
+                    <table className="w-full min-w-[800px] text-left">
                         <thead className="bg-[#F8FAFC] text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                             <tr>
                                 <th className="px-6 py-4">Brand</th>
                                 <th className="px-6 py-4">Description</th>
                                 <th className="px-6 py-4">Catalog PDF</th>
                                 <th className="px-6 py-4">Status</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
+                                <th className="sticky right-0 z-10 bg-[#F8FAFC] px-6 py-4 text-right shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.2)]">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -155,7 +155,7 @@ const BrandListPage = () => {
                                 </tr>
                             ) : (
                                 filteredBrands.map((brand) => (
-                                    <tr key={brand.id} className="hover:bg-gray-50 transition-colors">
+                                    <tr key={brand.id} className="group hover:bg-gray-50 transition-colors">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center">
                                                 <div className="w-10 h-10 rounded bg-gray-100 flex items-center justify-center text-gray-400 mr-3 overflow-hidden">
@@ -187,7 +187,7 @@ const BrandListPage = () => {
                                         <td className="px-6 py-4">
                                             <StatusPill label={brand.isActive ? 'Active' : 'Inactive'} />
                                         </td>
-                                        <td className="px-6 py-4 text-right">
+                                        <td className="sticky right-0 z-[1] bg-white px-6 py-4 text-right shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.15)] group-hover:bg-gray-50">
                                             {canManageBrands && (
                                                 <div className="flex items-center justify-end space-x-2">
                                                     <button

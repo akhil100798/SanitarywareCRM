@@ -8,6 +8,7 @@ import ProductSearchSelect from '../components/ProductSearchSelect';
 import PaymentListPage from '../pages/payments/PaymentListPage';
 import QuotationFormPage from '../pages/quotations/QuotationFormPage';
 import OrderFormPage from '../pages/orders/OrderFormPage';
+import BulkUploadModal from '../pages/products/BulkUploadModal';
 import customerService from '../services/customerService';
 import discountRuleService from '../services/discountRuleService';
 import paymentService from '../services/paymentService';
@@ -18,7 +19,7 @@ vi.mock('../services/discountRuleService', () => ({ default: { getAll: vi.fn(), 
 vi.mock('../services/paymentService', () => ({ default: { getAll: vi.fn(), sendWhatsApp: vi.fn() } }));
 vi.mock('../services/productService', () => ({
     productService: { getAll: vi.fn(), search: vi.fn() },
-    brandService: { getActive: vi.fn() },
+    brandService: { getActive: vi.fn(), getAll: vi.fn() },
     categoryService: { getActive: vi.fn() },
 }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn(), loading: vi.fn() } }));
@@ -211,5 +212,30 @@ describe('live browser QA regressions', () => {
         expect(await screen.findByText('Create Sales Quotation')).toBeInTheDocument();
         expect((await import('react-hot-toast')).default.error).toHaveBeenCalledWith('Customer access denied');
         expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    });
+
+    it('shows active customers without waiting for the initial product preload', async () => {
+        let resolveProducts;
+        customerService.getActive.mockResolvedValueOnce({ data: [{ id: 22, name: 'Ready Customer' }] });
+        productService.getAll.mockImplementationOnce(() => new Promise((resolve) => { resolveProducts = resolve; }));
+        renderInRouter(<QuotationFormPage />);
+
+        expect(await screen.findByRole('option', { name: 'Ready Customer' })).toBeInTheDocument();
+        expect(productService.getAll).toHaveBeenCalledWith({ isActive: true, isAvailable: true, size: 25 });
+        expect(resolveProducts).toBeTypeOf('function');
+        resolveProducts({ data: { content: [] } });
+    });
+
+    it('filters inactive brands from the bulk catalogue import selector', async () => {
+        brandService.getAll.mockResolvedValueOnce({ data: [
+            { id: 1, name: 'Active Brand', active: true },
+            { id: 2, name: 'Inactive Brand', active: false },
+        ] });
+        render(<BulkUploadModal isOpen onClose={vi.fn()} onUploadSuccess={vi.fn()} />);
+
+        const select = await screen.findByRole('combobox');
+        expect(select).toHaveTextContent('Active Brand');
+        expect(select).not.toHaveTextContent('Inactive Brand');
+        expect(screen.getByRole('heading', { name: 'Bulk Import Catalogue (PDF)' })).toBeInTheDocument();
     });
 });

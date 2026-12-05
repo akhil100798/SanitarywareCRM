@@ -3,6 +3,7 @@ import { X, Package, AlertCircle, Sparkles, Image as ImageIcon, Printer, Sliders
 import { useAuthStore } from '../../store/authStore';
 import { productService } from '../../services/productService';
 import toast from 'react-hot-toast';
+import { resolveMediaUrl } from '../../utils/resolveMediaUrl';
 
 const ProductDetailModal = ({ product, isOpen, onClose, onRefresh }) => {
     const user = useAuthStore((state) => state.user);
@@ -156,7 +157,7 @@ const ProductDetailModal = ({ product, isOpen, onClose, onRefresh }) => {
                             <div className="w-full h-56 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden relative group">
                                 {currentImage && !isCurrentImageBroken ? (
                                     <img
-                                        src={currentImage.imageUrl}
+                                        src={resolveMediaUrl(currentImage.imageUrl)}
                                         alt={product.name || 'Product Image'}
                                         className="w-full h-full object-contain p-2"
                                         onError={() => {
@@ -197,7 +198,7 @@ const ProductDetailModal = ({ product, isOpen, onClose, onRefresh }) => {
                                             >
                                                 {!isBroken ? (
                                                     <img
-                                                        src={img.imageUrl}
+                                                        src={resolveMediaUrl(img.imageUrl)}
                                                         alt={`Thumbnail ${idx + 1}`}
                                                         className="w-full h-full object-contain"
                                                         onError={() => setImageErrorMap(prev => ({ ...prev, [img.id || idx]: true }))}

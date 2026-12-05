@@ -13,6 +13,7 @@ import { useAuthStore } from '../../store/authStore';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { resolveMediaUrl } from '../../utils/resolveMediaUrl';
 
 const ProductListPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -299,7 +300,7 @@ const ProductListPage = () => {
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Product Catalog</h1>
                     <p className="text-slate-500 text-sm">Manage inventory stock, categories, brands, and catalog items.</p>
                 </div>
-                <div className="flex flex-wrap gap-2.5">
+                <div className="flex flex-wrap md:flex-nowrap gap-2.5">
                     {canManageProducts && (
                         <Link to="/brands" className="btn-secondary text-sm" aria-label="Manage Brands">
                             <Tag size={16} />
@@ -325,7 +326,7 @@ const ProductListPage = () => {
                             {user?.role === 'ADMIN' && products.length > 0 && (
                                 <button
                                     onClick={handleClearAllProducts}
-                                    className="btn-secondary text-sm text-rose-700 hover:text-rose-800 hover:bg-rose-50 border-rose-200"
+                                    className="btn-secondary text-sm text-rose-700 hover:text-rose-800 hover:bg-rose-50 border-rose-200 whitespace-nowrap shrink-0"
                                     aria-label="Clear All Products"
                                     title="Delete all products in catalogue"
                                 >
@@ -333,7 +334,7 @@ const ProductListPage = () => {
                                     <span>Clear All</span>
                                 </button>
                             )}
-                            <Link to="/products/new" className="btn-primary text-sm" aria-label="Add Product">
+                            <Link to="/products/new" className="btn-primary text-sm whitespace-nowrap shrink-0" aria-label="Add Product">
                                 <Plus size={16} />
                                 <span>Add Product</span>
                             </Link>
@@ -588,7 +589,7 @@ const ProductListPage = () => {
                                             <div className="relative h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-4">
                                                 {primaryImg && !isBroken ? (
                                                     <img
-                                                        src={primaryImg}
+                                                        src={resolveMediaUrl(primaryImg)}
                                                         alt={activeProduct.name}
                                                         onError={() => setBrokenImageIds(prev => ({ ...prev, [activeProduct.id]: true }))}
                                                         className="h-full w-full object-contain"
@@ -698,7 +699,7 @@ const ProductListPage = () => {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
+                        <table className="w-full min-w-[1050px] text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 text-xxs font-bold uppercase tracking-wider">
                                     <th className="px-3 py-3">Product details</th>
@@ -708,7 +709,7 @@ const ProductListPage = () => {
                                     <th className="px-3 py-3">Stock level</th>
                                     <th className="px-3 py-3">Tax / Codes</th>
                                     <th className="px-2.5 py-3">Status</th>
-                                    <th className="px-3 py-3 text-right">Actions</th>
+                                    <th className="sticky right-0 z-10 bg-slate-50 px-3 py-3 text-right shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.2)]">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -738,13 +739,13 @@ const ProductListPage = () => {
                                         const reorder = Number(product.reorderLevel || 0);
 
                                         return (
-                                            <tr key={product.id} className="hover:bg-slate-50/50 transition-colors text-xs">
+                                            <tr key={product.id} className="group hover:bg-slate-50/50 transition-colors text-xs">
                                                 <td className="px-3 py-3">
                                                     <div className="flex items-center space-x-2.5">
                                                         <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-500 overflow-hidden shrink-0">
                                                             {primaryImg && !isBroken ? (
                                                                 <img
-                                                                    src={primaryImg}
+                                                                    src={resolveMediaUrl(primaryImg)}
                                                                     alt={product.name || 'Product thumbnail'}
                                                                     loading="lazy"
                                                                     className="w-full h-full object-contain p-1"
@@ -845,7 +846,7 @@ const ProductListPage = () => {
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-3 py-3 text-right whitespace-nowrap">
+                                                <td className="sticky right-0 z-[1] bg-white px-3 py-3 text-right whitespace-nowrap shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.15)] group-hover:bg-slate-50/50">
                                                     <div className="flex items-center justify-end space-x-1">
                                                         <button
                                                             type="button"

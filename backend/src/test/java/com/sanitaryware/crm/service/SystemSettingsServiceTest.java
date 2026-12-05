@@ -1,6 +1,7 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.dto.SystemSettingsDTO;
+import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.entity.SystemSettings;
 import com.sanitaryware.crm.repository.SystemSettingsRepository;
 import com.sanitaryware.crm.security.TenantContext;
@@ -26,12 +27,15 @@ class SystemSettingsServiceTest {
     @Mock
     private AuditService auditService;
 
+    @Mock
+    private StoreCacheEvictor storeCacheEvictor;
+
     private SystemSettingsService systemSettingsService;
 
     @BeforeEach
     void setUp() {
         TenantContext.setStoreId(1L);
-        systemSettingsService = new SystemSettingsService(systemSettingsRepository, auditService);
+        systemSettingsService = new SystemSettingsService(systemSettingsRepository, auditService, storeCacheEvictor);
     }
 
     @AfterEach
