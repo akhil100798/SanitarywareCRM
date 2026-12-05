@@ -23,13 +23,13 @@ public class AuditServiceImpl implements AuditService {
     private final AuditLogRepository auditLogRepository;
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void logEvent(String action, String entityType, Long entityId, String details) {
         persistAuditLog(getCurrentUsername(), action, entityType, entityId, details);
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void logEvent(String actorUsername, String action, String entityType, Long entityId, String details) {
         persistAuditLog(actorUsername, action, entityType, entityId, details);
     }

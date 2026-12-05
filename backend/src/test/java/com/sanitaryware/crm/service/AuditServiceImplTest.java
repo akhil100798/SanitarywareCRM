@@ -126,7 +126,7 @@ class AuditServiceImplTest {
                 .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
         assertNotNull(tx4);
         assertNotNull(tx5);
-        assertEquals(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, tx4.propagation());
-        assertEquals(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, tx5.propagation());
+        assertEquals(org.springframework.transaction.annotation.Propagation.REQUIRED, tx4.propagation());
+        assertEquals(org.springframework.transaction.annotation.Propagation.REQUIRED, tx5.propagation());
     }
 }

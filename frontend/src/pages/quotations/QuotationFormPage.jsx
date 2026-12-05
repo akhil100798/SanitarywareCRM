@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Save, Plus, Trash2, ShoppingCart, Search, Sparkles, Truck, ChevronUp, ChevronDown, Package } from 'lucide-react';
 import quotationService from '../../services/quotationService';
@@ -13,6 +13,7 @@ import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
 import { useAuthStore } from '../../store/authStore';
 import discountRuleService from '../../services/discountRuleService';
 import { Link } from 'react-router-dom';
+import { applyLineItemDiscountResolutions, resolveLineItemDiscounts } from '../../utils/discountResolution';
 
 const QuotationFormPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -21,6 +22,7 @@ const QuotationFormPage = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const isEditMode = !!id;
+    const discountResolutionRequestRef = useRef(0);
 
     const [loading, setLoading] = useState(false);
     const [isBoqModalOpen, setIsBoqModalOpen] = useState(searchParams.get('importBoq') === 'true');
@@ -180,6 +182,9 @@ const QuotationFormPage = () => {
     const handleProductChange = (index, productId, product) => {
         const newItems = [...formData.items];
         const item = { ...newItems[index], productId: productId || '' };
+        item.discountManuallyOverridden = false;
+        item.discountPercentage = 0;
+        item.suggestedDiscountPercent = 0;
 
         const prod = product || products.find(p => p.id === parseInt(productId, 10));
         if (prod) {
@@ -210,37 +215,37 @@ const QuotationFormPage = () => {
         item.lineTotal = sub - (sub * disc) / 100;
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
-        if (productId) discountRuleService.resolve(productId, formData.customerId).then(({ data }) => {
-            setFormData((current) => ({ ...current, items: current.items.map((line, lineIndex) =>
-                lineIndex === index && String(line.productId) === String(productId)
-                    ? { ...line, discountPercentage: data.discountPercent ?? 0,
+        if (productId) {
+            const requestId = discountResolutionRequestRef.current;
+            discountRuleService.resolve(productId, formData.customerId).then(({ data }) => {
+                if (requestId !== discountResolutionRequestRef.current) return;
+                setFormData((current) => ({ ...current, items: current.items.map((line, lineIndex) => {
+                    if (lineIndex !== index || String(line.productId) !== String(productId)) return line;
+                    const discountPercentage = line.discountManuallyOverridden
+                        ? line.discountPercentage : data.discountPercent ?? 0;
+                    return { ...line, discountPercentage, suggestedDiscountPercent: data.discountPercent ?? 0,
                         maxDiscountPercent: data.maxDiscountPercent, matchedScope: data.matchedScope,
-                        lineTotal: (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0) * (1 - (Number(data.discountPercent) || 0) / 100) }
-                    : line) }));
-        }).catch(() => {});
+                        lineTotal: (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0)
+                            * (1 - (Number(discountPercentage) || 0) / 100) };
+                }) }));
+            }).catch(() => {});
+        }
     };
 
     const handleCustomerChange = async (customerId) => {
+        const requestId = ++discountResolutionRequestRef.current;
         setFormData((current) => ({ ...current, customerId }));
-        const updates = await Promise.all(formData.items.map(async (item, index) => {
-            if (!item.productId) return null;
-            try {
-                const { data } = await discountRuleService.resolve(item.productId, customerId);
-                return { index, data };
-            } catch { return null; }
-        }));
-        setFormData((current) => ({ ...current, items: current.items.map((item, index) => {
-            const update = updates.find((entry) => entry?.index === index);
-            return update ? { ...item, discountPercentage: update.data.discountPercent ?? 0,
-                maxDiscountPercent: update.data.maxDiscountPercent, matchedScope: update.data.matchedScope,
-                lineTotal: (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0) * (1 - (Number(update.data.discountPercent) || 0) / 100) } : item;
-        }) }));
+        const updates = await resolveLineItemDiscounts(formData.items, customerId, discountRuleService.resolve);
+        if (requestId !== discountResolutionRequestRef.current) return;
+        setFormData((current) => ({ ...current, customerId,
+            items: applyLineItemDiscountResolutions(current.items, updates) }));
     };
 
     // BUG-077: Handle empty string inputs without flashing NaN
     const handleItemChange = (index, field, value) => {
         const newItems = [...formData.items];
         const item = { ...newItems[index], [field]: value };
+        if (field === 'discountPercentage') item.discountManuallyOverridden = true;
 
         const qty = item.quantity === '' ? 0 : (Number(item.quantity) || 0);
         const price = item.unitPrice === '' ? 0 : (Number(item.unitPrice) || 0);
@@ -524,7 +529,7 @@ const QuotationFormPage = () => {
                                                             handleItemChange(index, 'quantity', val === '' ? '' : parseInt(val, 10));
                                                         }}
                                                     />
-                                                    {item.maxDiscountPercent != null && <p className="mt-1 text-[10px] text-slate-500">Suggested {item.discountPercentage || 0}% · maximum {item.maxDiscountPercent}%</p>}
+                                                    {item.maxDiscountPercent != null && <p className="mt-1 text-[10px] text-slate-500">Suggested {item.suggestedDiscountPercent ?? item.discountPercentage ?? 0}% · maximum {item.maxDiscountPercent}%</p>}
                                                 </td>
                                                 <td className="px-4 py-3 font-bold text-slate-800">
                                                     ₹{(item.unitPrice || 0).toLocaleString()}

@@ -238,9 +238,12 @@ class MultiTenantIsolationIntegrationTest {
         JsonNode quotation = createQuotation(token, customerId, productId,
                 label.equals("Store A") ? new BigDecimal("875.00") : new BigDecimal("925.00"));
         long quotationId = quotation.path("id").asLong();
+        assertAuditPersisted(tenant.storeId(), "QUOTATION", quotationId, "CREATE");
         long firstOrderId = createOrder(token, customerId, productId,
                 label.equals("Store A") ? new BigDecimal("875.00") : new BigDecimal("925.00"));
+        assertAuditPersisted(tenant.storeId(), "ORDER", firstOrderId, "CREATE");
         long paymentId = createPayment(token, firstOrderId, new BigDecimal("100.00"));
+        assertAuditPersisted(tenant.storeId(), "PAYMENT", paymentId, "RECORD_PAYMENT");
         long purchaseOrderId = createPurchaseOrder(token, distributorId, productId);
         for (int index = 1; index < orderCount; index++) {
             createOrder(token, customerId, productId,
@@ -264,6 +267,12 @@ class MultiTenantIsolationIntegrationTest {
                 quotationId, firstOrderId, paymentId, purchaseOrderId, discountRuleId,
                 product.path("sellingPrice").decimalValue(), product.path("stockQuantity").asInt(),
                 "9876543210", exclusiveBrand, exclusiveCategory);
+    }
+
+    private void assertAuditPersisted(Long storeId, String entityType, Long entityId, String action) {
+        assertThat(auditLogRepository.findByStoreIdAndEntityTypeAndEntityIdOrderByCreatedAtDesc(
+                storeId, entityType, entityId))
+                .anySatisfy(auditLog -> assertThat(auditLog.getAction()).isEqualTo(action));
     }
 
     private JsonNode createPricedProduct(String token, String sku, String barcode, long categoryId, long brandId,

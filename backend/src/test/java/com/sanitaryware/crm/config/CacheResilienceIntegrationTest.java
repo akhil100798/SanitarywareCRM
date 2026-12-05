@@ -32,7 +32,9 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Duration;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
@@ -166,7 +168,8 @@ class CacheResilienceIntegrationTest {
         cust.setPhoneNumber("95" + String.valueOf(10000000 + Math.abs(UUID.randomUUID().hashCode() % 89999999)));
         cust.setCustomerType(Customer.CustomerType.RETAIL);
         customerService.createCustomer(cust);
-        assertNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("store:1:ADMIN"),
-                "Customer write must evict dashboardStats cache");
+        await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
+                assertNull(cacheManager.getCache(CacheConfig.DASHBOARD_STATS_CACHE).get("store:1:ADMIN"),
+                        "Customer write must evict dashboardStats cache after commit"));
     }
 }
