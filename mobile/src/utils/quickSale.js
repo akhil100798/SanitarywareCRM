@@ -54,16 +54,15 @@ export const calculateQuickSaleTotals = (items = [], retailDiscount = 0) => {
   }
 
   const discountAmount = Math.min(subtotal, Math.max(0, Number(retailDiscount) || 0));
-  const discountRatio = subtotal > 0 ? (subtotal - discountAmount) / subtotal : 0;
-  const totalTax = round2(lineTaxTotal * discountRatio);
+  const totalTax = round2(lineTaxTotal);
   const cgstAmount = round2(totalTax / 2);
   const sgstAmount = round2(totalTax - cgstAmount);
   const taxableAfterDiscount = round2(subtotal - discountAmount);
-  const grandTotal = round2(Math.max(0, taxableAfterDiscount + totalTax));
+  const grandTotal = round2(Math.max(0, subtotal + totalTax - discountAmount));
 
-  // Weighted effective GST % for OrderDTO.taxPercentage header parity
-  const effectiveTaxPercentage = taxableAfterDiscount > 0
-    ? round2((totalTax / taxableAfterDiscount) * 100)
+  // Weighted effective GST % based on pre-discount subtotal (matches Order.calculateTotal())
+  const effectiveTaxPercentage = subtotal > 0
+    ? round2((totalTax / subtotal) * 100)
     : 18;
 
   return {
@@ -75,6 +74,34 @@ export const calculateQuickSaleTotals = (items = [], retailDiscount = 0) => {
     cgstAmount,
     sgstAmount,
     effectiveTaxPercentage,
+    grandTotal
+  };
+};
+
+/**
+ * Reconcile displayed/paid receipt totals with authoritative server-returned order totals
+ * when available so GstInvoiceModal and payment ledger never drift.
+ */
+export const reconcileReceiptTotals = (clientTotals = {}, serverOrder = null) => {
+  if (!serverOrder || serverOrder.total === undefined || serverOrder.total === null) {
+    return clientTotals;
+  }
+  const subtotal = round2(serverOrder.subtotal ?? clientTotals.subtotal);
+  const discountAmount = round2(serverOrder.discount ?? clientTotals.discountAmount);
+  const totalTax = round2(serverOrder.taxAmount ?? clientTotals.totalTax);
+  const cgstAmount = round2(totalTax / 2);
+  const sgstAmount = round2(totalTax - cgstAmount);
+  const grandTotal = round2(serverOrder.total);
+
+  return {
+    ...clientTotals,
+    subtotal,
+    discountAmount,
+    taxableAmount: round2(Math.max(0, subtotal - discountAmount)),
+    totalTax,
+    cgstAmount,
+    sgstAmount,
+    effectiveTaxPercentage: Number(serverOrder.taxPercentage ?? clientTotals.effectiveTaxPercentage ?? 18),
     grandTotal
   };
 };

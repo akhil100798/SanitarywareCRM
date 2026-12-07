@@ -29,6 +29,7 @@ import { customerService, discountRuleService, orderService, paymentService, pro
 import { AnimatedBottomSheet, ScalePressable, StaggeredFadeSlide } from '../components/AnimatedPrimitives';
 import AppHeader from '../components/AppHeader';
 import GstInvoiceModal from '../components/GstInvoiceModal';
+import OfflineSyncBanner from '../components/OfflineSyncBanner';
 import Screen from '../components/Screen';
 import { EmptyView } from '../components/StateViews';
 import StatusPill from '../components/StatusPill';
@@ -42,7 +43,8 @@ import {
   calculateQuickSaleTotals,
   mapQuickSalePaymentMethod,
   QUICK_SALE_PAYMENT_METHODS,
-  quickSaleCart
+  quickSaleCart,
+  reconcileReceiptTotals
 } from '../utils/quickSale';
 import { canAccessQuickSale } from '../utils/roleAccess';
 
@@ -53,6 +55,7 @@ const QuickSaleScreen = ({ navigation }) => {
 
   const [cartItems, setCartItems] = useState(() => quickSaleCart.getItems());
   const [products, setProducts] = useState([]);
+  const [remoteSearchProducts, setRemoteSearchProducts] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
@@ -123,9 +126,40 @@ const QuickSaleScreen = ({ navigation }) => {
     }));
   };
 
+  useEffect(() => {
+    if (!isAuthorized) return undefined;
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setRemoteSearchProducts(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await productService.searchProducts(trimmed, { isActive: true, size: 25 });
+        if (!cancelled && Array.isArray(res)) {
+          setRemoteSearchProducts(res);
+        }
+      } catch {
+        if (!cancelled) {
+          setRemoteSearchProducts(null);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isAuthorized, searchQuery]);
+
   const matchingProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return products.slice(0, 8);
+    if (Array.isArray(remoteSearchProducts)) {
+      return remoteSearchProducts.slice(0, 15);
+    }
     return products
       .filter((p) => {
         const name = String(p.name || '').toLowerCase();
@@ -135,7 +169,7 @@ const QuickSaleScreen = ({ navigation }) => {
         return name.includes(q) || sku.includes(q) || barcode.includes(q) || brand.includes(q);
       })
       .slice(0, 10);
-  }, [products, searchQuery]);
+  }, [products, remoteSearchProducts, searchQuery]);
 
   const filteredCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
@@ -152,10 +186,11 @@ const QuickSaleScreen = ({ navigation }) => {
     const code = barcodeInput.trim();
     if (!code || lookingUpBarcode) return;
 
+    const normalizedCode = code.toLowerCase();
     const localMatch = products.find(
       (p) =>
-        String(p.barcode || '').toLowerCase() === code.toLowerCase() ||
-        String(p.sku || '').toLowerCase() === code.toLowerCase()
+        String(p.barcode || '').toLowerCase() === normalizedCode ||
+        String(p.sku || '').toLowerCase() === normalizedCode
     );
     if (localMatch) {
       addProductWithDiscount(localMatch);
@@ -165,10 +200,27 @@ const QuickSaleScreen = ({ navigation }) => {
 
     try {
       setLookingUpBarcode(true);
-      const found = await productService.getByBarcode(code);
+      let found = null;
+      try {
+        found = await productService.getByBarcode(code);
+      } catch {
+        found = null;
+      }
+      if (!found?.id) {
+        const searchMatches = await productService.searchProducts(code, { isActive: true, size: 15 });
+        const list = Array.isArray(searchMatches) ? searchMatches : [];
+        found =
+          list.find(
+            (p) =>
+              String(p.sku || '').toLowerCase() === normalizedCode ||
+              String(p.barcode || '').toLowerCase() === normalizedCode
+          ) || (list.length === 1 ? list[0] : null);
+      }
       if (found?.id) {
         addProductWithDiscount(found);
         setBarcodeInput('');
+      } else {
+        Alert.alert('Not Found', `No product matches barcode or SKU "${code}".`);
       }
     } catch {
       Alert.alert('Not Found', `No product matches barcode or SKU "${code}".`);
@@ -233,8 +285,9 @@ const QuickSaleScreen = ({ navigation }) => {
         customerMode === 'EXISTING' ? selectedCustomer?.phoneNumber : walkInPhone.trim();
       const customerNameDisplay =
         customerMode === 'EXISTING' ? selectedCustomer?.name : walkInName.trim() || 'Walk-in Customer';
+      const activeStoreName = user?.storeName || 'Sanitaryware CRM';
 
-      if (forcedOffline) {
+      const enqueueOfflineSaleDraft = async () => {
         await offlineSyncManager.enqueueQuotation({
           customerId: selectedCustomer?.id || null,
           customerName: customerNameDisplay,
@@ -264,67 +317,87 @@ const QuickSaleScreen = ({ navigation }) => {
           customerName: customerNameDisplay,
           customerPhone: customerPhoneDisplay,
           paymentMethod,
-          storeName: user?.storeName || 'HydroSleek Sanitaryware',
+          storeName: activeStoreName,
           isOfflineDraft: true
         });
         setShowReceipt(true);
+      };
+
+      if (forcedOffline) {
+        await enqueueOfflineSaleDraft();
         return;
       }
 
-      const resolvedCustomer = await resolveCustomerForSale();
+      try {
+        const resolvedCustomer = await resolveCustomerForSale();
 
-      const orderPayload = {
-        customerId: resolvedCustomer.customerId,
-        orderDate: todayIso(),
-        deliveryDate: todayIso(),
-        status: 'CONFIRMED',
-        taxPercentage: snapshotTotals.effectiveTaxPercentage,
-        discount: snapshotTotals.discountAmount,
-        shippingCharge: 0,
-        notes: `Quick Sale POS (${paymentMethod})`,
-        items: snapshotItems.map((item) => ({
-          productId: item.id,
-          quantity: Number(item.quantity) || 1,
-          unitPrice: Number(item.unitPrice) || 0,
-          discountPercentage: Number(item.discountPercentage) || 0
-        }))
-      };
+        const orderPayload = {
+          customerId: resolvedCustomer.customerId,
+          orderDate: todayIso(),
+          deliveryDate: todayIso(),
+          status: 'CONFIRMED',
+          taxPercentage: snapshotTotals.effectiveTaxPercentage,
+          discount: snapshotTotals.discountAmount,
+          shippingCharge: 0,
+          notes: `Quick Sale POS (${paymentMethod})`,
+          items: snapshotItems.map((item) => ({
+            productId: item.id,
+            quantity: Number(item.quantity) || 1,
+            unitPrice: Number(item.unitPrice) || 0,
+            discountPercentage: Number(item.discountPercentage) || 0
+          }))
+        };
 
-      const orderKey = `pos-ord-${resolvedCustomer.customerId}-${Date.now()}`;
-      const createdOrder = await orderService.create(orderPayload, orderKey);
-      const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
+        const orderKey = `pos-ord-${resolvedCustomer.customerId}-${Date.now()}`;
+        const createdOrder = await orderService.create(orderPayload, orderKey);
+        const authoritativeTotals = reconcileReceiptTotals(snapshotTotals, createdOrder);
+        const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
 
-      if (apiPaymentMethod && createdOrder?.id) {
-        const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? snapshotTotals.grandTotal);
-        if (payAmount > 0) {
-          await paymentService.create(
-            {
-              orderId: createdOrder.id,
-              paymentDate: todayIso(),
-              amount: payAmount,
-              paymentMethod: apiPaymentMethod,
-              notes: 'Counter Quick Sale immediate settlement'
-            },
-            `pos-${createdOrder.id}-${Date.now()}`
-          );
+        if (apiPaymentMethod && createdOrder?.id) {
+          const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? authoritativeTotals.grandTotal);
+          if (payAmount > 0) {
+            await paymentService.create(
+              {
+                orderId: createdOrder.id,
+                paymentDate: todayIso(),
+                amount: payAmount,
+                paymentMethod: apiPaymentMethod,
+                notes: 'Counter Quick Sale immediate settlement'
+              },
+              `pos-${createdOrder.id}-${Date.now()}`
+            );
+          }
         }
+
+        quickSaleCart.clear();
+        setRetailDiscount('0');
+        await loadCatalogAndCustomers();
+
+        setReceipt({
+          order: createdOrder,
+          items: snapshotItems,
+          totals: authoritativeTotals,
+          customerName: resolvedCustomer.customerName,
+          customerPhone: resolvedCustomer.customerPhone,
+          paymentMethod,
+          storeName: activeStoreName,
+          isOfflineDraft: false
+        });
+        setShowReceipt(true);
+      } catch (onlineErr) {
+        const isNetworkError = !onlineErr?.response
+          || onlineErr?.code === 'ECONNABORTED'
+          || /network\s*error|timeout/i.test(String(onlineErr?.message || ''));
+        if (isNetworkError) {
+          await enqueueOfflineSaleDraft();
+          Alert.alert(
+            'Saved to Offline Outbox',
+            'Network connection was lost during checkout. Your bill has been queued cleanly in the Offline Outbox.'
+          );
+          return;
+        }
+        throw onlineErr;
       }
-
-      quickSaleCart.clear();
-      setRetailDiscount('0');
-      await loadCatalogAndCustomers();
-
-      setReceipt({
-        order: createdOrder,
-        items: snapshotItems,
-        totals: snapshotTotals,
-        customerName: resolvedCustomer.customerName,
-        customerPhone: resolvedCustomer.customerPhone,
-        paymentMethod,
-        storeName: user?.storeName || 'HydroSleek Sanitaryware',
-        isOfflineDraft: false
-      });
-      setShowReceipt(true);
     } catch (err) {
       Alert.alert('Checkout Failed', getErrorMessage(err));
     } finally {
@@ -363,6 +436,7 @@ const QuickSaleScreen = ({ navigation }) => {
           ) : null
         }
       />
+      <OfflineSyncBanner navigation={navigation} />
 
       <ScrollView
         style={{ flex: 1 }}

@@ -51,15 +51,19 @@ const StockReceiveScreen = ({ navigation }) => {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(async (queryText = searchQuery) => {
     if (!isAuthorized) return;
     try {
       setError('');
+      const trimmed = String(queryText || '').trim();
       let list = [];
-      if (lowStockOnly) {
+      if (lowStockOnly && !trimmed) {
         list = await productService.getLowStock();
       } else {
-        list = await productService.getAll({ size: 100 });
+        list = await productService.getAll({
+          size: 100,
+          ...(trimmed ? { query: trimmed } : {})
+        });
       }
       setProducts(list);
     } catch (err) {
@@ -68,15 +72,18 @@ const StockReceiveScreen = ({ navigation }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isAuthorized, lowStockOnly]);
+  }, [isAuthorized, lowStockOnly, searchQuery]);
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    const timer = setTimeout(() => {
+      loadProducts(searchQuery);
+    }, searchQuery.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [loadProducts, searchQuery]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadProducts();
+    loadProducts(searchQuery);
   };
 
   const filteredProducts = useMemo(() => {
@@ -320,64 +327,91 @@ const StockReceiveScreen = ({ navigation }) => {
         </View>
       )}
 
-      {loading ? (
+      {loading && products.length === 0 ? (
         <LoadingView label="Loading inventory..." />
-      ) : error ? (
-        <ErrorView message={error} onRetry={loadProducts} />
+      ) : error && products.length === 0 ? (
+        <ErrorView message={error} onRetry={() => loadProducts(searchQuery)} />
       ) : (
-        <FlatList
-          data={filteredProducts}
-          keyExtractor={(item) => String(item.id)}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-          ListEmptyComponent={
-            <EmptyView
-              title="No products match"
-              message="Try adjusting your search query or low stock filter."
-            />
-          }
-          renderItem={({ item }) => {
-            const isSelected = selectedProduct?.id === item.id;
-            const isLow =
-              item.reorderLevel !== undefined &&
-              item.stockQuantity !== undefined &&
-              item.stockQuantity <= item.reorderLevel;
+        <>
+          {error ? (
+            <View
+              style={{
+                backgroundColor: colors.dangerBg || '#fef2f2',
+                borderColor: colors.dangerBorder || '#fecaca',
+                borderWidth: 1,
+                borderRadius: 8,
+                marginHorizontal: spacing.md,
+                marginBottom: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8
+              }}
+            >
+              <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '700', flex: 1 }}>
+                {error}
+              </Text>
+              <TouchableOpacity onPress={() => loadProducts(searchQuery)}>
+                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Retry</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          <FlatList
+            data={filteredProducts}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            }
+            ListEmptyComponent={
+              <EmptyView
+                title="No products match"
+                message="Try adjusting your search query or low stock filter."
+              />
+            }
+            renderItem={({ item }) => {
+              const isSelected = selectedProduct?.id === item.id;
+              const isLow =
+                item.reorderLevel !== undefined &&
+                item.stockQuantity !== undefined &&
+                item.stockQuantity <= item.reorderLevel;
 
-            return (
-              <Pressable
-                onPress={() => handleSelectProduct(item)}
-                style={[styles.productCard, isSelected && styles.productCardSelected]}
-              >
-                <View style={styles.productCardMain}>
-                  <View style={styles.productIconBox}>
-                    <Package color={colors.primary} size={18} />
+              return (
+                <Pressable
+                  onPress={() => handleSelectProduct(item)}
+                  style={[styles.productCard, isSelected && styles.productCardSelected]}
+                >
+                  <View style={styles.productCardMain}>
+                    <View style={styles.productIconBox}>
+                      <Package color={colors.primary} size={18} />
+                    </View>
+                    <View style={styles.productDetails}>
+                      <Text style={styles.productItemName} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <Text style={styles.productItemSku}>
+                        SKU: {item.sku} {item.brandName ? `• ${item.brandName}` : ''}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.productDetails}>
-                    <Text style={styles.productItemName} numberOfLines={1}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.productItemSku}>
-                      SKU: {item.sku} {item.brandName ? `• ${item.brandName}` : ''}
-                    </Text>
-                  </View>
-                </View>
 
-                <View style={styles.productCardRight}>
-                  <Text style={styles.stockQtyText}>
-                    {item.stockQuantity ?? 0} <Text style={styles.stockUnitText}>{item.unit || 'pcs'}</Text>
-                  </Text>
-                  <StatusPill
-                    label={isLow ? 'Low Stock' : 'In Stock'}
-                    type={isLow ? 'warning' : 'success'}
-                    size="sm"
-                  />
-                </View>
-              </Pressable>
-            );
-          }}
-        />
+                  <View style={styles.productCardRight}>
+                    <Text style={styles.stockQtyText}>
+                      {item.stockQuantity ?? 0} <Text style={styles.stockUnitText}>{item.unit || 'pcs'}</Text>
+                    </Text>
+                    <StatusPill
+                      label={isLow ? 'Low Stock' : 'In Stock'}
+                      type={isLow ? 'warning' : 'success'}
+                      size="sm"
+                    />
+                  </View>
+                </Pressable>
+              );
+            }}
+          />
+        </>
       )}
     </Screen>
   );

@@ -23,7 +23,33 @@ import { useAuth } from '../context/AuthContext';
 import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { colors } from '../theme/colors';
 import { formatDate, formatMoney } from '../utils/formatters';
-import { canAccessPaymentLedger, canDownloadOrderInvoice } from '../utils/roleAccess';
+import { canAccessPaymentLedger, canDownloadOrderInvoice, normalizeRole } from '../utils/roleAccess';
+
+const ORDER_STATUS_FLOW = ['CONFIRMED', 'PROCESSING', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED'];
+
+const getAvailableStatusTransitions = (order, role) => {
+  if (!order?.status) return [];
+  const current = String(order.status).toUpperCase();
+  if (current === 'DELIVERED' || current === 'CANCELLED') return [];
+
+  const normalizedRole = normalizeRole(role);
+  const canUpdateFulfillment = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE'].includes(normalizedRole);
+  if (!canUpdateFulfillment) return [];
+
+  const nextStatuses = ORDER_STATUS_FLOW.filter((target) => {
+    if (target === current) return false;
+    if (current === 'PENDING' && target === 'DELIVERED') return false;
+    if (current === 'SHIPPED' && target !== 'DELIVERED') return false;
+    return true;
+  });
+
+  const canCancel = normalizedRole !== 'WAREHOUSE'
+    && String(order.paymentStatus || '').toUpperCase() === 'UNPAID';
+  if (canCancel) {
+    nextStatuses.push('CANCELLED');
+  }
+  return nextStatuses;
+};
 
 const OrderDetailScreen = ({ route, navigation }) => {
   const { user } = useAuth();
@@ -36,6 +62,7 @@ const OrderDetailScreen = ({ route, navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [sendingReceiptId, setSendingReceiptId] = useState(null);
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState('');
   const [invoiceDownloaded, setInvoiceDownloaded] = useState(false);
   const [error, setError] = useState('');
 
@@ -90,6 +117,20 @@ const OrderDetailScreen = ({ route, navigation }) => {
       Alert.alert('Download Error', getErrorMessage(err));
     } finally {
       setDownloadingInvoice(false);
+    }
+  };
+
+  const handleStatusChange = async (targetStatus) => {
+    if (!order?.id || updatingStatus) return;
+    try {
+      setUpdatingStatus(targetStatus);
+      const updated = await orderService.updateStatus(order.id, targetStatus);
+      setOrder(updated);
+      Alert.alert('Status Updated', `Order moved to ${targetStatus}.`);
+    } catch (err) {
+      Alert.alert('Status Update Error', getErrorMessage(err));
+    } finally {
+      setUpdatingStatus('');
     }
   };
 
@@ -190,6 +231,51 @@ const OrderDetailScreen = ({ route, navigation }) => {
           <FieldRow label="Payment Status" value={order.paymentStatus} />
         </DetailSection>
 
+        {getAvailableStatusTransitions(order, user?.role).length > 0 && (
+          <DetailSection title="Update Fulfillment Status">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {getAvailableStatusTransitions(order, user?.role).map((target) => {
+                const isCancel = target === 'CANCELLED';
+                const busy = updatingStatus === target;
+                return (
+                  <TouchableOpacity
+                    key={target}
+                    disabled={Boolean(updatingStatus)}
+                    onPress={() => handleStatusChange(target)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Set status ${target}`}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: isCancel ? (colors.dangerBorder || '#fecaca') : colors.infoBorder,
+                      backgroundColor: isCancel ? (colors.dangerBg || '#fef2f2') : colors.primarySubtle,
+                      opacity: updatingStatus && !busy ? 0.55 : 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6
+                    }}
+                  >
+                    {busy ? (
+                      <ActivityIndicator size="small" color={isCancel ? colors.danger : colors.primary} />
+                    ) : null}
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '800',
+                        color: isCancel ? colors.danger : colors.primaryDark
+                      }}
+                    >
+                      {target.replace(/_/g, ' ')}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </DetailSection>
+        )}
+
         <DetailSection title="Cart Items">
           {(order.items || []).map((item) => (
             <View key={item.id || `${item.productId}-${item.productName}`} style={styles.itemRow}>
@@ -231,7 +317,7 @@ const OrderDetailScreen = ({ route, navigation }) => {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.paymentMethod}>{p.paymentMethod} Payment</Text>
                     <Text style={styles.paymentMeta}>
-                      {formatDate(p.paymentDate)} • {p.transactionReference || 'Direct settlement'}
+                      {formatDate(p.paymentDate)} • {p.referenceNumber || p.transactionReference || 'Direct settlement'}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 4 }}>

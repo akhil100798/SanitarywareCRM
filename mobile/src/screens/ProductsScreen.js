@@ -95,9 +95,9 @@ const ProductCard = ({ item, index, onPress }) => {
               {dimensionsLabel}
             </Text>
           </View>
-          <View style={styles.specCol}>
+          <View style={[styles.specCol, { flex: 1.35 }]}>
             <Text style={[styles.specLabel, { color: colors.muted }]}>HSN & Tax</Text>
-            <Text style={[styles.specVal, typography.mono, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.specVal, typography.mono, { color: colors.text }]} numberOfLines={2}>
               {item.hsnCode || '--'} • {gstLabel}
             </Text>
           </View>

@@ -63,6 +63,16 @@ const CreateCustomerModal = ({ visible, onClose, onSuccess }) => {
       setError('Valid 10-digit phone number is required');
       return;
     }
+    const cleanEmail = email.trim();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address');
+      return;
+    }
+    const cleanGstin = gstNumber.trim().toUpperCase();
+    if (cleanGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cleanGstin)) {
+      setError('Enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5)');
+      return;
+    }
 
     try {
       setLoading(true);
@@ -70,9 +80,9 @@ const CreateCustomerModal = ({ visible, onClose, onSuccess }) => {
       const payload = {
         name: name.trim(),
         phoneNumber: cleanPhone,
-        email: email.trim() || undefined,
+        email: cleanEmail || undefined,
         company: company.trim() || undefined,
-        gstNumber: gstNumber.trim() ? gstNumber.trim().toUpperCase() : undefined,
+        gstNumber: cleanGstin || undefined,
         state: state.trim() || undefined,
         city: city.trim() || undefined,
         billingAddress: billingAddress.trim() || undefined,
@@ -84,7 +94,15 @@ const CreateCustomerModal = ({ visible, onClose, onSuccess }) => {
       resetForm();
       onSuccess(created);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const validationErrors = err?.response?.data?.validationErrors;
+      if (validationErrors && typeof validationErrors === 'object') {
+        const details = Array.isArray(validationErrors)
+          ? validationErrors.join('; ')
+          : Object.entries(validationErrors).map(([field, msg]) => `${field}: ${msg}`).join('; ');
+        setError(details || getErrorMessage(err));
+      } else {
+        setError(getErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }

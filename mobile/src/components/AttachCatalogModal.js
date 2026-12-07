@@ -9,10 +9,17 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { FileText, UploadCloud, X, CheckCircle2 } from 'lucide-react-native';
+import { FileText, FolderOpen, UploadCloud, X, CheckCircle2 } from 'lucide-react-native';
 import { brandService, createCatalogPdfFormData } from '../api/services';
 import { getErrorMessage } from '../api/client';
 import { colors } from '../theme/colors';
+
+let DocumentPicker = null;
+try {
+  DocumentPicker = require('expo-document-picker');
+} catch {
+  // fallback when native module is absent
+}
 
 const VENDOR_CATALOGS = [
   {
@@ -40,21 +47,53 @@ const VENDOR_CATALOGS = [
 
 const AttachCatalogModal = ({ visible, brandId, brandName, onClose, onSuccess }) => {
   const [selectedCatalog, setSelectedCatalog] = useState(VENDOR_CATALOGS[0]);
+  const [pickedPdf, setPickedPdf] = useState(null);
   const [loading, setLoading] = useState(false);
   const [progressMsg, setProgressMsg] = useState('');
 
+  const handlePickDevicePdf = async () => {
+    if (!DocumentPicker?.getDocumentAsync) {
+      Alert.alert('Picker Unavailable', 'Device document picker is not available in this build.');
+      return;
+    }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true
+      });
+      if (result?.canceled || !result?.assets?.length) return;
+      const asset = result.assets[0];
+      setPickedPdf({
+        uri: asset.uri,
+        fileName: asset.name || 'vendor-catalog.pdf',
+        name: asset.name || 'vendor-catalog.pdf',
+        mimeType: asset.mimeType || 'application/pdf',
+        file: asset.file
+      });
+      setSelectedCatalog(null);
+    } catch (err) {
+      Alert.alert('File Pick Error', getErrorMessage(err));
+    }
+  };
+
   const handleAttach = async () => {
+    const activeLabel = pickedPdf?.fileName || selectedCatalog?.name;
+    if (!pickedPdf && !selectedCatalog) {
+      Alert.alert('Select PDF', 'Choose a sample catalog or pick a PDF file from your device.');
+      return;
+    }
     try {
       setLoading(true);
       setProgressMsg('Uploading & attaching catalog PDF to ' + brandName + '...');
 
-      // Build FormData backed by an existing cache PDF on native or Blob on web
-      const formData = await createCatalogPdfFormData(selectedCatalog.fileName, selectedCatalog.name);
+      const uploadPayload = pickedPdf
+        ? pickedPdf
+        : await createCatalogPdfFormData(selectedCatalog.fileName, selectedCatalog.name);
 
-      const res = await brandService.attachCatalog(brandId, formData);
+      const res = await brandService.attachCatalog(brandId, uploadPayload);
       Alert.alert(
         'Catalog Attached',
-        `${selectedCatalog.name} successfully linked to ${brandName}. Version history updated.`
+        `${activeLabel} successfully linked to ${brandName}. Version history updated.`
       );
       onSuccess(res);
       onClose();
@@ -81,15 +120,40 @@ const AttachCatalogModal = ({ visible, brandId, brandName, onClose, onSuccess })
           </View>
 
           <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-            <Text style={styles.sectionHeader}>Available Catalogs in Products Folder:</Text>
+            <TouchableOpacity
+              onPress={handlePickDevicePdf}
+              disabled={loading}
+              style={[
+                styles.catalogCard,
+                pickedPdf && styles.catalogCardSelected,
+                { flexDirection: 'row', alignItems: 'center', gap: 10 }
+              ]}
+              activeOpacity={0.8}
+            >
+              <FolderOpen color={colors.primary} size={20} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.catalogName, pickedPdf && styles.catalogNameSelected]}>
+                  {pickedPdf ? pickedPdf.fileName : 'Browse Device PDF Catalog'}
+                </Text>
+                <Text style={styles.catalogMeta}>
+                  {pickedPdf ? 'Custom PDF selected from device storage' : 'Upload an authentic manufacturer PDF file'}
+                </Text>
+              </View>
+              {pickedPdf ? <CheckCircle2 color={colors.primary} size={20} /> : null}
+            </TouchableOpacity>
+
+            <Text style={styles.sectionHeader}>Available Sample Catalogs:</Text>
 
             {VENDOR_CATALOGS.map((cat) => {
-              const isSelected = selectedCatalog.id === cat.id;
+              const isSelected = !pickedPdf && selectedCatalog?.id === cat.id;
               return (
                 <TouchableOpacity
                   key={cat.id}
                   style={[styles.catalogCard, isSelected && styles.catalogCardSelected]}
-                  onPress={() => setSelectedCatalog(cat)}
+                  onPress={() => {
+                    setPickedPdf(null);
+                    setSelectedCatalog(cat);
+                  }}
                   activeOpacity={0.8}
                 >
                   <View style={styles.catalogTop}>

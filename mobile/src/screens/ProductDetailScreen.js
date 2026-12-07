@@ -11,6 +11,7 @@ import {
   View
 } from 'react-native';
 import {
+  Camera,
   FileSpreadsheet,
   Package,
   Layers,
@@ -31,19 +32,32 @@ import { colors, spacing } from '../theme/colors';
 import { formatMoney } from '../utils/formatters';
 import { quickSaleCart } from '../utils/quickSale';
 import { canAccessStockReceive } from '../utils/opsValidation';
-import { canAddToQuotation } from '../utils/roleAccess';
+import { canAddToQuotation, canManageBrandCatalog } from '../utils/roleAccess';
+
+let ImagePicker = {
+  requestMediaLibraryPermissionsAsync: async () => ({ status: 'granted' }),
+  launchImageLibraryAsync: async () => ({ canceled: true })
+};
+try {
+  const picker = require('expo-image-picker');
+  if (picker) ImagePicker = picker;
+} catch {
+  // fallback when native module is absent
+}
 
 const ProductDetailScreen = ({ route, navigation }) => {
   const { user } = useAuth();
   const { colors: themeColors } = useTheme();
   const showAddToQuotation = canAddToQuotation(user?.role);
   const canAdjustStock = canAccessStockReceive(user?.role);
+  const canManageImage = canManageBrandCatalog(user?.role);
   const { id } = route.params || {};
   const [product, setProduct] = useState(null);
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingVariants, setLoadingVariants] = useState(false);
   const [adjustingStock, setAdjustingStock] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState('');
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -136,6 +150,31 @@ const ProductDetailScreen = ({ route, navigation }) => {
     }
   };
 
+  const handlePickAndUploadImage = async () => {
+    if (!product?.id || uploadingImage) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync?.();
+      if (perm?.status && perm.status !== 'granted') {
+        Alert.alert('Permission Needed', 'Allow media library access to upload a product photo.');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85
+      });
+      if (picked?.canceled || !picked?.assets?.length) return;
+
+      setUploadingImage(true);
+      await productService.addImage(product.id, picked.assets[0], true);
+      await loadProduct(product.id);
+      Alert.alert('Photo Updated', 'Primary fixture photo saved to catalog.');
+    } catch (err) {
+      Alert.alert('Image Upload Failed', getErrorMessage(err));
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   if (loading) return <LoadingView label="Loading product specifications..." />;
   if (error || !product) return <ErrorView message={error || 'Product not found'} onRetry={() => loadProduct(id)} />;
 
@@ -186,6 +225,39 @@ const ProductDetailScreen = ({ route, navigation }) => {
               size="sm"
             />
           </View>
+
+          {canManageImage && (
+            <TouchableOpacity
+              onPress={handlePickAndUploadImage}
+              disabled={uploadingImage}
+              accessibilityRole="button"
+              accessibilityLabel={primaryImage ? 'Change Product Image' : 'Add Product Image'}
+              style={{
+                position: 'absolute',
+                bottom: 10,
+                right: 10,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                borderRadius: 8,
+                backgroundColor: themeColors.surface,
+                borderWidth: 1,
+                borderColor: themeColors.border
+              }}
+              activeOpacity={0.85}
+            >
+              {uploadingImage ? (
+                <ActivityIndicator size="small" color={themeColors.primary} />
+              ) : (
+                <Camera size={14} color={themeColors.primary} />
+              )}
+              <Text style={{ color: themeColors.text, fontSize: 11, fontWeight: '800' }}>
+                {primaryImage ? 'Change Image' : 'Add Image'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Pricing & Stock Card */}
@@ -398,21 +470,21 @@ const ProductDetailScreen = ({ route, navigation }) => {
               onPress={handleAddToQuotation}
               style={[
                 styles.shareActionButton,
-                { flex: 1, backgroundColor: themeColors.surface, borderColor: themeColors.primary },
+                { flex: 0.9, paddingHorizontal: 10, backgroundColor: themeColors.surface, borderColor: themeColors.primary }
               ]}
               activeOpacity={0.8}
             >
               <Tag color={themeColors.primary} size={15} />
-              <Text style={[styles.shareActionText, { color: themeColors.primary }]}>Quote</Text>
+              <Text style={[styles.shareActionText, { color: themeColors.primary }]} numberOfLines={1}>Quote</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleAddToQuickSale}
-              style={styles.quoteActionButton}
+              style={[styles.quoteActionButton, { flex: 1.5, paddingHorizontal: 10 }]}
               activeOpacity={0.8}
             >
-              <Zap color={colors.white} size={16} />
-              <Text style={styles.quoteActionText}>Add to Quick Sale</Text>
+              <Zap color={colors.white} size={15} />
+              <Text style={styles.quoteActionText} numberOfLines={1} adjustsFontSizeToFit>Add to Quick Sale</Text>
             </TouchableOpacity>
           </>
         )}

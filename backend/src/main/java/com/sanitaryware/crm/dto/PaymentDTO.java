@@ -36,6 +36,7 @@ public class PaymentDTO {
     @NotNull(message = "Payment method is required")
     private PaymentMethod paymentMethod;
     @jakarta.validation.constraints.Size(max = 100)
+    @com.fasterxml.jackson.annotation.JsonAlias("transactionReference")
     private String referenceNumber;
     private String notes;
     private Long receivedById;

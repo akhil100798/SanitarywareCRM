@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ChevronDown, ChevronUp, ExternalLink, Package } from 'lucide-react-native';
+import { Building2, ChevronDown, ChevronUp, CreditCard, ExternalLink, FileText, FolderTree, Package, ShoppingCart, Tag, User } from 'lucide-react-native';
 import { colors } from '../theme/colors';
 
 const DEFAULT_FIXTURE_IMAGES = [
@@ -25,7 +25,30 @@ const getBadgeColors = (badgeText) => {
   return { bg: '#f0fdfa', fg: '#0f766e' };
 };
 
-const ListCard = ({ item, onPress, onNavigateDetail }) => {
+const getResourceIcon = (resource) => {
+  switch (resource) {
+    case 'brands':
+      return Tag;
+    case 'orders':
+    case 'purchaseOrders':
+      return ShoppingCart;
+    case 'quotations':
+      return FileText;
+    case 'customers':
+      return User;
+    case 'distributors':
+      return Building2;
+    case 'categories':
+      return FolderTree;
+    case 'payments':
+    case 'distributorPayments':
+      return CreditCard;
+    default:
+      return Package;
+  }
+};
+
+const ListCard = ({ item, resource, onPress, onNavigateDetail }) => {
   const [expanded, setExpanded] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -49,11 +72,13 @@ const ListCard = ({ item, onPress, onNavigateDetail }) => {
   };
 
   const raw = item.raw || {};
-  const fallbackImg = typeof item.id === 'number'
+  const isProduct = resource === 'products' || Boolean(raw.sku) || Boolean(item.imageUrl);
+  const fallbackImg = isProduct && typeof item.id === 'number'
     ? DEFAULT_FIXTURE_IMAGES[Math.abs(item.id) % DEFAULT_FIXTURE_IMAGES.length]
-    : DEFAULT_FIXTURE_IMAGES[0];
+    : (isProduct ? DEFAULT_FIXTURE_IMAGES[0] : null);
   const targetImageUrl = item.imageUrl || fallbackImg;
-  const showImage = !imageError && Boolean(targetImageUrl);
+  const showImage = isProduct && !imageError && Boolean(targetImageUrl);
+  const ResourceIcon = getResourceIcon(resource);
 
   return (
     <Pressable
@@ -62,9 +87,9 @@ const ListCard = ({ item, onPress, onNavigateDetail }) => {
       onPress={handlePress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed, expanded && styles.cardExpanded]}
     >
-      {/* Top Row: Side-by-side Product Image and Details */}
+      {/* Top Row: Side-by-side Image/Icon and Details */}
       <View style={styles.compactRow}>
-        {/* Left Side: Product Image Box */}
+        {/* Left Side: Product Image Box or Resource Icon */}
         <View style={styles.imageBox}>
           {showImage ? (
             <Image
@@ -75,8 +100,10 @@ const ListCard = ({ item, onPress, onNavigateDetail }) => {
             />
           ) : (
             <View style={styles.placeholderBox}>
-              <Package size={26} color={colors.primary} />
-              <Text style={styles.placeholderLabel}>FIXTURE</Text>
+              <ResourceIcon size={24} color={colors.primary} />
+              <Text style={styles.placeholderLabel}>
+                {isProduct ? 'FIXTURE' : String(resource || 'ITEM').slice(0, 8).toUpperCase()}
+              </Text>
             </View>
           )}
         </View>
@@ -126,36 +153,52 @@ const ListCard = ({ item, onPress, onNavigateDetail }) => {
         <View style={styles.expandedSection}>
           <View style={styles.divider} />
 
-          {/* Large Hero Image */}
-          <View style={styles.heroImageBox}>
-            {showImage ? (
-              <Image
-                source={{ uri: targetImageUrl }}
-                style={styles.heroImage}
-                resizeMode="cover"
-                onError={() => setImageError(true)}
-              />
-            ) : (
-              <View style={styles.heroPlaceholder}>
-                <Package size={48} color={colors.primary} />
-                <Text style={styles.heroPlaceholderText}>Product Fixture Image</Text>
-              </View>
-            )}
-          </View>
+          {/* Large Hero Image for products only */}
+          {isProduct ? (
+            <View style={styles.heroImageBox}>
+              {showImage ? (
+                <Image
+                  source={{ uri: targetImageUrl }}
+                  style={styles.heroImage}
+                  resizeMode="cover"
+                  onError={() => setImageError(true)}
+                />
+              ) : (
+                <View style={styles.heroPlaceholder}>
+                  <Package size={48} color={colors.primary} />
+                  <Text style={styles.heroPlaceholderText}>Product Fixture Image</Text>
+                </View>
+              )}
+            </View>
+          ) : null}
 
-          {/* Below Image: Detailed Specifications Grid */}
+          {/* Below Image: Detailed Metadata / Specifications Grid */}
           <View style={styles.specsContainer}>
             <Text style={styles.expandedTitle}>{item.title}</Text>
 
             <View style={styles.specGrid}>
-              {raw.sku || item.subtitle ? (
+              {isProduct && (raw.sku || item.subtitle) ? (
                 <View style={styles.specItem}>
                   <Text style={styles.specLabel}>SKU</Text>
                   <Text style={styles.specValue}>{raw.sku || item.subtitle.split('|')[0]?.trim()}</Text>
                 </View>
               ) : null}
 
-              {raw.brandName || (item.subtitle && item.subtitle.includes('|')) ? (
+              {!isProduct && item.subtitle ? (
+                <View style={styles.specItem}>
+                  <Text style={styles.specLabel}>Summary</Text>
+                  <Text style={styles.specValue}>{item.subtitle}</Text>
+                </View>
+              ) : null}
+
+              {!isProduct && item.meta ? (
+                <View style={styles.specItem}>
+                  <Text style={styles.specLabel}>Details</Text>
+                  <Text style={styles.specValue}>{item.meta}</Text>
+                </View>
+              ) : null}
+
+              {raw.brandName || (isProduct && item.subtitle && item.subtitle.includes('|')) ? (
                 <View style={styles.specItem}>
                   <Text style={styles.specLabel}>Brand</Text>
                   <Text style={styles.specValue}>{raw.brandName || item.subtitle.split('|')[1]?.trim()}</Text>
@@ -178,7 +221,7 @@ const ListCard = ({ item, onPress, onNavigateDetail }) => {
 
               {item.amount ? (
                 <View style={styles.specItem}>
-                  <Text style={styles.specLabel}>Selling Price</Text>
+                  <Text style={styles.specLabel}>{isProduct ? 'Selling Price' : 'Amount'}</Text>
                   <Text style={[styles.specValue, { color: colors.primary, fontWeight: '800' }]}>{item.amount}</Text>
                 </View>
               ) : null}
@@ -233,7 +276,9 @@ const ListCard = ({ item, onPress, onNavigateDetail }) => {
                 style={[styles.openDetailBtn, isNavigating && { opacity: 0.6 }]}
                 activeOpacity={0.8}
               >
-                <Text style={styles.openDetailText}>Open Full Product Details</Text>
+                <Text style={styles.openDetailText}>
+                  {isProduct ? 'Open Full Product Details' : 'Open Full Details'}
+                </Text>
                 <ExternalLink size={14} color="#ffffff" />
               </TouchableOpacity>
             ) : null}

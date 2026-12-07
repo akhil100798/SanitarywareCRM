@@ -46,8 +46,21 @@ public class BoqImportServiceImpl implements BoqImportService {
 
     private final ProductRepository productRepository;
 
-    private static final Pattern SKU_PATTERN = Pattern.compile("(?i)\\b([A-Z0-9]{2,5}[-_]?[0-9A-Z]{3,10})\\b");
-    private static final Pattern QTY_PATTERN = Pattern.compile("(?i)\\b(\\d{1,5})\\s*(?:nos|pcs|pieces|units|qty|pk|set)?\\b");
+    // Require either an explicit separator (-/_) with digits/codes or mixed alpha+digit SKU token
+    // so ordinary English words like "RIMLESS" or "CLASS" are never misclassified as SKUs.
+    private static final Pattern SKU_PATTERN = Pattern.compile(
+            "(?i)\\b(?:(?=\\S*\\d)[A-Z0-9]{2,6}[-_][A-Z0-9]{1,10}|(?=\\S*\\d)(?=\\S*[A-Z])[A-Z0-9]{4,14})\\b");
+    private static final Pattern LEADING_INDEX_PATTERN = Pattern.compile("^\\s*\\d{1,3}[\\.)\\-:]\\s+");
+    private static final Pattern EXPLICIT_QTY_LABEL_PATTERN = Pattern.compile(
+            "(?i)(?:\\bqty\\b|\\bquantity\\b)\\s*[:=\\-]?\\s*(\\d{1,5})(?:\\s*(?:nos|pcs|pieces|units|pk|sets?))?\\b");
+    private static final Pattern UNIT_QTY_PATTERN = Pattern.compile(
+            "(?i)\\b(\\d{1,5})\\s*(?:nos|pcs|pieces|units|pk|sets?)\\b");
+    private static final Pattern TRAILING_QTY_STRIP_PATTERN = Pattern.compile(
+            "(?i)(?:[-–—,\\s]*(?:\\bqty\\b|\\bquantity\\b)\\s*[:=\\-]?\\s*\\d{1,5}(?:\\s*(?:nos|pcs|pieces|units|pk|sets?))?\\b|\\s+\\b\\d{1,5}\\s*(?:nos|pcs|pieces|units|pk|sets?)\\b)");
+    private static final Set<String> MATCH_STOPWORDS = Set.of(
+            "the", "with", "for", "and", "or", "of", "in", "set", "pcs", "nos", "pieces",
+            "units", "qty", "quantity", "price", "rate", "mrp", "rs", "inr", "item", "no", "code"
+    );
 
     @Override
     @Transactional(readOnly = true)
@@ -67,6 +80,8 @@ public class BoqImportServiceImpl implements BoqImportService {
                 rawItems = parsePdf(file);
             } else if (isImageFile(lower)) {
                 rawItems = parseImage(file);
+            } else if (lower.endsWith(".txt")) {
+                rawItems = parseTextToRawItems(new String(file.getBytes(), StandardCharsets.UTF_8));
             } else {
                 rawItems = parseCsv(file);
             }
@@ -203,9 +218,12 @@ public class BoqImportServiceImpl implements BoqImportService {
                     item.detectedDescription = parts[1].trim();
                     item.detectedQty = 1;
                 } else {
-                    item.detectedDescription = parts[0].trim();
-                    item.detectedSku = cleanSku(parts[0]);
-                    item.detectedQty = 1;
+                    RawRequirementItem parsed = buildRawTextItem(index - 1, parts[0].trim());
+                    if (parsed == null) {
+                        index--;
+                        continue;
+                    }
+                    item = parsed;
                 }
                 items.add(item);
             }
@@ -304,33 +322,35 @@ public class BoqImportServiceImpl implements BoqImportService {
 
         int index = 1;
         for (String rawLine : lines) {
-            String line = rawLine.trim();
-            if (line.length() < 3 || isNoiseLine(line)) continue;
-
-            RawRequirementItem item = new RawRequirementItem();
-            item.rowIndex = index++;
-            item.rawLine = line;
-
-            Matcher skuMatcher = SKU_PATTERN.matcher(line);
-            if (skuMatcher.find()) {
-                item.detectedSku = skuMatcher.group(1).trim().toUpperCase(Locale.ROOT);
-            }
-
-            Matcher qtyMatcher = QTY_PATTERN.matcher(line);
-            if (qtyMatcher.find()) {
-                try {
-                    item.detectedQty = Math.max(1, Integer.parseInt(qtyMatcher.group(1)));
-                } catch (Exception ignored) {
-                    item.detectedQty = 1;
-                }
-            } else {
-                item.detectedQty = 1;
-            }
-
-            item.detectedDescription = line;
+            RawRequirementItem item = buildRawTextItem(index, rawLine);
+            if (item == null) continue;
+            index++;
             items.add(item);
         }
         return items;
+    }
+
+    private RawRequirementItem buildRawTextItem(int rowIndex, String rawLine) {
+        String line = rawLine != null ? rawLine.trim() : "";
+        if (line.length() < 3 || isNoiseLine(line)) return null;
+
+        RawRequirementItem item = new RawRequirementItem();
+        item.rowIndex = rowIndex;
+        item.rawLine = line;
+
+        String lineWithoutIndex = LEADING_INDEX_PATTERN.matcher(line).replaceFirst("").trim();
+
+        Matcher skuMatcher = SKU_PATTERN.matcher(lineWithoutIndex);
+        if (skuMatcher.find()) {
+            item.detectedSku = skuMatcher.group(0).trim().toUpperCase(Locale.ROOT);
+        }
+
+        item.detectedQty = extractQuantity(lineWithoutIndex);
+        String cleanedDesc = TRAILING_QTY_STRIP_PATTERN.matcher(lineWithoutIndex).replaceAll(" ")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        item.detectedDescription = cleanedDesc.isBlank() ? lineWithoutIndex : cleanedDesc;
+        return item;
     }
 
     private BoqImportResponseDTO matchAgainstCatalog(String fileName, List<RawRequirementItem> rawItems) {
@@ -357,6 +377,10 @@ public class BoqImportServiceImpl implements BoqImportService {
             for (Product p : productRepository.findByStoreIdAndSkuIn(storeId, candidateSkus)) {
                 skuMap.put(p.getSku().toUpperCase(Locale.ROOT), p);
             }
+        }
+        List<Product> storeProducts = productRepository.findByStoreId(storeId);
+        if (storeProducts == null) {
+            storeProducts = List.of();
         }
 
         for (RawRequirementItem raw : rawItems) {
@@ -394,24 +418,30 @@ public class BoqImportServiceImpl implements BoqImportService {
                 }
             }
 
-            // If still unmatched, attempt fuzzy / keyword matching
+            // If still unmatched, attempt store-scoped normalized token & fuzzy matching
             if (matchedProduct == null && raw.detectedDescription != null && !raw.detectedDescription.isBlank()) {
-                String cleanQuery = cleanKeywords(raw.detectedDescription);
-                if (!cleanQuery.isBlank()) {
-                    Page<Product> searchResults = productRepository.findAll(
-                            ProductSpecification.withFilters(ProductFilterDTO.builder().query(cleanQuery).build(), storeId),
-                            PageRequest.of(0, 5));
-                    if (!searchResults.isEmpty()) {
-                        matchedProduct = searchResults.getContent().get(0);
-                        match.setMatchStatus("FUZZY_MATCH");
-                        fuzzy++;
-
-                        List<BoqItemCandidateDTO> candidates = new ArrayList<>();
-                        for (Product cand : searchResults.getContent()) {
-                            candidates.add(toCandidateDto(cand));
+                List<Product> fuzzyMatches = findFuzzyCandidates(raw.detectedDescription, storeProducts);
+                if (fuzzyMatches.isEmpty() && storeProducts.isEmpty()) {
+                    String cleanQuery = cleanKeywords(raw.detectedDescription);
+                    if (!cleanQuery.isBlank()) {
+                        Page<Product> searchResults = productRepository.findAll(
+                                ProductSpecification.withFilters(ProductFilterDTO.builder().query(cleanQuery).build(), storeId),
+                                PageRequest.of(0, 5));
+                        if (searchResults != null && !searchResults.isEmpty()) {
+                            fuzzyMatches = searchResults.getContent();
                         }
-                        match.setCandidateOptions(candidates);
                     }
+                }
+                if (!fuzzyMatches.isEmpty()) {
+                    matchedProduct = fuzzyMatches.get(0);
+                    match.setMatchStatus("FUZZY_MATCH");
+                    fuzzy++;
+
+                    List<BoqItemCandidateDTO> candidates = new ArrayList<>();
+                    for (Product cand : fuzzyMatches) {
+                        candidates.add(toCandidateDto(cand));
+                    }
+                    match.setCandidateOptions(candidates);
                 }
             }
 
@@ -504,12 +534,119 @@ public class BoqImportServiceImpl implements BoqImportService {
         };
     }
 
+    private int extractQuantity(String line) {
+        Matcher explicitMatcher = EXPLICIT_QTY_LABEL_PATTERN.matcher(line);
+        if (explicitMatcher.find()) {
+            try {
+                return Math.max(1, Integer.parseInt(explicitMatcher.group(1)));
+            } catch (Exception ignored) {
+                return 1;
+            }
+        }
+        Matcher unitMatcher = UNIT_QTY_PATTERN.matcher(line);
+        if (unitMatcher.find()) {
+            try {
+                return Math.max(1, Integer.parseInt(unitMatcher.group(1)));
+            } catch (Exception ignored) {
+                return 1;
+            }
+        }
+        return 1;
+    }
+
+    private List<Product> findFuzzyCandidates(String rawDescription, List<Product> storeProducts) {
+        if (storeProducts == null || storeProducts.isEmpty()) {
+            return List.of();
+        }
+        String normalizedQuery = normalizeText(rawDescription);
+        List<String> queryTokens = tokenizeNormalized(normalizedQuery);
+        if (queryTokens.isEmpty()) {
+            return List.of();
+        }
+        Set<String> queryTokenSet = new LinkedHashSet<>(queryTokens);
+        int minOverlap = queryTokenSet.size() == 1 ? 1 : 2;
+
+        record ScoredProduct(Product product, double score) {}
+        List<ScoredProduct> scored = new ArrayList<>();
+
+        for (Product product : storeProducts) {
+            if (Boolean.FALSE.equals(product.getIsActive())) {
+                continue;
+            }
+            String productText = String.join(" ",
+                    product.getName() != null ? product.getName() : "",
+                    product.getSku() != null ? product.getSku() : "",
+                    product.getSize() != null ? product.getSize() : "",
+                    product.getBrand() != null && product.getBrand().getName() != null ? product.getBrand().getName() : "",
+                    product.getCategory() != null && product.getCategory().getName() != null ? product.getCategory().getName() : "");
+            String normalizedName = normalizeText(product.getName());
+            String normalizedCandidate = normalizeText(productText);
+            if (normalizedCandidate.isBlank()) {
+                continue;
+            }
+
+            List<String> candidateTokens = tokenizeNormalized(normalizedCandidate);
+            Set<String> candidateSet = new HashSet<>(candidateTokens);
+            int overlap = 0;
+            for (String token : queryTokenSet) {
+                if (candidateSet.contains(token) || candidateTokens.stream().anyMatch(ct -> ct.startsWith(token) || token.startsWith(ct))) {
+                    overlap++;
+                }
+            }
+            if (overlap < minOverlap) {
+                continue;
+            }
+
+            double queryRecall = (double) overlap / queryTokenSet.size();
+            double unionSize = new HashSet<>(queryTokenSet).size() + candidateSet.size() - Math.min(overlap, candidateSet.size());
+            double jaccard = unionSize > 0 ? (double) overlap / unionSize : 0.0;
+            double score = (queryRecall * 0.7) + (jaccard * 0.3);
+
+            if (!normalizedName.isBlank() && (normalizedName.equals(normalizedQuery)
+                    || normalizedName.contains(normalizedQuery)
+                    || normalizedQuery.contains(normalizedName))) {
+                score += 0.35;
+            }
+
+            if (queryRecall >= 0.45 || score >= 0.5) {
+                scored.add(new ScoredProduct(product, score));
+            }
+        }
+
+        scored.sort((a, b) -> Double.compare(b.score(), a.score()));
+        List<Product> results = new ArrayList<>();
+        for (int i = 0; i < Math.min(5, scored.size()); i++) {
+            results.add(scored.get(i).product());
+        }
+        return results;
+    }
+
+    private String normalizeText(String text) {
+        if (text == null) return "";
+        return text.toLowerCase(Locale.ROOT)
+                .replaceAll("[\\(\\)\\[\\]\\{\\}\\/\\\\\\.,:;\\-_\"']", " ")
+                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+    }
+
+    private List<String> tokenizeNormalized(String normalized) {
+        if (normalized == null || normalized.isBlank()) return List.of();
+        List<String> tokens = new ArrayList<>();
+        for (String tok : normalized.split("\\s+")) {
+            if (!tok.isBlank() && !MATCH_STOPWORDS.contains(tok)) {
+                tokens.add(tok);
+            }
+        }
+        return tokens;
+    }
+
     private String cleanSku(String text) {
         if (text == null) return null;
         String trimmed = text.trim();
         Matcher m = SKU_PATTERN.matcher(trimmed);
         if (m.find()) {
-            return m.group(1).trim().toUpperCase(Locale.ROOT);
+            return m.group(0).trim().toUpperCase(Locale.ROOT);
         }
         return trimmed.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
     }

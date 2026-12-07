@@ -10,10 +10,18 @@ export const ScalePressable = ({
   onPress,
   disabled,
   style,
+  containerStyle,
   scaleTo = 0.97,
   ...rest
 }) => {
   const scale = useRef(new Animated.Value(1)).current;
+  const flat = StyleSheet.flatten(style) || {};
+  const outerLayout = {};
+  if (flat.flex !== undefined) outerLayout.flex = flat.flex;
+  if (flat.flexGrow !== undefined) outerLayout.flexGrow = flat.flexGrow;
+  if (flat.flexShrink !== undefined) outerLayout.flexShrink = flat.flexShrink;
+  if (flat.flexBasis !== undefined) outerLayout.flexBasis = flat.flexBasis;
+  if (flat.alignSelf !== undefined) outerLayout.alignSelf = flat.alignSelf;
 
   const animateTo = (value) => {
     Animated.spring(scale, {
@@ -30,6 +38,7 @@ export const ScalePressable = ({
       onPress={onPress}
       onPressIn={() => !disabled && animateTo(scaleTo)}
       onPressOut={() => animateTo(1)}
+      style={[outerLayout, containerStyle]}
       {...rest}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
