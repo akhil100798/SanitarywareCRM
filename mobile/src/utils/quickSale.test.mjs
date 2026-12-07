@@ -6,7 +6,8 @@ import {
   calculateQuickSaleTotals,
   createQuickSaleCartStore,
   formatWhatsAppBillMessage,
-  mapQuickSalePaymentMethod
+  mapQuickSalePaymentMethod,
+  reconcileReceiptTotals
 } from './quickSale.js';
 
 test('mapQuickSalePaymentMethod maps POS chips to backend PaymentMethod enum', () => {
@@ -37,14 +38,39 @@ test('calculateQuickSaleLine and calculateQuickSaleTotals compute GST breakdown 
   assert.equal(noDiscount.sgstAmount, 2100);
   assert.equal(noDiscount.grandTotal, 29200);
 
-  // Discount proportionally reduces taxable amount and tax
+  // Document-level retail discount matches Order.calculateTotal() & calculateDocumentTotals():
+  // GST is calculated on line subtotals before subtracting the flat document discount.
   const withDiscount = calculateQuickSaleTotals(items, 2500);
   assert.equal(withDiscount.discountAmount, 2500);
   assert.equal(withDiscount.taxableAmount, 22500);
-  assert.equal(withDiscount.totalTax, 3780);
-  assert.equal(withDiscount.cgstAmount, 1890);
-  assert.equal(withDiscount.sgstAmount, 1890);
-  assert.equal(withDiscount.grandTotal, 26280);
+  assert.equal(withDiscount.totalTax, 4200);
+  assert.equal(withDiscount.cgstAmount, 2100);
+  assert.equal(withDiscount.sgstAmount, 2100);
+  assert.equal(withDiscount.effectiveTaxPercentage, 16.8);
+  assert.equal(withDiscount.grandTotal, 26700);
+
+  // QA regression case: INR 824 @ 18% GST - INR 24 retail discount == INR 948.32 (0.00 delta vs backend)
+  const qaTotals = calculateQuickSaleTotals(
+    [{ id: 9, name: 'QA Fixture', unitPrice: 824, quantity: 1, gstRate: 18 }],
+    24
+  );
+  assert.equal(qaTotals.subtotal, 824);
+  assert.equal(qaTotals.totalTax, 148.32);
+  assert.equal(qaTotals.discountAmount, 24);
+  assert.equal(qaTotals.grandTotal, 948.32);
+
+  // Authoritative server order values reconcile receipt breakdown cleanly
+  const reconciled = reconcileReceiptTotals(qaTotals, {
+    subtotal: 824,
+    taxAmount: 148.32,
+    discount: 24,
+    taxPercentage: 18,
+    total: 948.32
+  });
+  assert.equal(reconciled.grandTotal, 948.32);
+  assert.equal(reconciled.totalTax, 148.32);
+  assert.equal(reconciled.cgstAmount, 74.16);
+  assert.equal(reconciled.sgstAmount, 74.16);
 });
 
 test('formatWhatsAppBillMessage and buildWhatsAppBillUrl produce valid encoded WhatsApp payload', () => {

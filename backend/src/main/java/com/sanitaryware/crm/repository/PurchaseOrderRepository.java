@@ -63,6 +63,23 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
         String getDistributorName();
     }
 
+    interface ProductSupplierInfo {
+        Long getProductId();
+        Long getDistributorId();
+        String getDistributorName();
+    }
+
+    @Query("SELECT poi.product.id AS productId, poi.purchaseOrder.distributor.id AS distributorId, " +
+           "poi.purchaseOrder.distributor.name AS distributorName FROM PurchaseOrderItem poi " +
+           "WHERE poi.purchaseOrder.storeId = :storeId AND poi.product.id IN :productIds " +
+           "AND poi.purchaseOrder.orderDate = (SELECT MAX(p2.purchaseOrder.orderDate) FROM PurchaseOrderItem p2 " +
+           "WHERE p2.purchaseOrder.storeId = :storeId AND p2.product.id = poi.product.id) " +
+           "AND poi.id = (SELECT MAX(p3.id) FROM PurchaseOrderItem p3 WHERE p3.purchaseOrder.storeId = :storeId " +
+           "AND p3.product.id = poi.product.id AND p3.purchaseOrder.orderDate = poi.purchaseOrder.orderDate)")
+    List<ProductSupplierInfo> findLatestSuppliersForProductsByStoreId(
+            @org.springframework.data.repository.query.Param("storeId") Long storeId,
+            @org.springframework.data.repository.query.Param("productIds") java.util.Collection<Long> productIds);
+
     @Query("SELECT poi.purchaseOrder.distributor.id AS distributorId, poi.purchaseOrder.distributor.name AS distributorName " +
            "FROM PurchaseOrderItem poi WHERE poi.product.id = :productId ORDER BY poi.purchaseOrder.orderDate DESC")
     List<DistributorSupplierInfo> findRecentSuppliersForProduct(@org.springframework.data.repository.query.Param("productId") Long productId, Pageable pageable);

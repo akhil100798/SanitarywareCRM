@@ -193,7 +193,7 @@ const BrandListPage = () => {
                                                     <button
                                                         type="button"
                                                         onClick={() => setHistoryBrand(brand)}
-                                                        className="p-1.5 text-slate-500 hover:text-[#0F766E] transition-colors rounded-lg hover:bg-[#F0FDFA]"
+                                                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-500 hover:text-[#0F766E] transition-colors rounded-lg hover:bg-[#F0FDFA] sm:min-h-[36px] sm:min-w-[36px]"
                                                         title="Catalog Version History"
                                                         aria-label={`Catalog version history for ${brand.name}`}
                                                     >
@@ -202,7 +202,7 @@ const BrandListPage = () => {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleEdit(brand)}
-                                                        className="p-1.5 text-slate-500 hover:text-[#0F766E] transition-colors rounded-lg hover:bg-[#F0FDFA]"
+                                                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-500 hover:text-[#0F766E] transition-colors rounded-lg hover:bg-[#F0FDFA] sm:min-h-[36px] sm:min-w-[36px]"
                                                         title="Edit Brand"
                                                         aria-label={`Edit brand ${brand.name}`}
                                                     >
@@ -211,7 +211,7 @@ const BrandListPage = () => {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDelete(brand.id)}
-                                                        className="p-1.5 text-slate-500 hover:text-[#DC2626] transition-colors rounded-lg hover:bg-[#FEF2F2]"
+                                                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-500 hover:text-[#DC2626] transition-colors rounded-lg hover:bg-[#FEF2F2] sm:min-h-[36px] sm:min-w-[36px]"
                                                         title="Delete Brand"
                                                         aria-label={`Delete brand ${brand.name}`}
                                                     >

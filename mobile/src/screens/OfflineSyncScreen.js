@@ -292,7 +292,9 @@ const OfflineSyncScreen = ({ navigation }) => {
 
             {/* Queue Actions Header */}
             <View style={styles.queueHeaderRow}>
-              <Text style={styles.queueTitle}>Pending Outbox ({queue.length})</Text>
+              <Text style={styles.queueTitle}>
+                Pending Outbox ({queue.filter((i) => (i.syncStatus || i.status) !== 'SYNCED').length})
+              </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <TouchableOpacity
                   onPress={handleSyncOutbox}

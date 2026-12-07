@@ -89,22 +89,27 @@ const ProfileSettingsScreen = ({ navigation }) => {
       />
       <ScrollView contentContainerStyle={styles.container}>
         {/* User Profile Card */}
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           <View style={styles.userCardRow}>
-            <View style={styles.avatarWrap}>
-              <User color={colors.primary} size={28} strokeWidth={2.2} />
+            <View style={[styles.avatarWrap, { backgroundColor: themeColors.primarySubtle, borderColor: themeColors.infoBorder || themeColors.border }]}>
+              <User color={themeColors.primary} size={28} strokeWidth={2.2} />
             </View>
             <View style={styles.userInfo}>
-              <Text style={styles.userName}>
+              <Text style={[styles.userName, { color: themeColors.text }]}>
                 {user?.fullName || user?.username || 'Authenticated User'}
               </Text>
               <View style={styles.emailRow}>
-                <Mail color={colors.muted} size={13} />
-                <Text style={styles.userEmail}>{user?.email || user?.username || 'No email'}</Text>
+                <Mail color={themeColors.muted} size={13} />
+                <Text style={[styles.userEmail, { color: themeColors.muted }]}>{user?.email || user?.username || 'No email'}</Text>
               </View>
               <View style={styles.roleWrap}>
                 <StatusPill label={role} status={role} type="info" size="sm" />
               </View>
+              {user?.storeName ? (
+                <Text style={[styles.userEmail, { color: themeColors.primary, fontWeight: '700' }]}>
+                  Active store: {user.storeName}{user.storeId ? ` (#${user.storeId})` : ''}
+                </Text>
+              ) : null}
             </View>
           </View>
         </View>
@@ -141,86 +146,96 @@ const ProfileSettingsScreen = ({ navigation }) => {
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => navigation.navigate('OfflineSync')}
-          style={[styles.card, styles.interactiveCard]}
+          style={[
+            styles.card,
+            styles.interactiveCard,
+            { backgroundColor: themeColors.surface, borderColor: themeColors.border }
+          ]}
         >
           <View style={styles.cardHeaderRow}>
-            <View style={[styles.iconWrap, pendingQueueCount > 0 && styles.iconWrapPending]}>
+            <View
+              style={[
+                styles.iconWrap,
+                { backgroundColor: themeColors.primarySubtle, borderColor: themeColors.border },
+                pendingQueueCount > 0 && { backgroundColor: themeColors.warningBg || colors.warningBg, borderColor: themeColors.warningBorder || colors.warningBorder }
+              ]}
+            >
               <CloudOff
-                color={pendingQueueCount > 0 ? colors.warning : colors.primary}
+                color={pendingQueueCount > 0 ? (themeColors.warning || colors.warning) : themeColors.primary}
                 size={20}
               />
             </View>
             <View style={styles.cardHeaderTextWrap}>
               <View style={styles.titleWithBadge}>
-                <Text style={styles.cardSectionTitle}>Offline Outbox & Sync</Text>
+                <Text style={[styles.cardSectionTitle, { color: themeColors.text }]}>Offline Outbox & Sync</Text>
                 {pendingQueueCount > 0 && (
                   <StatusPill label={`${pendingQueueCount} queued`} type="warning" size="sm" />
                 )}
               </View>
-              <Text style={styles.cardSectionSub}>
+              <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>
                 {pendingQueueCount > 0
                   ? 'Pending quotations awaiting network connection'
                   : 'All offline records synchronized with server'}
               </Text>
             </View>
-            <ArrowRight color={colors.muted} size={16} />
+            <ArrowRight color={themeColors.muted} size={16} />
           </View>
         </TouchableOpacity>
 
         {/* API Connection & Network Status Card */}
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           <View style={styles.cardHeaderRow}>
-            <View style={styles.iconWrap}>
-              <Activity color={colors.primary} size={20} />
+            <View style={[styles.iconWrap, { backgroundColor: themeColors.primarySubtle, borderColor: themeColors.border }]}>
+              <Activity color={themeColors.primary} size={20} />
             </View>
             <View style={styles.cardHeaderTextWrap}>
-              <Text style={styles.cardSectionTitle}>API Connection Status</Text>
-              <Text style={styles.cardSectionSub}>Active REST endpoint gateway</Text>
+              <Text style={[styles.cardSectionTitle, { color: themeColors.text }]}>API Connection Status</Text>
+              <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>Active REST endpoint gateway</Text>
             </View>
-            <View style={styles.connectedBadge}>
-              <CheckCircle2 color={colors.success} size={12} />
-              <Text style={styles.connectedBadgeText}>Active</Text>
+            <View style={[styles.connectedBadge, isDark && { backgroundColor: 'rgba(16,185,129,0.16)', borderColor: 'rgba(16,185,129,0.4)' }]}>
+              <CheckCircle2 color={themeColors.success || colors.success} size={12} />
+              <Text style={[styles.connectedBadgeText, { color: themeColors.success || colors.success }]}>Active</Text>
             </View>
           </View>
 
-          <View style={styles.infoRow}>
-            <Globe color={colors.muted} size={14} />
-            <Text numberOfLines={1} style={styles.infoLabel}>Endpoint Base URL:</Text>
-            <Text numberOfLines={1} style={styles.infoValue}>
+          <View style={[styles.infoRow, { borderTopColor: themeColors.borderLight, alignItems: 'flex-start' }]}>
+            <Globe color={themeColors.muted} size={14} style={{ marginTop: 2 }} />
+            <Text numberOfLines={1} style={[styles.infoLabel, { color: themeColors.muted }]}>Endpoint Base URL:</Text>
+            <Text numberOfLines={2} style={[styles.infoValue, { color: themeColors.text }]}>
               {API_BASE_URL || 'http://10.0.2.2:8081/api'}
             </Text>
           </View>
         </View>
 
         {/* App Version & Build Information Card */}
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: themeColors.surface, borderColor: themeColors.border }]}>
           <View style={styles.cardHeaderRow}>
-            <View style={styles.iconWrap}>
-              <Info color={colors.primary} size={20} />
+            <View style={[styles.iconWrap, { backgroundColor: themeColors.primarySubtle, borderColor: themeColors.border }]}>
+              <Info color={themeColors.primary} size={20} />
             </View>
             <View style={styles.cardHeaderTextWrap}>
-              <Text style={styles.cardSectionTitle}>Application Details</Text>
-              <Text style={styles.cardSectionSub}>Sanitaryware CRM Mobile Edition</Text>
+              <Text style={[styles.cardSectionTitle, { color: themeColors.text }]}>Application Details</Text>
+              <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>Sanitaryware CRM Mobile Edition</Text>
             </View>
           </View>
 
-          <View style={styles.metaGrid}>
+          <View style={[styles.metaGrid, { borderTopColor: themeColors.borderLight }]}>
             <View style={styles.metaRow}>
-              <Smartphone color={colors.muted} size={14} />
-              <Text style={styles.metaLabel}>Platform:</Text>
-              <Text style={styles.metaValue}>{Platform.OS.toUpperCase()}</Text>
+              <Smartphone color={themeColors.muted} size={14} />
+              <Text style={[styles.metaLabel, { color: themeColors.muted }]}>Platform:</Text>
+              <Text style={[styles.metaValue, { color: themeColors.text }]}>{Platform.OS.toUpperCase()}</Text>
             </View>
 
             <View style={styles.metaRow}>
-              <Shield color={colors.muted} size={14} />
-              <Text style={styles.metaLabel}>Release Version:</Text>
+              <Shield color={themeColors.muted} size={14} />
+              <Text style={[styles.metaLabel, { color: themeColors.muted }]}>Release Version:</Text>
               <StatusPill label={APP_VERSION} type="neutral" size="sm" />
             </View>
 
             <View style={styles.metaRow}>
-              <CheckCircle2 color={colors.muted} size={14} />
-              <Text style={styles.metaLabel}>Security:</Text>
-              <Text style={styles.metaValue}>JWT + Secure Storage</Text>
+              <CheckCircle2 color={themeColors.muted} size={14} />
+              <Text style={[styles.metaLabel, { color: themeColors.muted }]}>Security:</Text>
+              <Text style={[styles.metaValue, { color: themeColors.text }]}>JWT + Secure Storage</Text>
             </View>
           </View>
         </View>
@@ -229,10 +244,13 @@ const ProfileSettingsScreen = ({ navigation }) => {
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={handleSignOut}
-          style={styles.signOutBtn}
+          style={[
+            styles.signOutBtn,
+            isDark && { backgroundColor: 'rgba(239,68,68,0.14)', borderColor: 'rgba(239,68,68,0.45)' }
+          ]}
         >
-          <LogOut color={colors.danger} size={16} />
-          <Text style={styles.signOutBtnText}>Sign Out</Text>
+          <LogOut color={themeColors.danger || colors.danger} size={16} />
+          <Text style={[styles.signOutBtnText, { color: themeColors.danger || colors.danger }]}>Sign Out</Text>
         </TouchableOpacity>
       </ScrollView>
     </Screen>

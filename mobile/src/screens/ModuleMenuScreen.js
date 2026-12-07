@@ -36,7 +36,7 @@ const SECTIONS = [
         icon: Zap,
         isTab: true,
         screen: 'QuickSale',
-        roles: ['ADMIN', 'MANAGER', 'SALES']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES']
       },
       {
         key: 'orders',
@@ -44,7 +44,7 @@ const SECTIONS = [
         title: 'Orders & Fulfillment',
         subtitle: 'Strict state tracking & GST tax invoices',
         icon: ShoppingCart,
-        roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
       },
       {
         key: 'quotations',
@@ -52,7 +52,7 @@ const SECTIONS = [
         title: 'Quotations & BOQ Scanner',
         subtitle: 'Estimates, OCR contractor note matching',
         icon: FileText,
-        roles: ['ADMIN', 'MANAGER', 'SALES']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES']
       },
       {
         key: 'paymentLedger',
@@ -61,7 +61,7 @@ const SECTIONS = [
         icon: CreditCard,
         isDirectScreen: true,
         screen: 'PaymentLedger',
-        roles: ['ADMIN', 'MANAGER', 'SALES']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES']
       }
     ]
   },
@@ -75,7 +75,7 @@ const SECTIONS = [
         icon: Truck,
         isDirectScreen: true,
         screen: 'Distributors',
-        roles: ['ADMIN', 'MANAGER', 'WAREHOUSE']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'WAREHOUSE']
       },
       {
         key: 'stockReceive',
@@ -84,7 +84,7 @@ const SECTIONS = [
         icon: Boxes,
         isDirectScreen: true,
         screen: 'StockReceive',
-        roles: ['ADMIN', 'MANAGER', 'WAREHOUSE']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'WAREHOUSE']
       },
       {
         key: 'brands',
@@ -92,7 +92,7 @@ const SECTIONS = [
         title: 'Brands & PDF Catalogs',
         subtitle: 'Showroom brand portfolio & pricelists',
         icon: Tags,
-        roles: ['ADMIN', 'MANAGER', 'SALES']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES']
       },
       {
         key: 'categories',
@@ -100,7 +100,7 @@ const SECTIONS = [
         title: 'Categories',
         subtitle: 'Product taxonomy & tree',
         icon: FolderTree,
-        roles: ['ADMIN', 'MANAGER', 'SALES']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES']
       },
       {
         key: 'distributorPayments',
@@ -108,7 +108,7 @@ const SECTIONS = [
         title: 'Distributor Payments',
         subtitle: 'Settlements made to suppliers',
         icon: ReceiptIndianRupee,
-        roles: ['ADMIN', 'MANAGER']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER']
       }
     ]
   },
@@ -122,7 +122,7 @@ const SECTIONS = [
         icon: BarChart3,
         isDirectScreen: true,
         screen: 'Reports',
-        roles: ['ADMIN', 'MANAGER']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER']
       },
       {
         key: 'offlineSync',
@@ -131,7 +131,7 @@ const SECTIONS = [
         icon: CloudOff,
         isDirectScreen: true,
         screen: 'OfflineSync',
-        roles: ['ADMIN', 'MANAGER', 'SALES']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES']
       },
       {
         key: 'notifications',
@@ -140,7 +140,7 @@ const SECTIONS = [
         icon: Bell,
         isDirectScreen: true,
         screen: 'Notifications',
-        roles: ['ADMIN', 'MANAGER']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER']
       },
       {
         key: 'settings',
@@ -148,7 +148,7 @@ const SECTIONS = [
         title: 'Company Settings',
         subtitle: 'Showroom profile & tax configuration',
         icon: Settings,
-        roles: ['ADMIN', 'MANAGER']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER']
       },
       {
         key: 'profileSettings',
@@ -157,7 +157,7 @@ const SECTIONS = [
         icon: UserCheck,
         isDirectScreen: true,
         screen: 'ProfileSettings',
-        roles: ['ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
+        roles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE']
       }
     ]
   }

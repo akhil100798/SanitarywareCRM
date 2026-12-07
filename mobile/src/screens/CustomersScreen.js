@@ -96,7 +96,8 @@ const CustomersScreen = ({ navigation }) => {
   const handleWhatsApp = async (customer) => {
     const digits = normalizeIndianWhatsAppDigits(customer.phoneNumber);
     if (!digits) return;
-    const text = encodeURIComponent(`Hello ${customer.name || ''}, greetings from HydroSleek Sanitaryware!`);
+    const storeName = user?.storeName || 'Sanitaryware CRM';
+    const text = encodeURIComponent(`Hello ${customer.name || ''}, greetings from ${storeName}!`);
     try {
       await Linking.openURL(`https://wa.me/${digits}?text=${text}`);
     } catch {

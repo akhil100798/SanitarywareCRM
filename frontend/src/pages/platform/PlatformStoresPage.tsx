@@ -605,7 +605,7 @@ const PlatformStoresPage: React.FC = () => {
                                 type="button"
                                 onClick={() => setEditingStore(null)}
                                 aria-label="Close edit store dialog"
-                                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 sm:min-h-[36px] sm:min-w-[36px]"
                             >
                                 <X size={18} aria-hidden="true" />
                             </button>
@@ -706,7 +706,7 @@ const PlatformStoresPage: React.FC = () => {
                                 type="button"
                                 onClick={() => setOwnerTargetStore(null)}
                                 aria-label="Close add owner dialog"
-                                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 sm:min-h-[36px] sm:min-w-[36px]"
                             >
                                 <X size={18} aria-hidden="true" />
                             </button>

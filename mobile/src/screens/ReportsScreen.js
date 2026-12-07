@@ -22,6 +22,7 @@ import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { formatDate, formatMoney } from '../utils/formatters';
+import { canViewFinancialReports } from '../utils/roleAccess';
 import {
   normalizeBrandMarginReport,
   normalizeDeadStockReport,
@@ -45,7 +46,7 @@ const KpiCard = ({ title, value, subtitle, highlight }) => (
 
 const ReportsScreen = ({ navigation }) => {
   const { user } = useAuth();
-  const isAuthorized = ['ADMIN', 'MANAGER'].includes(user?.role);
+  const isAuthorized = canViewFinancialReports(user?.role);
 
   const [activeTab, setActiveTab] = useState('gst');
   const [loading, setLoading] = useState(true);

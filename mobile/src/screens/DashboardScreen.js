@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   RefreshControl,
   ScrollView,
@@ -101,6 +102,12 @@ const DashboardScreen = ({ navigation }) => {
     const unsub = offlineSyncManager.subscribe(syncOfflineBadge);
     return () => unsub();
   }, [loadStats, syncOfflineBadge]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadStats();
+    }, [loadStats])
+  );
 
   const salesTrend = useMemo(
     () => (canDoQuickSale ? formatDashboardSalesTrend(recentOrders) : formatDashboardSalesTrend([])),
@@ -219,6 +226,12 @@ const DashboardScreen = ({ navigation }) => {
                     icon={Zap}
                     tone={colors.primary}
                     subtitle={`${salesTrend.todayOrderCount} bills today`}
+                    onPress={() =>
+                      navigation.navigate('More', {
+                        screen: 'ModuleList',
+                        params: { resource: 'orders', title: 'Orders' }
+                      })
+                    }
                     valueNode={
                       <AnimatedCounter
                         value={salesTrend.todaySales}
@@ -235,6 +248,7 @@ const DashboardScreen = ({ navigation }) => {
                       icon={TrendingUp}
                       tone={colors.success}
                       subtitle="Collected this month"
+                      onPress={() => navigation.navigate('Reports')}
                       valueNode={
                         <AnimatedCounter
                           value={stats?.totalRevenue ?? 0}

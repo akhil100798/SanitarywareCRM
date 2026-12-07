@@ -4,11 +4,13 @@ import com.sanitaryware.crm.config.CacheConfig;
 import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.entity.CatalogVersion;
 import com.sanitaryware.crm.exception.BusinessValidationException;
 import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.exception.ResourceNotFoundException;
 import com.sanitaryware.crm.mapper.BrandMapper;
 import com.sanitaryware.crm.repository.BrandRepository;
+import com.sanitaryware.crm.repository.CatalogVersionRepository;
 import com.sanitaryware.crm.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
@@ -17,6 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -29,6 +34,7 @@ public class BrandServiceImpl implements BrandService {
     private final AuditService auditService;
     private final FileUploadService fileUploadService;
     private final StoreCacheEvictor storeCacheEvictor;
+    private final CatalogVersionRepository catalogVersionRepository;
 
     private void evictActiveBrands(Long storeId) {
         storeCacheEvictor.evictCacheEntryAfterCommit(
@@ -120,13 +126,45 @@ public class BrandServiceImpl implements BrandService {
         Brand brand = brandRepository.findByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Brand not found with id: " + id));
         String storageKey = fileUploadService.storeCatalogFile(file, "brand-catalogs/" + id);
-        brand.setCatalogFileName(org.springframework.util.StringUtils.cleanPath(file.getOriginalFilename()));
+        String cleanedFileName = org.springframework.util.StringUtils.cleanPath(
+                file.getOriginalFilename() != null ? file.getOriginalFilename() : "catalog.pdf");
+        brand.setCatalogFileName(cleanedFileName);
         brand.setCatalogStorageKey(storageKey);
         Brand savedBrand = brandRepository.save(brand);
+
+        if (catalogVersionRepository != null) {
+            String baseTag = cleanedFileName.replaceFirst("(?i)\\.pdf$", "");
+            CatalogVersion version = CatalogVersion.builder()
+                    .storeId(storeId)
+                    .brand(savedBrand)
+                    .fileName(cleanedFileName)
+                    .versionTag(savedBrand.getName() + " - " + baseTag)
+                    .sha256(computeFileSha256(file, cleanedFileName))
+                    .totalProducts(0)
+                    .createdCount(0)
+                    .updatedCount(0)
+                    .status("ACTIVE")
+                    .build();
+            catalogVersionRepository.save(version);
+        }
+
         auditService.logEvent("UPLOAD_CATALOG", "BRAND", id,
                 "Associated catalog " + savedBrand.getCatalogFileName() + " with brand " + savedBrand.getName());
         evictActiveBrands(storeId);
         return BrandMapper.toDTO(savedBrand);
+    }
+
+    private String computeFileSha256(MultipartFile file, String fallbackSeed) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = file.getBytes();
+            byte[] hash = digest.digest(bytes != null && bytes.length > 0
+                    ? bytes
+                    : fallbackSeed.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (Exception e) {
+            return String.format("%064x", fallbackSeed.hashCode());
+        }
     }
 
     @Override

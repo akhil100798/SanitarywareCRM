@@ -86,7 +86,7 @@ const ListScreen = ({ route, navigation }) => {
   const showBack = route.name === 'ModuleList';
 
   return (
-    <Screen padded={false} safeTop={false}>
+    <Screen padded={false} safeTop={true}>
       {/* Swiss Ceramic Minimalist Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -154,6 +154,7 @@ const ListScreen = ({ route, navigation }) => {
         renderItem={({ item }) => (
           <ListCard
             item={item}
+            resource={resource}
             onNavigateDetail={(id) => {
               const routeMap = {
                 customers: 'CustomerDetail',

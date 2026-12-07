@@ -39,6 +39,8 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Optional<Product> findByIdAndStoreId(Long id, Long storeId);
     List<Product> findByStoreId(Long storeId);
     @EntityGraph(attributePaths = {"brand", "category"})
+    List<Product> findByStoreIdAndStockQuantityLessThan(Long storeId, Integer threshold);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByStoreId(Long storeId, Pageable pageable);
 
     @Override

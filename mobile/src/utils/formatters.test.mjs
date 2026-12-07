@@ -18,8 +18,12 @@ test('formatMoney handles null, undefined, 0, and numeric amounts in Indian form
   assert.equal(formatMoney('50000'), 'INR 50,000');
 });
 
-test('formatDate returns formatted date or fallback dash', () => {
+test('formatDate returns formatted date, readable ISO timestamp, or fallback dash', () => {
   assert.equal(formatDate('2026-11-20'), '2026-11-20');
+  const formattedTs = formatDate('2026-12-07T08:12:34Z');
+  assert.ok(!formattedTs.includes('T'));
+  assert.match(formattedTs, /Dec/);
+  assert.match(formattedTs, /2026/);
   assert.equal(formatDate(null), '-');
   assert.equal(formatDate(''), '-');
   assert.equal(formatDate(undefined), '-');

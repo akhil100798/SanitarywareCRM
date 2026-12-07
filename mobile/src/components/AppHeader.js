@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, Moon, Sun } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 const AppHeader = ({
   title,
@@ -14,6 +15,7 @@ const AppHeader = ({
   style
 }) => {
   const { colors, isDark, toggleTheme } = useTheme();
+  const { user } = useAuth();
   const headerBg = isDark ? colors.surface : colors.primary;
   const headerBorder = isDark ? colors.border : colors.primaryDark;
   const titleColor = isDark ? colors.text : colors.white;
@@ -42,6 +44,11 @@ const AppHeader = ({
           {subtitle ? (
             <Text style={[styles.subtitle, { color: subtitleColor }]} numberOfLines={1}>
               {subtitle}
+            </Text>
+          ) : null}
+          {user?.storeName ? (
+            <Text style={[styles.storeBadge, { color: subtitleColor }]} numberOfLines={1}>
+              {user.storeName}
             </Text>
           ) : null}
         </View>
@@ -109,6 +116,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     marginTop: 1
+  },
+  storeBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 2,
+    opacity: 0.9
   },
   right: {
     flexDirection: 'row',

@@ -674,7 +674,7 @@ const ProductListPage = () => {
                                                         <button
                                                             type="button"
                                                             onClick={() => openProductDetail(activeProduct)}
-                                                            className="p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-colors"
+                                                            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-colors sm:min-h-[36px] sm:min-w-[36px]"
                                                             title="View Details"
                                                         >
                                                             <Eye size={16} />
@@ -682,7 +682,7 @@ const ProductListPage = () => {
                                                         {canManageProducts && (
                                                             <Link
                                                                 to={`/products/edit/${activeProduct.id}`}
-                                                                className="p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-colors"
+                                                                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-colors sm:min-h-[36px] sm:min-w-[36px]"
                                                                 title="Edit"
                                                             >
                                                                 <Edit size={16} />
@@ -851,7 +851,7 @@ const ProductListPage = () => {
                                                         <button
                                                             type="button"
                                                             onClick={() => openProductDetail(product)}
-                                                            className="p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-all"
+                                                            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-all sm:min-h-[36px] sm:min-w-[36px]"
                                                             title="View Details"
                                                             aria-label={`View details for ${product.name}`}
                                                         >
@@ -869,7 +869,7 @@ const ProductListPage = () => {
                                                                 </button>
                                                                 <Link
                                                                     to={`/products/edit/${product.id}`}
-                                                                    className="p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-all"
+                                                                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-teal hover:bg-slate-50 rounded-lg transition-all sm:min-h-[36px] sm:min-w-[36px]"
                                                                     title="Edit Product"
                                                                     aria-label={`Edit ${product.name}`}
                                                                 >
@@ -878,7 +878,7 @@ const ProductListPage = () => {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleDelete(product.id)}
-                                                                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-50 rounded-lg transition-all"
+                                                                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-50 rounded-lg transition-all sm:min-h-[36px] sm:min-w-[36px]"
                                                                     title="Deactivate Product"
                                                                     aria-label={`Deactivate ${product.name}`}
                                                                 >

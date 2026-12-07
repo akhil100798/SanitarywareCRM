@@ -3,6 +3,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { api } from './client';
 import { sessionStorage } from './storage';
 import { API_BASE_URL } from './config';
+import { formatDate } from '../utils/formatters';
+import { savePdfWithStorageAccessFramework } from '../utils/pdfStorage';
 
 export const resolveMediaUrl = (url) => {
   if (!url) return null;
@@ -134,28 +136,12 @@ const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
     throw new Error(`Failed to download PDF: HTTP ${downloadResult.status}`);
   }
 
-  const externalUri = `file:///sdcard/Android/data/com.sanitarywarecrm/files/${safeFileName}`;
-  try {
-    await FileSystem.copyAsync({
-      from: downloadResult.uri,
-      to: externalUri
-    });
-  } catch {
-    // Ignored if external storage is inaccessible
-  }
-
-  try {
-    await FileSystem.copyAsync({
-      from: downloadResult.uri,
-      to: `file:///sdcard/Download/${safeFileName}`
-    });
-  } catch {
-    // Ignored if /sdcard/Download is inaccessible
-  }
+  const savedUri = Platform.OS === 'android'
+    ? await savePdfWithStorageAccessFramework(FileSystem, downloadResult.uri, safeFileName)
+    : downloadResult.uri;
 
   return {
-    uri: downloadResult.uri,
-    externalUri,
+    uri: savedUri,
     fileName: safeFileName,
     status: downloadResult.status
   };
@@ -378,7 +364,7 @@ export const listServices = {
       id: item.id,
       title: item.name,
       subtitle: item.description || 'Brand',
-      meta: item.createdAt,
+      meta: formatDate(item.createdAt),
       badge: item.isActive === false ? 'Inactive' : 'Active'
     })
   },
@@ -596,15 +582,26 @@ export const productService = {
     return response.data;
   },
 
-  async pollCatalogJob(jobId, onProgress, { intervalMs = 1500, timeoutMs = 420000 } = {}) {
+  async pollCatalogJob(jobId, onProgress, { intervalMs = 1500, timeoutMs = 420000, maxConsecutiveErrors = 5 } = {}) {
     const startedAt = Date.now();
+    let consecutiveErrors = 0;
     while (Date.now() - startedAt < timeoutMs) {
-      const status = await this.getCatalogJobProgress(jobId);
-      onProgress?.(status);
-      if (status?.status === 'COMPLETED' || status?.status === 'FAILED') {
-        return status;
+      try {
+        const status = await this.getCatalogJobProgress(jobId);
+        consecutiveErrors = 0;
+        onProgress?.(status);
+        if (status?.status === 'COMPLETED' || status?.status === 'FAILED') {
+          return status;
+        }
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      } catch (err) {
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= maxConsecutiveErrors) {
+          throw err;
+        }
+        const backoffMs = Math.min(5000, intervalMs * consecutiveErrors);
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
       }
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
     throw new Error('Catalogue processing timed out. Check backend logs and try again.');
   }

@@ -1,11 +1,13 @@
 package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.entity.CatalogVersion;
 import com.sanitaryware.crm.config.StoreCacheEvictor;
 import com.sanitaryware.crm.dto.BrandDTO;
 import com.sanitaryware.crm.exception.BusinessValidationException;
 import com.sanitaryware.crm.exception.ConflictException;
 import com.sanitaryware.crm.repository.BrandRepository;
+import com.sanitaryware.crm.repository.CatalogVersionRepository;
 import com.sanitaryware.crm.security.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +37,8 @@ class BrandServiceImplTest {
     private FileUploadService fileUploadService;
     @Mock
     private StoreCacheEvictor storeCacheEvictor;
+    @Mock
+    private CatalogVersionRepository catalogVersionRepository;
     @InjectMocks
     private BrandServiceImpl brandService;
 
@@ -102,11 +106,19 @@ class BrandServiceImplTest {
         when(fileUploadService.storeCatalogFile(file, "brand-catalogs/42"))
                 .thenReturn("brand-catalogs/42/uuid.pdf");
         when(brandRepository.save(brand)).thenReturn(brand);
+        when(catalogVersionRepository.save(any(CatalogVersion.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         var saved = brandService.attachCatalog(42L, file);
 
         assertEquals("Parryware catalog.pdf", saved.getCatalogFileName());
         assertEquals("brand-catalogs/42/uuid.pdf", brand.getCatalogStorageKey());
+        verify(catalogVersionRepository).save(org.mockito.ArgumentMatchers.argThat(version ->
+                Long.valueOf(1L).equals(version.getStoreId())
+                        && brand.equals(version.getBrand())
+                        && "Parryware catalog.pdf".equals(version.getFileName())
+                        && "ACTIVE".equals(version.getStatus())
+                        && version.getSha256() != null && version.getSha256().length() == 64));
         verify(auditService).logEvent("UPLOAD_CATALOG", "BRAND", 42L,
                 "Associated catalog Parryware catalog.pdf with brand Parryware");
     }

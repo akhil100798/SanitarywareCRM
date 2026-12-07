@@ -26,6 +26,7 @@ import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { formatDate } from '../utils/formatters';
+import { canViewFinancialReports } from '../utils/roleAccess';
 
 const STATUS_FILTERS = ['ALL', 'SENT', 'SIMULATED', 'FAILED'];
 const CHANNEL_FILTERS = ['ALL', 'WHATSAPP', 'EMAIL', 'IN_APP'];
@@ -44,7 +45,7 @@ const ChannelIcon = ({ channel }) => {
 
 const NotificationsScreen = ({ navigation }) => {
   const { user } = useAuth();
-  const isAuthorized = ['ADMIN', 'MANAGER'].includes(user?.role);
+  const isAuthorized = canViewFinancialReports(user?.role);
 
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);

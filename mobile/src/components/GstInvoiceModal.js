@@ -35,7 +35,7 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
 
   if (!receipt) return null;
 
-  const { order, items = [], totals, customerName, customerPhone, paymentMethod, isOfflineDraft } = receipt;
+  const { order, items = [], totals, customerName, customerPhone, paymentMethod, storeName, isOfflineDraft } = receipt;
   const orderNumber = order?.orderNumber || (order?.id ? `ORD-${order.id}` : 'POS-DRAFT');
 
   const handleSendWhatsApp = async () => {
@@ -45,7 +45,8 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
         customerName,
         items,
         totals,
-        paymentMethod
+        paymentMethod,
+        storeName: storeName || 'HydroSleek Sanitaryware'
       });
       const url = buildWhatsAppBillUrl(customerPhone, msg);
       const canOpen = await Linking.canOpenURL(url);
@@ -198,6 +199,7 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
           <ScalePressable
             onPress={handleDownloadPdf}
             disabled={downloadingPdf || !order?.id}
+            containerStyle={{ flex: 1 }}
             style={[
               styles.secondaryBtn,
               {
@@ -212,16 +214,19 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
             ) : (
               <>
                 <Download size={15} color={colors.primary} />
-                <Text style={[styles.secondaryBtnText, { color: colors.primary }]}>Invoice PDF</Text>
+                <Text style={[styles.secondaryBtnText, { color: colors.primary }]} numberOfLines={1}>
+                  Invoice PDF
+                </Text>
               </>
             )}
           </ScalePressable>
 
           <ScalePressable
             onPress={onClose}
+            containerStyle={{ flex: 1 }}
             style={[styles.secondaryBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
           >
-            <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Done</Text>
+            <Text style={[styles.secondaryBtnText, { color: colors.text }]} numberOfLines={1}>Done</Text>
           </ScalePressable>
         </View>
       </View>
@@ -378,12 +383,14 @@ const styles = StyleSheet.create({
   },
   secondaryBtn: {
     flex: 1,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     borderWidth: 1,
     borderRadius: 10,
+    paddingHorizontal: 10,
     paddingVertical: 11
   },
   secondaryBtnText: {

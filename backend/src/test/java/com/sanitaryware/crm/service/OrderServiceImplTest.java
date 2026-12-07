@@ -506,4 +506,42 @@ class OrderServiceImplTest {
                 java.time.LocalDate.now().equals(saved.getOrderDate())
         ));
     }
+
+    @Test
+    void createOrder_QuickSaleDiscountAndGst_MatchesClientFormulaWithZeroDelta() {
+        OrderDTO dto = new OrderDTO();
+        OrderDTO.OrderItemDTO itemDto = new OrderDTO.OrderItemDTO();
+        itemDto.setProductId(1L);
+        itemDto.setQuantity(1);
+        itemDto.setUnitPrice(BigDecimal.valueOf(824));
+        dto.setItems(List.of(itemDto));
+
+        Product product = product(1L, "SKU-824", 10);
+        OrderItem item = new OrderItem();
+        item.setProduct(product);
+        item.setQuantity(1);
+        item.setUnitPrice(BigDecimal.valueOf(824));
+        item.setDiscountPercentage(BigDecimal.ZERO);
+        item.calculateLineTotal();
+
+        Order mapped = new Order();
+        mapped.setTaxPercentage(BigDecimal.valueOf(18));
+        mapped.setDiscount(BigDecimal.valueOf(24));
+        mapped.setShippingCharge(BigDecimal.ZERO);
+
+        when(orderMapper.toEntity(dto)).thenReturn(mapped);
+        when(orderRepository.findByOrderNumberAndStoreId(anyString(), eq(1L))).thenReturn(Optional.empty());
+        when(accessControlService.currentUser()).thenReturn(new User());
+        when(orderMapper.toItemEntity(any(OrderDTO.OrderItemDTO.class), any(Order.class))).thenReturn(item);
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderMapper.toDTO(any(Order.class))).thenReturn(new OrderDTO());
+
+        orderService.createOrder(dto);
+
+        verify(orderRepository).save(org.mockito.ArgumentMatchers.argThat(saved ->
+                new BigDecimal("824").compareTo(saved.getSubtotal()) == 0
+                        && new BigDecimal("148.32").compareTo(saved.getTaxAmount()) == 0
+                        && new BigDecimal("948.32").compareTo(saved.getTotal()) == 0
+        ));
+    }
 }
