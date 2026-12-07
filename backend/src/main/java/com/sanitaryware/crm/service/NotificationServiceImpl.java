@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 @Slf4j
@@ -400,80 +401,93 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     public Map<String, Object> triggerLowStockAlerts() {
         Long storeId = TenantContext.requireStoreId();
-        List<Product> lowStockProducts = productRepository.findByStoreIdAndStockQuantityLessThan(storeId, 10);
-        if (!lowStockProducts.isEmpty()) {
-            boolean mailReady = isMailConfigured();
-            LocalDateTime now = LocalDateTime.now();
-            List<NotificationDispatchLog> batchLogs = new ArrayList<>(lowStockProducts.size());
+        // Select only scalar columns to avoid hydrating 500+ Product entities with brand/category/images.
+        List<ProductRepository.LowStockSummaryRow> lowStockProducts =
+                productRepository.findLowStockSummaryByStoreId(storeId);
+        int lowStockCount = lowStockProducts != null ? lowStockProducts.size() : 0;
 
-            // Batch-persist dispatch logs instead of executing 1 HTTP-blocking SMTP + INSERT cycle per SKU
-            // so large catalogs (500+ low-stock items) never exceed mobile/client timeouts.
-            for (Product product : lowStockProducts) {
-                String subject = "LOW STOCK WARNING: " + product.getName() + " (" + product.getSku() + ")";
-                String brand = product.getBrand() != null ? product.getBrand().getName() : "General";
-                String category = product.getCategory() != null ? product.getCategory().getName() : "General";
-                int currentStock = product.getStockQuantity() != null ? product.getStockQuantity() : 0;
-
-                String body = String.format("ALERT: Warehouse inventory is critically low for the following product:\n\n" +
-                                "Product Name: %s\n" +
-                                "SKU: %s\n" +
-                                "Brand: %s\n" +
-                                "Category: %s\n" +
-                                "Current Stock: %d units (Threshold: 10 units)\n\n" +
-                                "Please place a purchase order with the distributor immediately.\n\nAutomated Inventory Monitor",
-                        product.getName(), product.getSku(), brand, category, currentStock);
-
-                batchLogs.add(NotificationDispatchLog.builder()
-                        .storeId(storeId)
-                        .channel("EMAIL")
-                        .recipient(adminNotificationEmail != null ? adminNotificationEmail : "unspecified@example.com")
-                        .subject(subject)
-                        .messageContent(body)
-                        .notificationType("LOW_STOCK")
-                        .deliveryStatus(mailReady ? "SENT" : "SIMULATED")
-                        .errorDetail(mailReady ? null : "Email service unconfigured; simulated in dev/test sandbox")
-                        .referenceId(product.getId())
-                        .referenceNumber(product.getSku())
-                        .sentAt(now)
-                        .build());
+        if (lowStockCount > 0) {
+            boolean mailReady = isMailConfigured() && adminNotificationEmail != null && !adminNotificationEmail.isBlank();
+            String recipient = adminNotificationEmail != null && !adminNotificationEmail.isBlank()
+                    ? adminNotificationEmail
+                    : "unspecified@example.com";
+            String subject = "LOW STOCK DIGEST: " + lowStockCount + " products below threshold";
+            StringBuilder summaryBody = new StringBuilder("Low stock items (<10 units):\n");
+            lowStockProducts.stream().limit(50).forEach(p -> summaryBody
+                    .append("- ").append(p.getName())
+                    .append(" (").append(p.getSku()).append("): ")
+                    .append(p.getStockQuantity() != null ? p.getStockQuantity() : 0).append(" units\n"));
+            if (lowStockCount > 50) {
+                summaryBody.append("...and ").append(lowStockCount - 50).append(" more products.");
             }
+            String digestText = summaryBody.toString();
 
-            if (mailReady && adminNotificationEmail != null && !adminNotificationEmail.isBlank()) {
-                try {
-                    SimpleMailMessage summary = new SimpleMailMessage();
-                    summary.setFrom(mailUsername);
-                    summary.setTo(adminNotificationEmail);
-                    summary.setSubject("LOW STOCK DIGEST: " + lowStockProducts.size() + " products below threshold");
-                    StringBuilder summaryBody = new StringBuilder("Low stock items (<10 units):\n");
-                    lowStockProducts.stream().limit(50).forEach(p -> summaryBody
-                            .append("- ").append(p.getName())
-                            .append(" (").append(p.getSku()).append("): ")
-                            .append(p.getStockQuantity() != null ? p.getStockQuantity() : 0).append(" units\n"));
-                    if (lowStockProducts.size() > 50) {
-                        summaryBody.append("...and ").append(lowStockProducts.size() - 50).append(" more products.");
-                    }
-                    summary.setText(summaryBody.toString());
-                    mailSender.send(summary);
-                } catch (Exception e) {
-                    log.error("Low-stock summary email dispatch failed to {}: {}", adminNotificationEmail, e.getMessage());
-                    String errMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                    for (NotificationDispatchLog entry : batchLogs) {
-                        entry.setDeliveryStatus("FAILED");
-                        entry.setErrorDetail(errMsg);
-                        entry.setSentAt(null);
-                    }
-                }
+            // Persist a single consolidated digest log row instead of N IDENTITY-generated INSERTs
+            // (Hibernate cannot batch GenerationType.IDENTITY inserts across remote DB TLS connections).
+            NotificationDispatchLog digestLog = NotificationDispatchLog.builder()
+                    .storeId(storeId)
+                    .channel("EMAIL")
+                    .recipient(recipient)
+                    .subject(subject)
+                    .messageContent(digestText)
+                    .notificationType("LOW_STOCK")
+                    .deliveryStatus(mailReady ? "QUEUED" : "SIMULATED")
+                    .errorDetail(mailReady
+                            ? null
+                            : "Email service unconfigured; simulated consolidated digest for " + lowStockCount + " low-stock SKUs")
+                    .referenceId(lowStockProducts.get(0).getId())
+                    .referenceNumber("LOW-STOCK-DIGEST-" + lowStockCount)
+                    .sentAt(mailReady ? null : LocalDateTime.now())
+                    .build();
+            NotificationDispatchLog savedLog = dispatchLogRepository.save(digestLog);
+
+            if (mailReady) {
+                Long savedLogId = savedLog != null ? savedLog.getId() : null;
+                CompletableFuture.runAsync(() ->
+                        dispatchLowStockDigestEmail(savedLogId, storeId, recipient, subject, digestText));
             }
-
-            dispatchLogRepository.saveAll(batchLogs);
         }
 
         Map<String, Object> result = new HashMap<>();
         result.put("triggeredAt", LocalDateTime.now());
         result.put("productsChecked", productRepository.countByStoreId(storeId));
-        result.put("alertsSent", lowStockProducts.size());
-        result.put("lowStockCount", lowStockProducts.size());
+        result.put("alertsSent", lowStockCount);
+        result.put("lowStockCount", lowStockCount);
         return result;
+    }
+
+    private void dispatchLowStockDigestEmail(
+            Long logId, Long storeId, String recipient, String subject, String digestText) {
+        try {
+            SimpleMailMessage summary = new SimpleMailMessage();
+            summary.setFrom(mailUsername);
+            summary.setTo(recipient);
+            summary.setSubject(subject);
+            summary.setText(digestText);
+            mailSender.send(summary);
+            updateDigestStatus(logId, storeId, "SENT", null, LocalDateTime.now());
+        } catch (Exception e) {
+            log.error("Low-stock summary email dispatch failed to {}: {}", recipient, e.getMessage());
+            String errMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            updateDigestStatus(logId, storeId, "FAILED", errMsg, null);
+        }
+    }
+
+    private void updateDigestStatus(
+            Long logId, Long storeId, String status, String errorDetail, LocalDateTime sentAt) {
+        if (logId == null) {
+            return;
+        }
+        try {
+            dispatchLogRepository.findByIdAndStoreId(logId, storeId).ifPresent(entry -> {
+                entry.setDeliveryStatus(status);
+                entry.setErrorDetail(errorDetail);
+                entry.setSentAt(sentAt);
+                dispatchLogRepository.save(entry);
+            });
+        } catch (Exception e) {
+            log.warn("Failed to update async low-stock digest status for logId={}: {}", logId, e.getMessage());
+        }
     }
 
     @Override
