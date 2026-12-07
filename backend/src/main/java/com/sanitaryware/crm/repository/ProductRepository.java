@@ -37,9 +37,21 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Optional<Product> findByBarcode(String barcode);
     Optional<Product> findByBarcodeAndStoreId(String barcode, Long storeId);
     Optional<Product> findByIdAndStoreId(Long id, Long storeId);
+    interface LowStockSummaryRow {
+        Long getId();
+        String getSku();
+        String getName();
+        Integer getStockQuantity();
+    }
+
     List<Product> findByStoreId(Long storeId);
     @EntityGraph(attributePaths = {"brand", "category"})
     List<Product> findByStoreIdAndStockQuantityLessThan(Long storeId, Integer threshold);
+
+    @Query("SELECT p.id AS id, p.sku AS sku, p.name AS name, p.stockQuantity AS stockQuantity " +
+           "FROM Product p WHERE p.storeId = :storeId AND p.stockQuantity IS NOT NULL AND p.stockQuantity < 10")
+    List<LowStockSummaryRow> findLowStockSummaryByStoreId(@Param("storeId") Long storeId);
+
     @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByStoreId(Long storeId, Pageable pageable);
 
