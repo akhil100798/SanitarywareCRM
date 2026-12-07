@@ -202,7 +202,7 @@ const ProfileSettingsScreen = ({ navigation }) => {
             <Globe color={themeColors.muted} size={14} style={{ marginTop: 2 }} />
             <Text numberOfLines={1} style={[styles.infoLabel, { color: themeColors.muted }]}>Endpoint Base URL:</Text>
             <Text numberOfLines={2} style={[styles.infoValue, { color: themeColors.text }]}>
-              {API_BASE_URL || 'http://10.0.2.2:8081/api'}
+              {API_BASE_URL}
             </Text>
           </View>
         </View>
