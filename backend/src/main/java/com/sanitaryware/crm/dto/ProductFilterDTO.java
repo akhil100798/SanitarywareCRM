@@ -21,6 +21,7 @@ public class ProductFilterDTO {
     private Boolean lowStock;
     private Boolean isActive;
     private Boolean isAvailable;
+    private Boolean isDealt;
     private String barcode;
     private String hsnCode;
 }

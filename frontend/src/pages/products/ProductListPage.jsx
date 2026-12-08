@@ -34,6 +34,7 @@ const ProductListPage = () => {
     const [maxPrice, setMaxPrice] = useState('');
     const [stockFilter, setStockFilter] = useState('ALL'); // ALL, IN_STOCK, OUT_OF_STOCK, LOW_STOCK
     const [activeFilter, setActiveFilter] = useState('ALL'); // ALL, ACTIVE, INACTIVE
+    const [dealtFilter, setDealtFilter] = useState('DEALT'); // DEALT, CATALOG, ALL
     const [barcodeFilter, setBarcodeFilter] = useState('');
     const [hsnFilter, setHsnFilter] = useState('');
 
@@ -151,6 +152,12 @@ const ProductListPage = () => {
                 params.isActive = false;
             }
 
+            if (dealtFilter === 'DEALT') {
+                params.isDealt = true;
+            } else if (dealtFilter === 'CATALOG') {
+                params.isDealt = false;
+            }
+
             if (barcodeFilter.trim()) params.barcode = barcodeFilter.trim();
             if (hsnFilter.trim()) params.hsnCode = hsnFilter.trim();
 
@@ -180,13 +187,13 @@ const ProductListPage = () => {
         }
     }, [
         currentPage, pageSize, searchQuery, selectedCategory, selectedBrand,
-        minPrice, maxPrice, stockFilter, activeFilter, barcodeFilter, hsnFilter
+        minPrice, maxPrice, stockFilter, activeFilter, dealtFilter, barcodeFilter, hsnFilter
     ]);
 
     useEffect(() => {
         fetchProducts(0);
     }, [
-        selectedCategory, selectedBrand, stockFilter, activeFilter, pageSize
+        selectedCategory, selectedBrand, stockFilter, activeFilter, dealtFilter, pageSize
     ]);
 
     const isFirstSearchMount = useRef(true);
@@ -228,6 +235,7 @@ const ProductListPage = () => {
         setMaxPrice('');
         setStockFilter('ALL');
         setActiveFilter('ALL');
+        setDealtFilter('DEALT');
         setBarcodeFilter('');
         setHsnFilter('');
         setCurrentPage(0);
@@ -458,6 +466,21 @@ const ProductListPage = () => {
                             <option value="ALL">All Statuses</option>
                             <option value="ACTIVE">Active Only</option>
                             <option value="INACTIVE">Inactive Only</option>
+                        </select>
+                    </div>
+
+                    {/* Catalog Scope Filter */}
+                    <div>
+                        <label className="block text-xxs font-bold text-slate-600 uppercase tracking-wider mb-1">Catalog Scope</label>
+                        <select
+                            className="input-field text-xs py-2"
+                            aria-label="Filter by Catalog Scope"
+                            value={dealtFilter}
+                            onChange={(e) => setDealtFilter(e.target.value)}
+                        >
+                            <option value="DEALT">Dealt Products Only</option>
+                            <option value="CATALOG">Brand Catalogue Only</option>
+                            <option value="ALL">All (Dealt + Catalogue)</option>
                         </select>
                     </div>
 

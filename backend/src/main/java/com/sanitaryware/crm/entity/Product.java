@@ -61,6 +61,9 @@ public class Product {
     @Column(precision = 10, scale = 2)
     private BigDecimal purchasePrice;
 
+    @Column(name = "purchase_discount_percentage", precision = 5, scale = 2)
+    private BigDecimal purchaseDiscountPercentage;
+
     @Column(nullable = false)
     private Integer stockQuantity = 0;
 
@@ -105,6 +108,9 @@ public class Product {
 
     @Column(nullable = false)
     private Boolean isFeatured = false;
+
+    @Column(name = "is_dealt", nullable = false)
+    private Boolean isDealt = true;
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<ProductImage> images = new ArrayList<>();

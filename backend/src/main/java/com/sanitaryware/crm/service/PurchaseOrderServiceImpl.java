@@ -302,6 +302,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         for (PurchaseOrderItem item : po.getItems()) {
             Product product = item.getProduct();
             if (item.getUnitCost() != null && item.getUnitCost().signum() >= 0) product.setPurchasePrice(item.getUnitCost());
+            product.setIsDealt(true);
+            product.setIsActive(true);
+            product.setIsAvailable(true);
         }
 
         if (po.getReceivedDate() == null) {

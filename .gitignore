@@ -25,6 +25,7 @@ mobile/android/
 .expo/
 uploads/
 *.png
+!mobile/assets/*.png
 *.xml
 !pom.xml
 !**/pom.xml

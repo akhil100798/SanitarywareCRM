@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="64" height="64" role="img" aria-label="PravahDesk Favicon">
+  <defs>
+    <linearGradient id="fav-grad-p" x1="20%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#2DD4BF"/>
+    </linearGradient>
+    <linearGradient id="fav-grad-d" x1="85%" y1="15%" x2="15%" y2="85%">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="55%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <filter id="fav-weave-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.4" flood-color="#042F2E" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="#111827"/>
+  <g transform="translate(9, 9) scale(0.85)">
+    <path d="M 26.00 90.00 L 26.00 53.00 A 21.00 21.00 0 1 1 68.00 53.00 A 21.00 21.00 0 1 1 26.00 53.00" fill="none" stroke="url(#fav-grad-p)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 94.00 30.00 L 94.00 67.00 A 21.00 21.00 0 1 1 52.00 67.00 A 21.00 21.00 0 1 1 94.00 67.00" fill="none" stroke="url(#fav-grad-d)" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 59.79 83.33 A 21.00 21.00 0 0 1 52.92 60.87" fill="none" stroke="url(#fav-grad-d)" stroke-width="11.5" stroke-linecap="butt" filter="url(#fav-weave-shadow)"/>
+    <path d="M 60.21 36.67 A 21.00 21.00 0 0 1 67.08 59.13" fill="none" stroke="url(#fav-grad-p)" stroke-width="11.5" stroke-linecap="butt" filter="url(#fav-weave-shadow)"/>
+  </g>
+</svg>

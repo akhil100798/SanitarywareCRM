@@ -311,3 +311,125 @@ test('getOfflineQueueItemDisplay and hasSyncedQueueItems read offlineSyncManager
   assert.equal(hasSyncedQueueItems([{ ...enqueued, syncStatus: 'SYNCED' }]), true);
   assert.equal(hasSyncedQueueItems([]), false);
 });
+
+test('syncQueue resolves Walk-in customer by phone/create and syncs Quick Sale bills via orderService + paymentService', async () => {
+  const storage = createMockStorage();
+  const manager = createOfflineSyncManager(storage);
+
+  await manager.enqueueQuotation({
+    customerId: null,
+    customerName: 'Walk-in Buyer',
+    customerPhone: '9876543210',
+    taxPercentage: 18,
+    discount: 0,
+    subtotal: 1000,
+    taxAmount: 180,
+    total: 1180,
+    notes: 'POS Quick Sale (UPI)',
+    items: [{ productId: 10, productName: 'Closet', quantity: 1, unitPrice: 1000 }]
+  });
+
+  let createdCustPayload = null;
+  let createdOrderPayload = null;
+  let createdOrderKey = null;
+  let createdPaymentPayload = null;
+
+  const mockServices = {
+    quotationService: { create: async () => { throw new Error('Should not create quotation for POS Quick Sale'); } },
+    customerService: {
+      search: async () => [],
+      create: async (payload) => {
+        createdCustPayload = payload;
+        return { id: 404, ...payload };
+      }
+    },
+    orderService: {
+      create: async (payload, key) => {
+        createdOrderPayload = payload;
+        createdOrderKey = key;
+        return { id: 888, orderNumber: 'ORD-2026-0888', total: 1180, balanceAmount: 1180 };
+      }
+    },
+    paymentService: {
+      create: async (payload) => {
+        createdPaymentPayload = payload;
+        return { id: 999 };
+      }
+    }
+  };
+
+  const result = await manager.syncQueue(mockServices, { includeMaxRetries: true });
+  assert.equal(result.synced, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(createdCustPayload.phoneNumber, '9876543210');
+  assert.equal(createdOrderPayload.customerId, 404);
+  assert.equal(createdOrderPayload.status, 'CONFIRMED');
+  assert.ok(createdOrderKey.startsWith('offline-ord-'));
+  assert.equal(createdPaymentPayload.orderId, 888);
+  assert.equal(createdPaymentPayload.paymentMethod, 'UPI');
+  assert.equal(createdPaymentPayload.amount, 1180);
+
+  const queue = await manager.getQueue();
+  assert.equal(queue[0].syncStatus, 'SYNCED');
+  assert.equal(queue[0].remoteOrderId, 888);
+  assert.equal(queue[0].remoteOrderNumber, 'ORD-2026-0888');
+  assert.equal(getOfflineQueueItemDisplay(queue[0]).entryLabel, 'Quick Sale Bill');
+});
+
+test('syncQueue includeMaxRetries retries previously stuck MAX_RETRIES_EXCEEDED items and reuses 409 conflict phone customer', async () => {
+  const storage = createMockStorage();
+  const manager = createOfflineSyncManager(storage);
+
+  const item = await manager.enqueueQuickSale({
+    customerId: null,
+    customerName: 'Repeat Walk-in',
+    customerPhone: '+91 91234 56789',
+    paymentMethod: 'CASH',
+    subtotal: 500,
+    taxAmount: 90,
+    total: 590,
+    notes: 'POS Quick Sale (CASH)',
+    items: [{ productId: 11, productName: 'Trap', quantity: 1, unitPrice: 500 }]
+  });
+
+  // Simulate item previously stuck in MAX_RETRIES_EXCEEDED
+  const rawQueue = await manager.getQueue();
+  rawQueue[0].syncStatus = 'MAX_RETRIES_EXCEEDED';
+  rawQueue[0].retryCount = 5;
+  await storage.setItem('@crm_offline_quotations_queue', JSON.stringify(rawQueue));
+  assert.equal(await manager.getPendingCount(), 1);
+
+  let searchCalls = 0;
+  const mockServices = {
+    customerService: {
+      search: async () => {
+        searchCalls += 1;
+        return searchCalls > 1 ? [{ id: 505, phoneNumber: '9123456789' }] : [];
+      },
+      create: async () => {
+        const err = new Error('Conflict');
+        err.response = { status: 409, data: { message: 'Phone number already exists' } };
+        throw err;
+      }
+    },
+    orderService: {
+      create: async (payload) => {
+        assert.equal(payload.customerId, 505);
+        return { id: 707, orderNumber: 'ORD-707', total: 590, balanceAmount: 590 };
+      }
+    },
+    paymentService: {
+      create: async (payload) => {
+        assert.equal(payload.paymentMethod, 'CASH');
+        return { id: 1 };
+      }
+    }
+  };
+
+  const res = await manager.syncQueue(mockServices, { includeMaxRetries: true });
+  assert.equal(res.synced, 1);
+  assert.equal(res.results[0].remoteId, 707);
+  const updated = await manager.getQueue();
+  assert.equal(updated[0].localId, item.localId);
+  assert.equal(updated[0].syncStatus, 'SYNCED');
+});

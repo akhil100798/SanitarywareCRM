@@ -9,8 +9,9 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { Droplet, Eye, EyeOff, ShieldCheck } from 'lucide-react-native';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
+import PravahDeskLogo from '../components/PravahDeskLogo';
 import Screen from '../components/Screen';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
@@ -78,11 +79,11 @@ const LoginScreen = () => {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <View style={styles.iconCircle}>
-              <Droplet color={colors.primary} size={32} strokeWidth={2.2} />
+            <View style={styles.logoWrap}>
+              <PravahDeskLogo size={72} badge />
             </View>
-            <Text style={styles.brand}>HydroSleek CRM</Text>
-            <Text style={styles.subtitle}>Sanitaryware & Bathware Showroom Management</Text>
+            <Text style={styles.brand}>PravahDesk CRM</Text>
+            <Text style={styles.subtitle}>CRM &amp; Store Management</Text>
           </View>
 
           <View style={styles.card}>
@@ -199,16 +200,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 28
   },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primarySubtle,
-    borderColor: colors.infoBorder,
-    borderWidth: 1,
+  logoWrap: {
+    marginBottom: 14,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14
+    justifyContent: 'center'
   },
   brand: {
     color: colors.text,

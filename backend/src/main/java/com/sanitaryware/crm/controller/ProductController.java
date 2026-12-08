@@ -66,6 +66,7 @@ public class ProductController {
             @RequestParam(required = false) Boolean lowStock,
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(required = false) Boolean isAvailable,
+            @RequestParam(required = false) Boolean isDealt,
             @RequestParam(required = false) String barcode,
             @RequestParam(required = false) String hsnCode,
             @RequestParam(defaultValue = "0") int page,
@@ -82,6 +83,7 @@ public class ProductController {
                 .lowStock(lowStock)
                 .isActive(isActive)
                 .isAvailable(isAvailable)
+                .isDealt(isDealt)
                 .barcode(barcode)
                 .hsnCode(hsnCode)
                 .build();

@@ -50,6 +50,11 @@ public class ProductDTO {
     @DecimalMin(value = "0.0", inclusive = true, message = "Purchase price cannot be negative")
     private BigDecimal purchasePrice;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @DecimalMin(value = "0.0", inclusive = true, message = "Purchase discount cannot be negative")
+    @DecimalMax(value = "100.0", inclusive = true, message = "Purchase discount cannot exceed 100%")
+    private BigDecimal purchaseDiscountPercentage;
+
     @NotNull(message = "Stock quantity is required")
     @Min(value = 0, message = "Stock quantity cannot be negative")
     private Integer stockQuantity;
@@ -74,6 +79,7 @@ public class ProductDTO {
     private Boolean isActive;
     private Boolean isAvailable;
     private Boolean isFeatured;
+    private Boolean isDealt;
     private List<String> imageUrls;
     private List<ProductImageDTO> images;
     private LocalDateTime createdAt;

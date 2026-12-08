@@ -27,11 +27,8 @@ import { useTheme } from '../context/ThemeContext';
 import { typography } from '../theme/tokens';
 import { formatMoney } from '../utils/formatters';
 import { createLatestRequestRunner } from '../utils/latestRequest';
-import {
-  canAddDistributorInvoice,
-  canCreateListResource,
-  canManageBrandCatalog
-} from '../utils/roleAccess';
+import { canAddDistributorInvoice, canCreateListResource, canManageBrandCatalog } from '../utils/roleAccess';
+import { buildProductCatalogFilterParams } from '../utils/distributorInvoice';
 
 const ProductCard = ({ item, index, onPress }) => {
   const { colors } = useTheme();
@@ -141,7 +138,7 @@ const ProductsScreen = ({ navigation }) => {
   const [selectedBrandId, setSelectedBrandId] = useState(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
   const [query, setQuery] = useState('');
-  const [stockFilter, setStockFilter] = useState('ALL');
+  const [stockFilter, setStockFilter] = useState('DEALT');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -178,13 +175,12 @@ const ProductsScreen = ({ navigation }) => {
     nextStock = stockFilter
   ) => {
     setError('');
-    const params = {
-      size: 80,
-      ...(brandId ? { brandId } : {}),
-      ...(categoryId ? { categoryId } : {}),
-      ...(nextStock === 'IN_STOCK' ? { inStock: true } : {}),
-      ...(nextStock === 'LOW' ? { lowStock: true } : {})
-    };
+    const params = buildProductCatalogFilterParams({
+      stockFilter: nextStock,
+      brandId,
+      categoryId,
+      size: 80
+    });
     await runner.current.run(() => productService.getFilteredPage(nextQuery, params), {
       onSuccess: (pageData) => {
         setProducts(Array.isArray(pageData?.content) ? pageData.content : []);
@@ -238,7 +234,7 @@ const ProductsScreen = ({ navigation }) => {
     <Screen padded={false}>
       <AppHeader
         title="Products Catalog"
-        subtitle={`${totalCount || visibleProducts.length} sanitaryware SKUs`}
+        subtitle={`${totalCount || visibleProducts.length} ${stockFilter === 'CATALOG' ? 'catalogue-only' : 'dealt store'} SKUs`}
         showThemeToggle
       />
 
@@ -369,11 +365,12 @@ const ProductsScreen = ({ navigation }) => {
           </ScrollView>
         )}
 
-        <View style={styles.filterChips}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
           {[
-            { key: 'ALL', label: 'All SKUs' },
+            { key: 'DEALT', label: 'Dealt SKUs' },
             { key: 'IN_STOCK', label: 'In Stock' },
-            { key: 'LOW', label: 'Low Stock' }
+            { key: 'LOW', label: 'Low Stock' },
+            { key: 'CATALOG', label: 'Brand Catalogue' }
           ].map((f) => {
             const active = stockFilter === f.key;
             return (
@@ -394,12 +391,12 @@ const ProductsScreen = ({ navigation }) => {
               </TouchableOpacity>
             );
           })}
-          {(selectedBrandId || selectedCategoryId || stockFilter !== 'ALL' || query.trim()) && (
+          {(selectedBrandId || selectedCategoryId || stockFilter !== 'DEALT' || query.trim()) && (
             <TouchableOpacity
               onPress={() => {
                 setSelectedBrandId(null);
                 setSelectedCategoryId(null);
-                setStockFilter('ALL');
+                setStockFilter('DEALT');
                 setQuery('');
               }}
               style={[styles.filterChip, { backgroundColor: colors.background, borderColor: colors.border }]}
@@ -407,7 +404,7 @@ const ProductsScreen = ({ navigation }) => {
               <Text style={[styles.filterChipText, { color: colors.text }]}>Clear</Text>
             </TouchableOpacity>
           )}
-        </View>
+        </ScrollView>
       </View>
 
       <FlatList
@@ -425,7 +422,14 @@ const ProductsScreen = ({ navigation }) => {
           />
         }
         ListEmptyComponent={
-          <EmptyView title="No matching products" message="Try clearing filters or add a new SKU to the catalog." />
+          <EmptyView
+            title={stockFilter === 'CATALOG' ? 'No brand catalogue SKUs' : 'No dealt products yet'}
+            message={
+              stockFilter === 'CATALOG'
+                ? 'Upload a brand PDF catalogue to keep reference SKUs ready for distributor invoices.'
+                : 'Stock in products via Add Dist. Invoice or add a SKU to display items you deal in.'
+            }
+          />
         }
         renderItem={({ item, index }) => (
           <ProductCard

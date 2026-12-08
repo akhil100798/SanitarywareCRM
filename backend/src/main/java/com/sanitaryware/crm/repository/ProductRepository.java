@@ -80,6 +80,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Page<Product> findByBrandId(Long brandId, Pageable pageable);
     @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByBrandIdAndStoreId(Long brandId, Long storeId, Pageable pageable);
+    List<Product> findByStoreIdAndBrandId(Long storeId, Long brandId);
     Page<Product> findByHsnCode(String hsnCode, Pageable pageable);
     @EntityGraph(attributePaths = {"brand", "category"})
     Page<Product> findByHsnCodeAndStoreId(String hsnCode, Long storeId, Pageable pageable);

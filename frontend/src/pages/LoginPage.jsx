@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import toast from 'react-hot-toast';
-import { Droplet, Lock, User, Loader2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Lock, User, Loader2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import PravahDeskLogo from '../components/ui/PravahDeskLogo';
 
 const LoginPage = () => {
     const [username, setUsername] = useState('');
@@ -57,10 +58,8 @@ const LoginPage = () => {
         <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4 py-12">
             <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm w-full max-w-md transition-all duration-300">
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center bg-[#0F766E] p-3.5 rounded-2xl text-white shadow-sm mb-4">
-                        <Droplet size={28} className="fill-current" aria-hidden="true" />
-                    </div>
-                    <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">HydroSleek CRM</h1>
+                    <PravahDeskLogo size={56} badge className="mx-auto mb-4 shadow-sm" />
+                    <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">PravahDesk CRM</h1>
                     <p className="text-slate-600 text-sm mt-1.5">
                         {challengeToken
                             ? 'Enter the 6-digit code from your authenticator app'

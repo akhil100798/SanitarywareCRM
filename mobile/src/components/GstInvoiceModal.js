@@ -48,7 +48,7 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
         items,
         totals,
         paymentMethod,
-        storeName: storeName || 'HydroSleek Sanitaryware'
+        storeName: storeName || 'PravahDesk CRM'
       });
 
       if (order?.id) {

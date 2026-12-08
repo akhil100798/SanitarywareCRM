@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import checkDatabaseHealth from '../services/healthService';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 import { StatusPill } from './ui/StatusPill';
+import PravahDeskLogo from './ui/PravahDeskLogo';
 import {
     LayoutDashboard,
     Users,
@@ -21,7 +22,6 @@ import {
     Truck,
     ShoppingCart as ShoppingCartIcon,
     CreditCard,
-    Droplet,
     ShieldCheck,
     Building2,
     Percent,
@@ -96,15 +96,13 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                     {/* Brand Header */}
                     <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
                         <Link to={user?.role === 'SUPER_ADMIN' ? '/platform/stores' : '/dashboard'} className="flex items-center space-x-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded-lg">
-                            <div className="bg-[#0F766E] p-2 rounded-xl text-white shadow-sm">
-                                <Droplet size={20} className="fill-current" aria-hidden="true" />
-                            </div>
+                            <PravahDeskLogo size={36} badge className="shrink-0 shadow-sm" />
                             <div>
                                 <span className="font-extrabold text-base tracking-tight text-slate-900 block leading-tight">
-                                    HydroSleek CRM
+                                    PravahDesk CRM
                                 </span>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                    Swiss Ceramic
+                                    CRM &amp; Store Management
                                 </span>
                             </div>
                         </Link>

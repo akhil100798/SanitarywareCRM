@@ -200,7 +200,8 @@ const ModuleMenuScreen = ({ navigation }) => {
     <Screen padded={false}>
       <AppHeader
         title="More & Operations"
-        subtitle="Sanitaryware CRM Modules"
+        subtitle="PravahDesk CRM Modules"
+        brandLogo
         showThemeToggle
       />
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>

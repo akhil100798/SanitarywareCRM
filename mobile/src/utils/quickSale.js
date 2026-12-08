@@ -120,7 +120,7 @@ export const formatWhatsAppBillMessage = ({
   items = [],
   totals,
   paymentMethod,
-  storeName = 'HydroSleek Sanitaryware'
+  storeName = 'PravahDesk CRM'
 }) => {
   const computed = totals || calculateQuickSaleTotals(items, 0);
   const lines = (items || []).map((item, idx) => {

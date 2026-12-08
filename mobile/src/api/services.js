@@ -720,6 +720,40 @@ export const distributorService = {
   }
 };
 
+export const distributorInvoiceService = {
+  async preview(brandId, fileOrAsset, { distributorId, supplierName } = {}) {
+    const formData = await buildFileFormData(fileOrAsset, 'distributor-invoice.pdf', 'application/pdf');
+    const params = {
+      brandId,
+      ...(distributorId ? { distributorId } : {}),
+      ...(supplierName && supplierName.trim() ? { supplierName: supplierName.trim() } : {})
+    };
+    const response = await api.post('/distributor-invoices/preview', formData, {
+      params,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000
+    });
+    return response.data;
+  },
+
+  async confirm(payload) {
+    const response = await api.post('/distributor-invoices/confirm', payload, {
+      timeout: 120000
+    });
+    return response.data;
+  },
+
+  async getAll(params = { size: 30, sort: 'createdAt,desc' }) {
+    const response = await api.get('/distributor-invoices', { params });
+    return unwrapPage(response.data);
+  },
+
+  async getById(id) {
+    const response = await api.get(`/distributor-invoices/${id}`);
+    return response.data;
+  }
+};
+
 export const purchaseOrderService = {
   async getAll(params = { size: 50, sort: 'id,desc' }) {
     const response = await api.get('/purchase-orders', { params });

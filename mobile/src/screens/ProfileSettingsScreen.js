@@ -215,7 +215,7 @@ const ProfileSettingsScreen = ({ navigation }) => {
             </View>
             <View style={styles.cardHeaderTextWrap}>
               <Text style={[styles.cardSectionTitle, { color: themeColors.text }]}>Application Details</Text>
-              <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>Sanitaryware CRM Mobile Edition</Text>
+              <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>PravahDesk CRM Mobile Edition</Text>
             </View>
           </View>
 

@@ -3,11 +3,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArrowLeft, Moon, Sun } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import PravahDeskLogo from './PravahDeskLogo';
 
 const AppHeader = ({
   title,
   subtitle,
   onBack,
+  brandLogo = false,
   rightAction,
   rightIcon: RightIcon,
   onRightPress,
@@ -36,6 +38,8 @@ const AppHeader = ({
           >
             <ArrowLeft size={22} color={titleColor} strokeWidth={2.2} />
           </Pressable>
+        ) : brandLogo ? (
+          <PravahDeskLogo size={32} badge />
         ) : null}
         <View style={styles.titleWrap}>
           <Text style={[styles.title, { color: titleColor }]} numberOfLines={1}>

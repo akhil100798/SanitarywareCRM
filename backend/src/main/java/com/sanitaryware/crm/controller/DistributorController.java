@@ -34,13 +34,13 @@ public class DistributorController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'WAREHOUSE')")
     public ResponseEntity<DistributorDTO> getDistributorById(@PathVariable Long id) {
         return ResponseEntity.ok(distributorService.getDistributorById(id));
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'WAREHOUSE')")
     public ResponseEntity<Page<DistributorDTO>> getAllDistributors(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -51,7 +51,7 @@ public class DistributorController {
     }
 
     @GetMapping("/active")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'WAREHOUSE')")
     public ResponseEntity<List<DistributorDTO>> getAllActiveDistributors() {
         return ResponseEntity.ok(distributorService.getAllActiveDistributors());
     }

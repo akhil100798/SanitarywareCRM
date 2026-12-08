@@ -369,7 +369,7 @@ class AuthorizationControllerTest {
 
     private SystemSettingsDTO settings() {
         return SystemSettingsDTO.builder()
-                .companyName("HydroSleek CRM")
+                .companyName("PravahDesk CRM")
                 .currencySymbol("INR")
                 .build();
     }

@@ -94,6 +94,10 @@ public class ProductSpecification {
                 predicates.add(criteriaBuilder.equal(root.get("isAvailable"), filter.getIsAvailable()));
             }
 
+            if (filter.getIsDealt() != null) {
+                predicates.add(criteriaBuilder.equal(root.get("isDealt"), filter.getIsDealt()));
+            }
+
             // 8. Barcode (exact lookup)
             if (StringUtils.hasText(filter.getBarcode())) {
                 predicates.add(criteriaBuilder.equal(root.get("barcode"), filter.getBarcode().trim()));

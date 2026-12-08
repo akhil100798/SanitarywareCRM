@@ -31,6 +31,12 @@ public class DistributorServiceImpl implements DistributorService {
         Long storeId = TenantContext.requireStoreId();
         Distributor distributor = distributorMapper.toEntity(dto);
         distributor.setStoreId(storeId);
+        if (distributor.getPhoneNumber() == null) {
+            distributor.setPhoneNumber("");
+        }
+        if (distributor.getIsActive() == null) {
+            distributor.setIsActive(true);
+        }
         distributor = distributorRepository.save(distributor);
 
         auditService.logEvent("CREATE", "DISTRIBUTOR", distributor.getId(),
