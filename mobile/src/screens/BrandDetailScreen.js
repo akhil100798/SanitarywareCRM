@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,7 +17,7 @@ import {
   UploadCloud
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { brandService } from '../api/services';
+import { brandService, openDownloadedPdf } from '../api/services';
 import AppHeader from '../components/AppHeader';
 import AttachCatalogModal from '../components/AttachCatalogModal';
 import Screen from '../components/Screen';
@@ -30,21 +30,35 @@ import { canManageBrandCatalog } from '../utils/roleAccess';
 const BrandDetailScreen = ({ route, navigation }) => {
   const { user } = useAuth();
   const canManageCatalog = canManageBrandCatalog(user?.role);
-  const { id } = route.params || {};
-  const [brand, setBrand] = useState(null);
+  const { id, initialBrand } = route.params || {};
+  const [brand, setBrand] = useState(initialBrand || null);
   const [versions, setVersions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialBrand);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [showAttachModal, setShowAttachModal] = useState(false);
   const [error, setError] = useState('');
+  const [refreshError, setRefreshError] = useState('');
+  const hasBrandRef = useRef(Boolean(initialBrand));
+
+  useEffect(() => {
+    if (initialBrand && initialBrand.id === id) {
+      setBrand(initialBrand);
+      hasBrandRef.current = true;
+      setLoading(false);
+    }
+  }, [id, initialBrand]);
 
   const loadBrand = useCallback(async (brandId) => {
     try {
-      setLoading(true);
+      if (!hasBrandRef.current) {
+        setLoading(true);
+      }
       setError('');
+      setRefreshError('');
       const data = await brandService.getById(brandId);
       setBrand(data);
+      hasBrandRef.current = true;
 
       setLoadingVersions(true);
       try {
@@ -56,7 +70,12 @@ const BrandDetailScreen = ({ route, navigation }) => {
         setLoadingVersions(false);
       }
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      if (hasBrandRef.current) {
+        setRefreshError(msg);
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -76,9 +95,16 @@ const BrandDetailScreen = ({ route, navigation }) => {
     try {
       setDownloadingPdf(true);
       const fileInfo = await brandService.downloadCatalog(brand.id, brand.catalogFileName);
+      const targetToOpen = fileInfo?.localUri || fileInfo?.uri;
       Alert.alert(
         'Catalog Downloaded',
-        `${fileInfo?.fileName || brand.catalogFileName} has been downloaded successfully.`
+        `Saved to ${fileInfo?.locationLabel || fileInfo?.fileName || brand.catalogFileName}.`,
+        [
+          { text: 'OK', style: 'cancel' },
+          ...(targetToOpen
+            ? [{ text: 'Open PDF', onPress: () => openDownloadedPdf(targetToOpen).catch(() => {}) }]
+            : [])
+        ]
       );
     } catch (err) {
       Alert.alert('Download Error', getErrorMessage(err));
@@ -87,8 +113,8 @@ const BrandDetailScreen = ({ route, navigation }) => {
     }
   };
 
-  if (loading) return <LoadingView label="Loading brand details..." />;
-  if (error || !brand) return <ErrorView message={error || 'Brand not found'} onRetry={() => loadBrand(id)} />;
+  if (loading && !brand) return <LoadingView label="Loading brand details..." />;
+  if (!brand) return <ErrorView message={error || 'Brand not found'} onRetry={() => loadBrand(id)} />;
 
   return (
     <Screen padded={false}>
@@ -99,6 +125,15 @@ const BrandDetailScreen = ({ route, navigation }) => {
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {refreshError ? (
+          <View style={styles.refreshBanner}>
+            <Text style={styles.refreshBannerText}>{refreshError}</Text>
+            <TouchableOpacity onPress={() => loadBrand(id)} style={styles.refreshRetryBtn}>
+              <Text style={styles.refreshRetryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Brand Summary Card */}
         <View style={styles.sectionCard}>
           <View style={styles.brandHeader}>
@@ -249,6 +284,38 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: spacing.md,
     paddingBottom: 40
+  },
+  refreshBanner: {
+    alignItems: 'center',
+    backgroundColor: colors.warningBg,
+    borderColor: colors.warningBorder,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10
+  },
+  refreshBannerText: {
+    color: colors.warning,
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  refreshRetryBtn: {
+    backgroundColor: colors.surface,
+    borderColor: colors.warningBorder,
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5
+  },
+  refreshRetryText: {
+    color: colors.warning,
+    fontSize: 12,
+    fontWeight: '800'
   },
   sectionCard: {
     backgroundColor: colors.surface,

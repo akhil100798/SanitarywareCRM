@@ -10,10 +10,31 @@ const shouldSkipRefresh = (url = '') => (
   || url.includes('/auth/2fa/verify')
 );
 
-export const createApiClient = (baseURL = API_BASE_URL, storage = sessionStorage, refreshClientOverride = null) => {
+const TRANSIENT_STATUS_CODES = new Set([502, 503, 504]);
+
+const isTransientGetRetryable = (error, config) => {
+  const method = (config?.method || 'get').toLowerCase();
+  if (method !== 'get' || config?._networkRetry || shouldSkipRefresh(config?.url || '')) {
+    return false;
+  }
+  if (!error?.response) {
+    return error?.message === 'Network Error'
+      || error?.code === 'ECONNABORTED'
+      || error?.code === 'ETIMEDOUT'
+      || /timeout/i.test(error?.message || '');
+  }
+  return TRANSIENT_STATUS_CODES.has(error.response.status);
+};
+
+export const createApiClient = (
+  baseURL = API_BASE_URL,
+  storage = sessionStorage,
+  refreshClientOverride = null,
+  retryDelayMs = 800
+) => {
   const instance = axios.create({
     baseURL,
-    timeout: 20000,
+    timeout: 60000,
     headers: {
       'Content-Type': 'application/json',
       'X-Client-Platform': 'mobile'
@@ -22,7 +43,7 @@ export const createApiClient = (baseURL = API_BASE_URL, storage = sessionStorage
 
   const refreshClient = refreshClientOverride || axios.create({
     baseURL,
-    timeout: 20000,
+    timeout: 60000,
     headers: {
       'Content-Type': 'application/json',
       'X-Client-Platform': 'mobile'
@@ -92,6 +113,13 @@ export const createApiClient = (baseURL = API_BASE_URL, storage = sessionStorage
         await storage.rejectToken(authorization.slice(7));
       }
     }
+    if (isTransientGetRetryable(error, originalConfig)) {
+      originalConfig._networkRetry = true;
+      if (retryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      }
+      return instance(originalConfig);
+    }
     return Promise.reject(error);
   });
 
@@ -106,6 +134,12 @@ export const getErrorMessage = (error) => {
   }
   if (error.message === 'Network Error') {
     return 'Cannot reach the CRM server. Check the mobile API URL and backend status.';
+  }
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    return 'Server took too long to respond (it may be waking up). Please retry.';
+  }
+  if (TRANSIENT_STATUS_CODES.has(error.response?.status)) {
+    return 'CRM server is starting up or temporarily unavailable. Please retry in a few seconds.';
   }
   return error.message || 'Something went wrong';
 };

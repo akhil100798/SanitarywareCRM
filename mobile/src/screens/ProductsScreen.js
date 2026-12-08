@@ -445,7 +445,7 @@ const ProductsScreen = ({ navigation }) => {
             loadFilters(selectedBrandId);
             loadProducts(query, selectedBrandId, selectedCategoryId, stockFilter);
             if (newBrand?.id) {
-              navigation.navigate('BrandDetail', { id: newBrand.id });
+              navigation.navigate('BrandDetail', { id: newBrand.id, initialBrand: newBrand });
             }
           }}
         />

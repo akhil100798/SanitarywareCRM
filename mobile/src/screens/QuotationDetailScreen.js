@@ -92,11 +92,22 @@ const QuotationDetailScreen = ({ route, navigation }) => {
     }
   };
 
-  const handleDeviceWhatsApp = () => {
+  const handleDeviceWhatsApp = async () => {
     const portalUrl = getPortalUrl();
-    const text = encodeURIComponent(
-      `Hello ${quotation.customerName || 'Customer'}, here is your quotation ${quotation.quotationNumber || `#${quotation.id}`} for ${formatMoney(quotation.total)}.\n${portalUrl ? `View online: ${portalUrl}` : ''}`
-    );
+    const quoteNumber = quotation.quotationNumber || `#${quotation.id}`;
+    const caption = `Hello ${quotation.customerName || 'Customer'}, here is your quotation ${quoteNumber} for ${formatMoney(quotation.total)}.${portalUrl ? `\nView online: ${portalUrl}` : ''}`;
+    try {
+      await quotationService.sharePdfOnWhatsApp(quotationId, {
+        fileName: `quotation-${quoteNumber}.pdf`,
+        phoneNumber: quotation.customerPhone || '',
+        caption
+      });
+      return;
+    } catch {
+      // Fall back to plain WhatsApp deep link if PDF sharing fails on this platform/environment.
+    }
+
+    const text = encodeURIComponent(caption);
     const deepLink = `whatsapp://send?text=${text}`;
     Linking.canOpenURL(deepLink).then((supported) => {
       if (supported) {
@@ -221,11 +232,11 @@ const QuotationDetailScreen = ({ route, navigation }) => {
             </View>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Open WhatsApp app"
+              accessibilityLabel="Share Quotation PDF on WhatsApp"
               style={styles.directWhatsAppButton}
               onPress={handleDeviceWhatsApp}
             >
-              <Text style={styles.directWhatsAppText}>Open in Device WhatsApp</Text>
+              <Text style={styles.directWhatsAppText}>Share Quotation PDF on WhatsApp</Text>
             </TouchableOpacity>
           </View>
         </DetailSection>

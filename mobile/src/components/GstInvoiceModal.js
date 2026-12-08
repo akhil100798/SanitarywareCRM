@@ -17,7 +17,7 @@ import {
   X
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { orderService } from '../api/services';
+import { openDownloadedPdf, orderService } from '../api/services';
 import { useTheme } from '../context/ThemeContext';
 import { typography } from '../theme/tokens';
 import { formatMoney } from '../utils/formatters';
@@ -32,6 +32,7 @@ import StatusPill from './StatusPill';
 const GstInvoiceModal = ({ visible, receipt, onClose }) => {
   const { colors } = useTheme();
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [sharingWhatsApp, setSharingWhatsApp] = useState(false);
 
   if (!receipt) return null;
 
@@ -40,6 +41,7 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
 
   const handleSendWhatsApp = async () => {
     try {
+      setSharingWhatsApp(true);
       const msg = formatWhatsAppBillMessage({
         orderNumber,
         customerName,
@@ -48,6 +50,23 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
         paymentMethod,
         storeName: storeName || 'HydroSleek Sanitaryware'
       });
+
+      if (order?.id) {
+        try {
+          await orderService.shareInvoiceOnWhatsApp(order.id, {
+            fileName: `invoice-${orderNumber}.pdf`,
+            phoneNumber: customerPhone,
+            caption: `GST Tax Invoice ${orderNumber} (${formatMoney(totals?.grandTotal)})`
+          });
+          return;
+        } catch (pdfErr) {
+          if (String(pdfErr?.message || '').includes('Failed to download PDF')) {
+            throw pdfErr;
+          }
+          // Fall back to WhatsApp text deep link only if native PDF sharing is unavailable.
+        }
+      }
+
       const url = buildWhatsAppBillUrl(customerPhone, msg);
       const canOpen = await Linking.canOpenURL(url);
       if (canOpen) {
@@ -57,6 +76,8 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
       }
     } catch (err) {
       Alert.alert('WhatsApp Error', getErrorMessage(err));
+    } finally {
+      setSharingWhatsApp(false);
     }
   };
 
@@ -67,10 +88,17 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
     }
     try {
       setDownloadingPdf(true);
-      const result = await orderService.downloadInvoice(order.id);
+      const result = await orderService.downloadInvoice(order.id, `invoice-${orderNumber}.pdf`);
+      const targetToOpen = result?.localUri || result?.uri;
       Alert.alert(
         'Invoice Downloaded',
-        `Saved ${result?.fileName || `invoice-${order.id}.pdf`} successfully.`
+        `Saved to ${result?.locationLabel || result?.fileName || `invoice-${orderNumber}.pdf`}.`,
+        [
+          { text: 'OK', style: 'cancel' },
+          ...(targetToOpen
+            ? [{ text: 'Open PDF', onPress: () => openDownloadedPdf(targetToOpen).catch(() => {}) }]
+            : [])
+        ]
       );
     } catch (err) {
       Alert.alert('Download Error', getErrorMessage(err));
@@ -189,10 +217,19 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
       <View style={[styles.actions, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
         <ScalePressable
           onPress={handleSendWhatsApp}
-          style={[styles.whatsappBtn, { backgroundColor: '#059669' }]}
+          disabled={sharingWhatsApp}
+          style={[styles.whatsappBtn, { backgroundColor: '#059669', opacity: sharingWhatsApp ? 0.7 : 1 }]}
         >
-          <MessageCircle size={17} color="#FFFFFF" />
-          <Text style={styles.primaryActionText}>Send Bill on WhatsApp</Text>
+          {sharingWhatsApp ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <>
+              <MessageCircle size={17} color="#FFFFFF" />
+              <Text style={styles.primaryActionText}>
+                {order?.id ? 'Send Invoice PDF on WhatsApp' : 'Send Bill on WhatsApp'}
+              </Text>
+            </>
+          )}
         </ScalePressable>
 
         <View style={styles.secondaryActionsRow}>

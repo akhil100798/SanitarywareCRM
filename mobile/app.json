@@ -16,6 +16,7 @@
       }
     },
     "plugins": [
+      "./plugins/withPdfBridge",
       "expo-secure-store",
       "expo-document-picker",
       [

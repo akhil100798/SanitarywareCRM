@@ -204,3 +204,71 @@ test('createApiClient rejects token when mobile refresh fails on 401', async () 
 
   assert.equal(rejectedToken, 'expired-access-1');
 });
+
+test('createApiClient configures 60s timeout and retries idempotent GET once on transient Network Error or 503', async () => {
+  const mockStorage = {
+    getToken: async () => 'jwt-token',
+    rejectToken: async () => true
+  };
+  const client = createApiClient('http://test-server/api', mockStorage, null, 0);
+  assert.equal(client.defaults.timeout, 60000);
+
+  let getAttempts = 0;
+  const errorHandler = client.interceptors.response.handlers[0].rejected;
+  client.defaults.adapter = async (config) => {
+    getAttempts += 1;
+    return { status: 200, data: { recovered: true, url: config.url }, config };
+  };
+
+  const retriedNet = await errorHandler({
+    message: 'Network Error',
+    config: { method: 'get', url: '/brands/12', headers: {} }
+  });
+  assert.equal(getAttempts, 1);
+  assert.equal(retriedNet.data.recovered, true);
+
+  const retried503 = await errorHandler({
+    response: { status: 503 },
+    config: { method: 'GET', url: '/brands', headers: {} }
+  });
+  assert.equal(getAttempts, 2);
+  assert.equal(retried503.data.recovered, true);
+});
+
+test('createApiClient does NOT retry non-idempotent POST or already-retried GET', async () => {
+  const mockStorage = {
+    getToken: async () => 'jwt-token',
+    rejectToken: async () => true
+  };
+  const client = createApiClient('http://test-server/api', mockStorage, null, 0);
+  const errorHandler = client.interceptors.response.handlers[0].rejected;
+
+  let adapterCalls = 0;
+  client.defaults.adapter = async () => {
+    adapterCalls += 1;
+    return { status: 200, data: {} };
+  };
+
+  await assert.rejects(() => errorHandler({
+    message: 'Network Error',
+    config: { method: 'post', url: '/brands', headers: {} }
+  }));
+
+  await assert.rejects(() => errorHandler({
+    message: 'Network Error',
+    config: { method: 'get', url: '/brands', _networkRetry: true, headers: {} }
+  }));
+
+  assert.equal(adapterCalls, 0);
+});
+
+test('getErrorMessage formats timeouts and Render startup 502/503 statuses clearly', () => {
+  assert.equal(
+    getErrorMessage({ code: 'ECONNABORTED', message: 'timeout of 60000ms exceeded' }),
+    'Server took too long to respond (it may be waking up). Please retry.'
+  );
+  assert.equal(
+    getErrorMessage({ response: { status: 503 } }),
+    'CRM server is starting up or temporarily unavailable. Please retry in a few seconds.'
+  );
+});

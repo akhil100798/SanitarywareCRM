@@ -1,10 +1,14 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { api } from './client';
 import { sessionStorage } from './storage';
 import { API_BASE_URL } from './config';
 import { formatDate } from '../utils/formatters';
-import { savePdfWithStorageAccessFramework } from '../utils/pdfStorage';
+import {
+  dispatchPdfToWhatsApp,
+  persistAndroidPdf,
+  sanitizeDownloadPdfName
+} from '../utils/pdfActions';
 
 export const resolveMediaUrl = (url) => {
   if (!url) return null;
@@ -102,49 +106,124 @@ export const createCatalogPdfFormData = async (fileName, catalogTitle) => {
   return formData;
 };
 
-const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
-  const safeFileName = (fileName || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+const fetchAuthenticatedPdfToCache = async (endpointPath, fileName) => {
+  const safeFileName = sanitizeDownloadPdfName(fileName, 'document.pdf');
 
   if (Platform.OS === 'web') {
     const response = await api.get(endpointPath, {
       responseType: 'blob'
     });
-    const blob = new Blob([response.data], { type: 'application/pdf' });
-    const url = window.URL.createObjectURL(blob);
+    return {
+      blob: new Blob([response.data], { type: 'application/pdf' }),
+      fileName: safeFileName,
+      status: 200
+    };
+  }
+
+  const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+  if (!baseDir) {
+    throw new Error('Device file storage directory is unavailable.');
+  }
+  const targetUri = `${baseDir}${safeFileName}`;
+
+  const runDownload = async (authToken) => FileSystem.downloadAsync(
+    `${API_BASE_URL}${endpointPath}`,
+    targetUri,
+    {
+      headers: {
+        'X-Client-Platform': 'mobile',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+      }
+    }
+  );
+
+  let token = await sessionStorage.getToken();
+  let downloadResult = await runDownload(token);
+
+  if (downloadResult.status === 401) {
+    try {
+      await api.get('/auth/me');
+      token = await sessionStorage.getToken();
+      downloadResult = await runDownload(token);
+    } catch {
+      // Keep original 401 status if refresh fails.
+    }
+  }
+
+  if (downloadResult.status !== 200) {
+    await FileSystem.deleteAsync(targetUri, { idempotent: true }).catch(() => {});
+    throw new Error(`Failed to download PDF: HTTP ${downloadResult.status}`);
+  }
+
+  const info = await FileSystem.getInfoAsync(downloadResult.uri);
+  if (!info?.exists || (info.size !== undefined && info.size <= 0)) {
+    throw new Error('Downloaded PDF file was empty.');
+  }
+
+  return {
+    localUri: downloadResult.uri,
+    fileName: safeFileName,
+    status: downloadResult.status
+  };
+};
+
+const downloadAuthenticatedPdf = async (endpointPath, fileName) => {
+  const cached = await fetchAuthenticatedPdfToCache(endpointPath, fileName);
+
+  if (Platform.OS === 'web') {
+    const url = window.URL.createObjectURL(cached.blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', safeFileName);
+    link.setAttribute('download', cached.fileName);
     document.body.appendChild(link);
     link.click();
     link.parentNode.removeChild(link);
     window.URL.revokeObjectURL(url);
-    return { uri: safeFileName, fileName: safeFileName };
+    return { uri: cached.fileName, fileName: cached.fileName, locationLabel: cached.fileName };
   }
 
-  const token = await sessionStorage.getToken();
-  const targetUri = `${FileSystem.documentDirectory}${safeFileName}`;
-
-  const downloadResult = await FileSystem.downloadAsync(
-    `${API_BASE_URL}${endpointPath}`,
-    targetUri,
-    {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    }
-  );
-
-  if (downloadResult.status !== 200) {
-    throw new Error(`Failed to download PDF: HTTP ${downloadResult.status}`);
+  if (Platform.OS === 'android') {
+    const saved = await persistAndroidPdf({
+      pdfBridge: NativeModules.PdfBridge,
+      fileSystem: FileSystem,
+      sourceUri: cached.localUri,
+      fileName: cached.fileName
+    });
+    return {
+      ...saved,
+      status: cached.status
+    };
   }
-
-  const savedUri = Platform.OS === 'android'
-    ? await savePdfWithStorageAccessFramework(FileSystem, downloadResult.uri, safeFileName)
-    : downloadResult.uri;
 
   return {
-    uri: savedUri,
-    fileName: safeFileName,
-    status: downloadResult.status
+    uri: cached.localUri,
+    localUri: cached.localUri,
+    fileName: cached.fileName,
+    locationLabel: cached.fileName,
+    status: cached.status
   };
+};
+
+export const openDownloadedPdf = async (uriOrLocalUri) => {
+  if (!uriOrLocalUri || Platform.OS === 'web') return false;
+  if (NativeModules.PdfBridge && typeof NativeModules.PdfBridge.openPdf === 'function') {
+    return NativeModules.PdfBridge.openPdf(uriOrLocalUri);
+  }
+  return false;
+};
+
+export const sharePdfViaWhatsApp = async (endpointPath, fileName, { phoneNumber, caption } = {}) => {
+  const cached = await fetchAuthenticatedPdfToCache(endpointPath, fileName);
+  if (Platform.OS === 'web') {
+    throw new Error('WhatsApp PDF attachment sharing is only supported on the mobile app.');
+  }
+  await dispatchPdfToWhatsApp({
+    pdfBridge: NativeModules.PdfBridge,
+    localUri: cached.localUri,
+    phoneNumber,
+    caption
+  });
+  return cached;
 };
 
 const persistAuthSession = async (payload) => {
@@ -726,6 +805,21 @@ export const quotationService = {
     return response.data;
   },
 
+  async downloadPdf(quotationId, fileName) {
+    return downloadAuthenticatedPdf(
+      `/quotations/${quotationId}/pdf`,
+      fileName || `quotation-${quotationId}.pdf`
+    );
+  },
+
+  async sharePdfOnWhatsApp(quotationId, { fileName, phoneNumber, caption } = {}) {
+    return sharePdfViaWhatsApp(
+      `/quotations/${quotationId}/pdf`,
+      fileName || `quotation-${quotationId}.pdf`,
+      { phoneNumber, caption }
+    );
+  },
+
   async importContractorNote(asset) {
     const formData = await buildFileFormData(asset, 'contractor_note.jpg', 'image/jpeg');
     const response = await api.post('/quotations/import-boq', formData, {
@@ -770,8 +864,19 @@ export const orderService = {
     return response.data;
   },
 
-  async downloadInvoice(orderId) {
-    return downloadAuthenticatedPdf(`/orders/${orderId}/invoice/pdf`, `invoice-${orderId}.pdf`);
+  async downloadInvoice(orderId, fileName) {
+    return downloadAuthenticatedPdf(
+      `/orders/${orderId}/invoice/pdf`,
+      fileName || `invoice-${orderId}.pdf`
+    );
+  },
+
+  async shareInvoiceOnWhatsApp(orderId, { fileName, phoneNumber, caption } = {}) {
+    return sharePdfViaWhatsApp(
+      `/orders/${orderId}/invoice/pdf`,
+      fileName || `invoice-${orderId}.pdf`,
+      { phoneNumber, caption }
+    );
   }
 };
 
