@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Search, CreditCard, Calendar, User, ShoppingBag, MessageCircle, X, Download, Printer, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import paymentService from '../../services/paymentService';
+import { settingsService } from '../../services/settingsService';
+import { useAuthStore } from '../../store/authStore';
 import { filterPayments } from '../../utils/paymentSearch';
 import toast from 'react-hot-toast';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
@@ -10,7 +12,9 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
 
 const PaymentListPage = () => {
+    const user = useAuthStore((state) => state.user);
     const [payments, setPayments] = useState([]);
+    const [storeSettings, setStoreSettings] = useState(null);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [methodFilter, setMethodFilter] = useState('ALL');
@@ -22,6 +26,7 @@ const PaymentListPage = () => {
 
     useEffect(() => {
         fetchPayments();
+        settingsService.get().then((res) => setStoreSettings(res?.data || null)).catch(() => {});
     }, []);
 
     const fetchPayments = async () => {
@@ -295,9 +300,19 @@ const PaymentListPage = () => {
                         </div>
                         <div id="payment-receipt-print-area" className="p-4 border border-dashed border-slate-200 rounded-xl space-y-3 bg-slate-50/50 text-xs">
                             <div className="text-center border-b border-slate-200 pb-2">
-                                <h4 className="font-bold text-sm text-slate-900 uppercase">Sanitaryware Store CRM</h4>
-                                <p className="text-slate-500">Main Commercial Hub, Industrial Area, Bangalore</p>
-                                <p className="font-bold text-slate-700 mt-0.5">GSTIN: 29AABCU9603R1ZM</p>
+                                <h4 className="font-bold text-sm text-slate-900 uppercase">
+                                    {storeSettings?.companyName || user?.storeName || 'PravahDesk CRM'}
+                                </h4>
+                                {(storeSettings?.address || storeSettings?.city || storeSettings?.state) && (
+                                    <p className="text-slate-500">
+                                        {[storeSettings.address, storeSettings.city, storeSettings.state, storeSettings.pincode]
+                                            .filter(Boolean)
+                                            .join(', ')}
+                                    </p>
+                                )}
+                                {storeSettings?.gstNumber && (
+                                    <p className="font-bold text-slate-700 mt-0.5">GSTIN: {storeSettings.gstNumber}</p>
+                                )}
                             </div>
                             <div className="grid grid-cols-2 gap-2 text-slate-700">
                                 <div><span className="text-slate-400">Receipt #:</span> <strong>{activeReceiptModal.paymentNumber}</strong></div>
