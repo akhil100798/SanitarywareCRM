@@ -20,7 +20,7 @@ import {
   Wifi,
   WifiOff
 } from 'lucide-react-native';
-import { customerService, productService, quotationService } from '../api/services';
+import { customerService, orderService, paymentService, productService, quotationService } from '../api/services';
 import {
   getOfflineQueueItemDisplay,
   hasSyncedQueueItems,
@@ -112,19 +112,22 @@ const OfflineSyncScreen = ({ navigation }) => {
     try {
       setSyncing(true);
       setSyncFeedback(null);
-      const result = await offlineSyncManager.syncQueue(quotationService);
+      const result = await offlineSyncManager.syncQueue(
+        { quotationService, customerService, orderService, paymentService },
+        { includeMaxRetries: true }
+      );
       await loadData();
       if (result.total === 0) {
-        setSyncFeedback({ type: 'info', message: 'No pending offline quotations to sync.' });
+        setSyncFeedback({ type: 'info', message: 'No pending offline records to sync.' });
       } else if (result.failed === 0) {
         setSyncFeedback({
           type: 'success',
-          message: `Successfully uploaded ${result.synced} quotation${result.synced > 1 ? 's' : ''} to CRM!`
+          message: `Successfully uploaded ${result.synced} record${result.synced > 1 ? 's' : ''} to CRM!`
         });
       } else {
         setSyncFeedback({
           type: 'warning',
-          message: `Synced ${result.synced} quotation(s), but ${result.failed} failed. Review errors below.`
+          message: `Synced ${result.synced} record(s), but ${result.failed} failed. Review errors below.`
         });
       }
     } catch (err) {
@@ -341,7 +344,7 @@ const OfflineSyncScreen = ({ navigation }) => {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.queueCustomer}>{display.customerName}</Text>
                   <Text style={styles.queueDate}>
-                    {display.createdAt ? new Date(display.createdAt).toLocaleString() : '-'}
+                    {display.entryLabel}{display.remoteRef ? ` • ${display.remoteRef}` : ''} • {display.createdAt ? new Date(display.createdAt).toLocaleString() : '-'}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -360,9 +363,21 @@ const OfflineSyncScreen = ({ navigation }) => {
                 <Text style={styles.queueItemsCount}>
                   {display.itemCount} items
                 </Text>
-                <TouchableOpacity onPress={() => handleDeleteItem(item.localId)}>
-                  <Trash2 size={15} color={colors.danger} />
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  {(display.syncStatus === 'SYNC_ERROR' || display.syncStatus === 'CONFLICT' || display.syncStatus === 'MAX_RETRIES_EXCEEDED') ? (
+                    <TouchableOpacity
+                      onPress={async () => {
+                        await offlineSyncManager.resetQueueItem(item.localId);
+                        await handleSyncOutbox();
+                      }}
+                    >
+                      <Text style={styles.refreshBtnText}>Retry</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity onPress={() => handleDeleteItem(item.localId)}>
+                    <Trash2 size={15} color={colors.danger} />
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           );

@@ -22,6 +22,7 @@ import {
   Trash2,
   User,
   UserPlus,
+  X,
   Zap
 } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
@@ -67,6 +68,8 @@ const QuickSaleScreen = ({ navigation }) => {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [remoteSearchCustomers, setRemoteSearchCustomers] = useState(null);
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
 
   const [retailDiscount, setRetailDiscount] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
@@ -82,12 +85,16 @@ const QuickSaleScreen = ({ navigation }) => {
   const loadCatalogAndCustomers = useCallback(async () => {
     if (!isAuthorized) return;
     try {
+      setLoadingCustomers(true);
       const [prods, custs] = await Promise.all([
         productService.getProducts({ size: 80 }),
         customerService.getActive()
       ]);
-      setProducts(Array.isArray(prods) ? prods : []);
-      setCustomers(Array.isArray(custs) ? custs : []);
+      const prodList = Array.isArray(prods) ? prods : [];
+      const custList = Array.isArray(custs) ? custs : [];
+      setProducts(prodList);
+      setCustomers(custList);
+      offlineSyncManager.cacheMasterData({ products: prodList, customers: custList }).catch(() => {});
     } catch {
       const [cachedProds, cachedCusts] = await Promise.all([
         offlineSyncManager.getCachedProducts(),
@@ -95,6 +102,8 @@ const QuickSaleScreen = ({ navigation }) => {
       ]);
       if (cachedProds?.length) setProducts(cachedProds);
       if (cachedCusts?.length) setCustomers(cachedCusts);
+    } finally {
+      setLoadingCustomers(false);
     }
   }, [isAuthorized]);
 
@@ -111,8 +120,9 @@ const QuickSaleScreen = ({ navigation }) => {
 
   const addProductWithDiscount = async (product) => {
     quickSaleCart.addProduct(product, 1);
+    const activeCustomerId = customerMode === 'EXISTING' ? selectedCustomer?.id : undefined;
     try {
-      const rule = await discountRuleService.resolve(product.id, selectedCustomer?.id);
+      const rule = await discountRuleService.resolve(product.id, activeCustomerId);
       quickSaleCart.updateDiscount(product.id, rule.discountPercent ?? 0, rule.maxDiscountPercent, rule.matchedScope);
     } catch { /* Keep a zero discount when offline; the backend remains authoritative. */ }
   };
@@ -171,16 +181,52 @@ const QuickSaleScreen = ({ navigation }) => {
       .slice(0, 10);
   }, [products, remoteSearchProducts, searchQuery]);
 
+  useEffect(() => {
+    if (!isAuthorized || !showCustomerModal) return undefined;
+    const trimmed = customerSearch.trim();
+    if (!trimmed) {
+      setRemoteSearchCustomers(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        setLoadingCustomers(true);
+        const res = await customerService.search(trimmed, { size: 30 });
+        if (!cancelled && Array.isArray(res)) {
+          setRemoteSearchCustomers(res);
+        }
+      } catch {
+        if (!cancelled) {
+          setRemoteSearchCustomers(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingCustomers(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [customerSearch, isAuthorized, showCustomerModal]);
+
   const filteredCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
     if (!q) return customers;
+    if (Array.isArray(remoteSearchCustomers)) {
+      return remoteSearchCustomers;
+    }
     return customers.filter(
       (c) =>
         String(c.name || '').toLowerCase().includes(q) ||
         String(c.phoneNumber || '').includes(q) ||
         String(c.company || '').toLowerCase().includes(q)
     );
-  }, [customers, customerSearch]);
+  }, [customers, customerSearch, remoteSearchCustomers]);
 
   const handleBarcodeQuickAdd = async () => {
     const code = barcodeInput.trim();
@@ -229,6 +275,19 @@ const QuickSaleScreen = ({ navigation }) => {
     }
   };
 
+  const validateCustomerInput = () => {
+    if (customerMode === 'EXISTING') {
+      if (!selectedCustomer?.id) {
+        throw new Error('Please choose an existing customer or switch to Walk-in.');
+      }
+      return;
+    }
+    const cleanPhone = walkInPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+      throw new Error('Enter a valid 10-digit WhatsApp mobile number for the Walk-in customer.');
+    }
+  };
+
   const resolveCustomerForSale = async () => {
     if (customerMode === 'EXISTING') {
       if (!selectedCustomer?.id) {
@@ -246,32 +305,74 @@ const QuickSaleScreen = ({ navigation }) => {
     if (cleanPhone.length < 10) {
       throw new Error('Enter a valid 10-digit WhatsApp mobile number for the Walk-in customer.');
     }
+    const phone10 = cleanPhone.slice(-10);
 
-    const existing = customers.find((c) => String(c.phoneNumber || '').replace(/\D/g, '').endsWith(cleanPhone.slice(-10)));
-    if (existing) {
+    const existingLocal = customers.find((c) => String(c.phoneNumber || '').replace(/\D/g, '').endsWith(phone10));
+    if (existingLocal) {
       return {
-        customerId: existing.id,
-        customerName: existing.name,
-        customerPhone: existing.phoneNumber
+        customerId: existingLocal.id,
+        customerName: existingLocal.name,
+        customerPhone: existingLocal.phoneNumber
       };
     }
 
-    const created = await customerService.create({
-      name: cleanName,
-      phoneNumber: cleanPhone.slice(-10),
-      customerType: 'RETAIL',
-      isActive: true
-    });
-    return {
-      customerId: created.id,
-      customerName: created.name,
-      customerPhone: created.phoneNumber
+    const findRemoteCustomer = async () => {
+      try {
+        const searched = await customerService.search(phone10, { size: 15 });
+        return (Array.isArray(searched) ? searched : []).find((c) =>
+          String(c.phoneNumber || '').replace(/\D/g, '').endsWith(phone10)
+        );
+      } catch {
+        return null;
+      }
     };
+
+    const remoteMatch = await findRemoteCustomer();
+    if (remoteMatch?.id) {
+      return {
+        customerId: remoteMatch.id,
+        customerName: remoteMatch.name,
+        customerPhone: remoteMatch.phoneNumber || phone10
+      };
+    }
+
+    try {
+      const created = await customerService.create({
+        name: cleanName,
+        phoneNumber: phone10,
+        customerType: 'RETAIL',
+        isActive: true
+      });
+      return {
+        customerId: created.id,
+        customerName: created.name,
+        customerPhone: created.phoneNumber
+      };
+    } catch (custErr) {
+      if (custErr?.response?.status === 409) {
+        const conflictCustomer = await findRemoteCustomer();
+        if (conflictCustomer?.id) {
+          return {
+            customerId: conflictCustomer.id,
+            customerName: conflictCustomer.name,
+            customerPhone: conflictCustomer.phoneNumber || phone10
+          };
+        }
+      }
+      throw custErr;
+    }
   };
 
   const handleCompleteSale = async () => {
     if (!cartItems.length) {
       Alert.alert('Empty Cart', 'Add at least one product before completing the sale.');
+      return;
+    }
+
+    try {
+      validateCustomerInput();
+    } catch (validationErr) {
+      Alert.alert('Customer Required', validationErr.message);
       return;
     }
 
@@ -282,16 +383,19 @@ const QuickSaleScreen = ({ navigation }) => {
       const forcedOffline = await offlineSyncManager.isForcedOffline();
 
       const customerPhoneDisplay =
-        customerMode === 'EXISTING' ? selectedCustomer?.phoneNumber : walkInPhone.trim();
+        customerMode === 'EXISTING' ? (selectedCustomer?.phoneNumber || '') : walkInPhone.replace(/\D/g, '').slice(-10);
       const customerNameDisplay =
         customerMode === 'EXISTING' ? selectedCustomer?.name : walkInName.trim() || 'Walk-in Customer';
+      const activeCustomerId = customerMode === 'EXISTING' ? (selectedCustomer?.id || null) : null;
       const activeStoreName = user?.storeName || 'Sanitaryware CRM';
 
       const enqueueOfflineSaleDraft = async () => {
-        await offlineSyncManager.enqueueQuotation({
-          customerId: selectedCustomer?.id || null,
+        await offlineSyncManager.enqueueQuickSale({
+          customerMode,
+          customerId: activeCustomerId,
           customerName: customerNameDisplay,
           customerPhone: customerPhoneDisplay,
+          paymentMethod,
           taxPercentage: snapshotTotals.effectiveTaxPercentage,
           discount: snapshotTotals.discountAmount,
           subtotal: snapshotTotals.subtotal,
@@ -328,8 +432,10 @@ const QuickSaleScreen = ({ navigation }) => {
         return;
       }
 
+      let resolvedCustomer;
+      let createdOrder;
       try {
-        const resolvedCustomer = await resolveCustomerForSale();
+        resolvedCustomer = await resolveCustomerForSale();
 
         const orderPayload = {
           customerId: resolvedCustomer.customerId,
@@ -349,13 +455,32 @@ const QuickSaleScreen = ({ navigation }) => {
         };
 
         const orderKey = `pos-ord-${resolvedCustomer.customerId}-${Date.now()}`;
-        const createdOrder = await orderService.create(orderPayload, orderKey);
-        const authoritativeTotals = reconcileReceiptTotals(snapshotTotals, createdOrder);
-        const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
+        createdOrder = await orderService.create(orderPayload, orderKey);
+      } catch (onlineErr) {
+        const isTransportError = Boolean(onlineErr?.isAxiosError || onlineErr?.request)
+          && (!onlineErr?.response
+            || onlineErr?.code === 'ECONNABORTED'
+            || onlineErr?.code === 'ETIMEDOUT'
+            || /network\s*error|timeout/i.test(String(onlineErr?.message || '')));
+        if (isTransportError) {
+          await enqueueOfflineSaleDraft();
+          Alert.alert(
+            'Saved to Offline Outbox',
+            'Network connection was lost during checkout. Your bill has been queued cleanly in the Offline Outbox.'
+          );
+          return;
+        }
+        throw onlineErr;
+      }
 
-        if (apiPaymentMethod && createdOrder?.id) {
-          const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? authoritativeTotals.grandTotal);
-          if (payAmount > 0) {
+      const authoritativeTotals = reconcileReceiptTotals(snapshotTotals, createdOrder);
+      const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
+      let paymentWarning = '';
+
+      if (apiPaymentMethod && createdOrder?.id) {
+        const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? authoritativeTotals.grandTotal);
+        if (payAmount > 0) {
+          try {
             await paymentService.create(
               {
                 orderId: createdOrder.id,
@@ -366,37 +491,32 @@ const QuickSaleScreen = ({ navigation }) => {
               },
               `pos-${createdOrder.id}-${Date.now()}`
             );
+          } catch (payErr) {
+            paymentWarning = getErrorMessage(payErr);
           }
         }
+      }
 
-        quickSaleCart.clear();
-        setRetailDiscount('0');
-        await loadCatalogAndCustomers();
+      quickSaleCart.clear();
+      setRetailDiscount('0');
+      loadCatalogAndCustomers().catch(() => {});
 
-        setReceipt({
-          order: createdOrder,
-          items: snapshotItems,
-          totals: authoritativeTotals,
-          customerName: resolvedCustomer.customerName,
-          customerPhone: resolvedCustomer.customerPhone,
-          paymentMethod,
-          storeName: activeStoreName,
-          isOfflineDraft: false
-        });
-        setShowReceipt(true);
-      } catch (onlineErr) {
-        const isNetworkError = !onlineErr?.response
-          || onlineErr?.code === 'ECONNABORTED'
-          || /network\s*error|timeout/i.test(String(onlineErr?.message || ''));
-        if (isNetworkError) {
-          await enqueueOfflineSaleDraft();
-          Alert.alert(
-            'Saved to Offline Outbox',
-            'Network connection was lost during checkout. Your bill has been queued cleanly in the Offline Outbox.'
-          );
-          return;
-        }
-        throw onlineErr;
+      setReceipt({
+        order: createdOrder,
+        items: snapshotItems,
+        totals: authoritativeTotals,
+        customerName: resolvedCustomer.customerName,
+        customerPhone: resolvedCustomer.customerPhone,
+        paymentMethod,
+        storeName: activeStoreName,
+        isOfflineDraft: false
+      });
+      setShowReceipt(true);
+      if (paymentWarning) {
+        Alert.alert(
+          'Order Saved (Payment Pending)',
+          `Bill ${createdOrder.orderNumber || `#${createdOrder.id}`} was saved, but payment recording failed: ${paymentWarning}. You can record payment from Orders.`
+        );
       }
     } catch (err) {
       Alert.alert('Checkout Failed', getErrorMessage(err));
@@ -602,6 +722,9 @@ const QuickSaleScreen = ({ navigation }) => {
                 onPress={() => {
                   setCustomerMode('EXISTING');
                   setShowCustomerModal(true);
+                  if (customers.length === 0) {
+                    loadCatalogAndCustomers();
+                  }
                 }}
                 style={[
                   styles.segmentBtn,
@@ -743,7 +866,12 @@ const QuickSaleScreen = ({ navigation }) => {
       {/* Customer Picker Bottom Sheet */}
       <AnimatedBottomSheet visible={showCustomerModal} onClose={() => setShowCustomerModal(false)} maxHeight="80%">
         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>Select Customer</Text>
+          <View style={styles.modalTitleRow}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Select Customer</Text>
+            <TouchableOpacity onPress={() => setShowCustomerModal(false)} accessibilityLabel="Close customer picker">
+              <X size={18} color={colors.muted} />
+            </TouchableOpacity>
+          </View>
           <View style={[styles.inputBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 8 }]}>
             <Search size={15} color={colors.muted} />
             <TextInput
@@ -755,35 +883,55 @@ const QuickSaleScreen = ({ navigation }) => {
             />
           </View>
         </View>
-        <FlatList
-          data={filteredCustomers}
-          keyExtractor={(c) => String(c.id)}
-          contentContainerStyle={{ padding: 12 }}
-          renderItem={({ item }) => {
-            const isPicked = selectedCustomer?.id === item.id;
-            return (
-              <TouchableOpacity
-                onPress={() => {
-                  setSelectedCustomer(item);
-                  refreshCartDiscounts(item.id);
-                  setShowCustomerModal(false);
-                }}
-                style={[
-                  styles.custPickRow,
-                  { borderColor: isPicked ? colors.primary : colors.border, backgroundColor: colors.background }
-                ]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.custPickName, { color: colors.text }]}>{item.name}</Text>
-                  <Text style={[styles.custPickSub, typography.mono, { color: colors.muted }]}>
-                    {item.phoneNumber} {item.city ? `• ${item.city}` : ''}
-                  </Text>
-                </View>
-                {isPicked ? <Check size={16} color={colors.primary} /> : null}
-              </TouchableOpacity>
-            );
-          }}
-        />
+        {loadingCustomers && filteredCustomers.length === 0 ? (
+          <View style={{ padding: 28, alignItems: 'center', gap: 8 }}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={{ color: colors.muted, fontSize: 12 }}>Loading customers...</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredCustomers}
+            keyExtractor={(c) => String(c.id)}
+            contentContainerStyle={{ padding: 12 }}
+            ListEmptyComponent={
+              <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
+                <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>
+                  No matching customers found.
+                </Text>
+                <TouchableOpacity
+                  onPress={loadCatalogAndCustomers}
+                  style={[styles.quickAddBtn, { backgroundColor: colors.primary }]}
+                >
+                  <Text style={styles.quickAddBtnText}>Refresh Customers</Text>
+                </TouchableOpacity>
+              </View>
+            }
+            renderItem={({ item }) => {
+              const isPicked = selectedCustomer?.id === item.id;
+              return (
+                <TouchableOpacity
+                  onPress={() => {
+                    setSelectedCustomer(item);
+                    refreshCartDiscounts(item.id);
+                    setShowCustomerModal(false);
+                  }}
+                  style={[
+                    styles.custPickRow,
+                    { borderColor: isPicked ? colors.primary : colors.border, backgroundColor: colors.background }
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.custPickName, { color: colors.text }]}>{item.name}</Text>
+                    <Text style={[styles.custPickSub, typography.mono, { color: colors.muted }]}>
+                      {item.phoneNumber} {item.city ? `• ${item.city}` : ''}
+                    </Text>
+                  </View>
+                  {isPicked ? <Check size={16} color={colors.primary} /> : null}
+                </TouchableOpacity>
+              );
+            }}
+          />
+        )}
       </AnimatedBottomSheet>
 
       <GstInvoiceModal
@@ -1060,6 +1208,11 @@ const styles = StyleSheet.create({
   modalHeader: {
     padding: 14,
     borderBottomWidth: 1
+  },
+  modalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
   },
   modalTitle: {
     fontSize: 16,

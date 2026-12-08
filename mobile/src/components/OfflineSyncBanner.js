@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CloudOff, RefreshCw, WifiOff } from 'lucide-react-native';
 import { offlineSyncManager } from '../utils/offlineSyncManager';
-import { quotationService } from '../api/services';
+import { customerService, orderService, paymentService, quotationService } from '../api/services';
 
 const OfflineSyncBanner = ({ navigation, style }) => {
   const [pendingCount, setPendingCount] = useState(0);
@@ -30,10 +30,26 @@ const OfflineSyncBanner = ({ navigation, style }) => {
     if (syncing) return;
     try {
       setSyncing(true);
-      await offlineSyncManager.syncQueue(quotationService);
+      const result = await offlineSyncManager.syncQueue(
+        { quotationService, customerService, orderService, paymentService },
+        { includeMaxRetries: true }
+      );
       await refreshStatus();
-    } catch {
-      // errors recorded in queue
+      if (result.failed > 0) {
+        const firstErr = result.results?.find((r) => !r.success)?.error || 'Check network or customer details.';
+        Alert.alert(
+          'Sync Partially Failed',
+          `Synced ${result.synced}, failed ${result.failed}: ${firstErr}`,
+          [
+            { text: 'OK', style: 'cancel' },
+            ...(navigation ? [{ text: 'View Outbox', onPress: () => navigation.navigate('OfflineSync') }] : [])
+          ]
+        );
+      } else if (result.synced > 0) {
+        Alert.alert('Sync Complete', `Successfully synced ${result.synced} offline ${result.synced === 1 ? 'record' : 'records'} to the CRM.`);
+      }
+    } catch (err) {
+      Alert.alert('Sync Error', err?.message || 'Unable to sync offline outbox right now.');
     } finally {
       setSyncing(false);
     }
@@ -59,7 +75,7 @@ const OfflineSyncBanner = ({ navigation, style }) => {
           <Text style={styles.bannerText}>
             {isForcedOffline
               ? `Offline Mode Active (${pendingCount} queued)`
-              : `${pendingCount} quote${pendingCount > 1 ? 's' : ''} waiting to sync`}
+              : `${pendingCount} offline ${pendingCount === 1 ? 'item' : 'items'} waiting to sync`}
           </Text>
         </View>
 

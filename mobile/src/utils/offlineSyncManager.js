@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { mapQuickSalePaymentMethod, normalizeIndianWhatsAppDigits } from './quickSale.js';
 
 export const OFFLINE_STORAGE_KEYS = {
   PRODUCTS: '@crm_offline_products',
@@ -83,12 +84,29 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
 
     async getPendingCount() {
       const queue = await this.getQueue();
-      return queue.filter((item) => item.syncStatus === 'PENDING_SYNC' || item.syncStatus === 'SYNC_ERROR').length;
+      return queue.filter(
+        (item) =>
+          item.syncStatus === 'PENDING_SYNC'
+          || item.syncStatus === 'SYNC_ERROR'
+          || item.syncStatus === 'MAX_RETRIES_EXCEEDED'
+      ).length;
+    },
+
+    async enqueueQuickSale(form, extraInfo = {}) {
+      return this.enqueueQuotation(
+        {
+          ...form,
+          entryType: 'QUICK_SALE'
+        },
+        extraInfo
+      );
     },
 
     async enqueueQuotation(form, extraInfo = {}) {
       const queue = await this.getQueue();
-      const localId = `offline-quo-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const isQuickSale = form.entryType === 'QUICK_SALE'
+        || String(form.notes || '').startsWith('POS Quick Sale');
+      const localId = `${isQuickSale ? 'offline-sale' : 'offline-quo'}-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
       const now = new Date().toISOString();
 
       const items = (form.items || []).map((item) => ({
@@ -104,9 +122,12 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
 
       const newRecord = {
         localId,
-        customerId: form.customerId,
+        entryType: isQuickSale ? 'QUICK_SALE' : 'QUOTATION',
+        customerMode: form.customerMode || (form.customerId ? 'EXISTING' : 'WALK_IN'),
+        customerId: form.customerId ?? null,
         customerName: form.customerName || extraInfo.customerName || 'Selected Customer',
         customerPhone: form.customerPhone || extraInfo.customerPhone || '',
+        paymentMethod: form.paymentMethod || null,
         quotationDate: form.quotationDate || now.substring(0, 10),
         validUntil: form.validUntil || now.substring(0, 10),
         taxPercentage: Number(form.taxPercentage) || 0,
@@ -123,7 +144,9 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
         createdAt: now,
         syncedAt: null,
         remoteQuotationId: null,
-        remoteQuotationNumber: null
+        remoteQuotationNumber: null,
+        remoteOrderId: null,
+        remoteOrderNumber: null
       };
 
       queue.unshift(newRecord);
@@ -166,15 +189,32 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
       notify();
     },
 
-    async syncQueue(quotationApiService) {
-      if (!quotationApiService || typeof quotationApiService.create !== 'function') {
+    async syncQueue(apiOrServices, options = {}) {
+      const services = typeof apiOrServices?.create === 'function'
+        ? { quotationService: apiOrServices }
+        : (apiOrServices || {});
+      const {
+        quotationService,
+        customerService,
+        orderService,
+        paymentService
+      } = services;
+      const includeMaxRetries = Boolean(options?.includeMaxRetries);
+
+      if (
+        (!quotationService || typeof quotationService.create !== 'function')
+        && (!orderService || typeof orderService.create !== 'function')
+      ) {
         throw new Error('Valid quotationApiService with create method is required for sync.');
       }
 
+      const isSyncable = (item) =>
+        item.syncStatus === 'PENDING_SYNC'
+        || item.syncStatus === 'SYNC_ERROR'
+        || (includeMaxRetries && item.syncStatus === 'MAX_RETRIES_EXCEEDED');
+
       const queue = await this.getQueue();
-      const pendingItems = queue.filter(
-        (item) => item.syncStatus === 'PENDING_SYNC' || item.syncStatus === 'SYNC_ERROR'
-      );
+      const pendingItems = queue.filter(isSyncable);
 
       if (pendingItems.length === 0) {
         return {
@@ -188,44 +228,164 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
       let syncedCount = 0;
       let failedCount = 0;
       const results = [];
+      const todayDate = new Date().toISOString().substring(0, 10);
+
+      const resolveCustomerId = async (item) => {
+        if (item.customerId) {
+          return item.customerId;
+        }
+        const rawDigits = String(item.customerPhone || '').replace(/\D/g, '');
+        const phone10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : '';
+        if (!phone10 || !customerService) {
+          throw new Error('Customer account or 10-digit WhatsApp mobile is required to sync this draft.');
+        }
+
+        const findByPhone = async () => {
+          const candidates = typeof customerService.search === 'function'
+            ? await customerService.search(phone10, { size: 20 })
+            : (typeof customerService.getActive === 'function' ? await customerService.getActive() : []);
+          const list = Array.isArray(candidates) ? candidates : [];
+          return list.find((c) => {
+            const digits = normalizeIndianWhatsAppDigits(c?.phoneNumber || c?.phone || '');
+            return digits.endsWith(phone10);
+          });
+        };
+
+        const existing = await findByPhone();
+        if (existing?.id) {
+          return existing.id;
+        }
+
+        if (typeof customerService.create === 'function') {
+          try {
+            const created = await customerService.create({
+              name: item.customerName || 'Walk-in Customer',
+              phoneNumber: phone10,
+              customerType: 'RETAIL',
+              isActive: true
+            });
+            if (created?.id) {
+              return created.id;
+            }
+          } catch (custErr) {
+            if (custErr?.response?.status === 409) {
+              const conflictMatch = await findByPhone();
+              if (conflictMatch?.id) {
+                return conflictMatch.id;
+              }
+            }
+            throw custErr;
+          }
+        }
+
+        throw new Error('Could not resolve customer record for offline draft.');
+      };
+
+      const inferQuickSalePaymentMode = (item) => {
+        if (item.paymentMethod) {
+          return item.paymentMethod;
+        }
+        const match = String(item.notes || '').match(/POS Quick Sale \(([^)]+)\)/i);
+        return match ? match[1] : null;
+      };
 
       for (let i = 0; i < queue.length; i++) {
         const item = queue[i];
-        if (item.syncStatus !== 'PENDING_SYNC' && item.syncStatus !== 'SYNC_ERROR') {
+        if (!isSyncable(item)) {
           continue;
         }
 
         item.syncStatus = 'SYNCING';
         item.syncError = null;
 
-        const payload = {
-          customerId: item.customerId,
-          quotationDate: item.quotationDate,
-          validUntil: item.validUntil,
-          taxPercentage: item.taxPercentage,
-          discount: item.discount,
-          notes: item.notes
-            ? (item.notes.includes('[Offline Sync]') ? item.notes : `${item.notes}\n[Offline Sync: Created in field outbox]`)
-            : '[Offline Sync: Created in field outbox]',
-          termsAndConditions: item.termsAndConditions,
-          items: item.items.map((line) => ({
-            productId: line.productId,
-            quantity: line.quantity,
-            unitPrice: line.unitPrice,
-            discountPercentage: line.discountPercentage,
-            notes: line.notes || ''
-          }))
-        };
+        const isQuickSale = item.entryType === 'QUICK_SALE'
+          || String(item.notes || '').startsWith('POS Quick Sale');
 
         try {
-          const created = await quotationApiService.create(payload);
-          item.syncStatus = 'SYNCED';
-          item.remoteQuotationId = created.id;
-          item.remoteQuotationNumber = created.quotationNumber;
-          item.syncedAt = new Date().toISOString();
-          item.syncError = null;
-          syncedCount++;
-          results.push({ localId: item.localId, success: true, remoteId: created.id });
+          const resolvedCustomerId = await resolveCustomerId(item);
+          item.customerId = resolvedCustomerId;
+
+          if (isQuickSale && orderService && typeof orderService.create === 'function') {
+            const salePaymentMode = inferQuickSalePaymentMode(item);
+            const orderPayload = {
+              customerId: resolvedCustomerId,
+              orderDate: todayDate,
+              deliveryDate: todayDate,
+              status: 'CONFIRMED',
+              taxPercentage: item.taxPercentage,
+              discount: item.discount,
+              shippingCharge: 0,
+              notes: item.notes
+                ? (item.notes.includes('[Offline Sync]') ? item.notes : `${item.notes}\n[Offline Sync: POS Quick Sale]`)
+                : 'Quick Sale POS [Offline Sync]',
+              items: (item.items || []).map((line) => ({
+                productId: line.productId,
+                quantity: Number(line.quantity) || 1,
+                unitPrice: Number(line.unitPrice) || 0,
+                discountPercentage: Number(line.discountPercentage) || 0
+              }))
+            };
+
+            const orderKey = `offline-ord-${item.localId}`;
+            const createdOrder = await orderService.create(orderPayload, orderKey);
+            const apiPaymentMethod = mapQuickSalePaymentMethod(salePaymentMode);
+            if (apiPaymentMethod && createdOrder?.id && paymentService && typeof paymentService.create === 'function') {
+              const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? item.total ?? 0);
+              if (payAmount > 0) {
+                await paymentService.create(
+                  {
+                    orderId: createdOrder.id,
+                    paymentDate: todayDate,
+                    amount: payAmount,
+                    paymentMethod: apiPaymentMethod,
+                    notes: 'Counter Quick Sale offline sync settlement'
+                  },
+                  `offline-pay-${item.localId}`
+                );
+              }
+            }
+
+            item.syncStatus = 'SYNCED';
+            item.remoteOrderId = createdOrder.id;
+            item.remoteOrderNumber = createdOrder.orderNumber;
+            item.remoteQuotationNumber = createdOrder.orderNumber;
+            item.syncedAt = new Date().toISOString();
+            item.syncError = null;
+            syncedCount++;
+            results.push({ localId: item.localId, success: true, remoteId: createdOrder.id, type: 'ORDER' });
+          } else {
+            if (!quotationService || typeof quotationService.create !== 'function') {
+              throw new Error('Quotation service is unavailable for syncing quotation draft.');
+            }
+            const safeValidUntil = item.validUntil && item.validUntil >= todayDate ? item.validUntil : todayDate;
+            const payload = {
+              customerId: resolvedCustomerId,
+              quotationDate: item.quotationDate,
+              validUntil: safeValidUntil,
+              taxPercentage: item.taxPercentage,
+              discount: item.discount,
+              notes: item.notes
+                ? (item.notes.includes('[Offline Sync]') ? item.notes : `${item.notes}\n[Offline Sync: Created in field outbox]`)
+                : '[Offline Sync: Created in field outbox]',
+              termsAndConditions: item.termsAndConditions,
+              items: (item.items || []).map((line) => ({
+                productId: line.productId,
+                quantity: line.quantity,
+                unitPrice: line.unitPrice,
+                discountPercentage: line.discountPercentage,
+                notes: line.notes || ''
+              }))
+            };
+
+            const created = await quotationService.create(payload);
+            item.syncStatus = 'SYNCED';
+            item.remoteQuotationId = created.id;
+            item.remoteQuotationNumber = created.quotationNumber;
+            item.syncedAt = new Date().toISOString();
+            item.syncError = null;
+            syncedCount++;
+            results.push({ localId: item.localId, success: true, remoteId: created.id, type: 'QUOTATION' });
+          }
         } catch (err) {
           const message = err?.response?.data?.message || err?.message || 'Sync failed due to network or server error';
           const isConflict = err?.response?.status === 409;
@@ -275,6 +435,8 @@ export const getOfflineQueueItemDisplay = (item = {}) => {
     : (Array.isArray(item.payload?.items) ? item.payload.items : []);
   const total = item.total ?? item.payload?.total ?? 0;
   const syncError = item.syncError || item.error || null;
+  const isQuickSale = item.entryType === 'QUICK_SALE'
+    || String(item.notes || '').startsWith('POS Quick Sale');
 
   return {
     customerName: item.customerName || 'Offline Estimate',
@@ -282,7 +444,9 @@ export const getOfflineQueueItemDisplay = (item = {}) => {
     syncStatus,
     total,
     syncError,
-    itemCount: items.length
+    itemCount: items.length,
+    entryLabel: isQuickSale ? 'Quick Sale Bill' : 'Quotation',
+    remoteRef: item.remoteOrderNumber || item.remoteQuotationNumber || null
   };
 };
 
