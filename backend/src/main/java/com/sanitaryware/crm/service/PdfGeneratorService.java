@@ -18,6 +18,7 @@ import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
 import com.sanitaryware.crm.entity.*;
+import com.sanitaryware.crm.repository.StoreRepository;
 import com.sanitaryware.crm.repository.SystemSettingsRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +35,9 @@ public class PdfGeneratorService {
 
     @Autowired
     private SystemSettingsRepository systemSettingsRepository;
+
+    @Autowired(required = false)
+    private StoreRepository storeRepository;
 
     @Autowired(required = false)
     private CrmMetricsService crmMetricsService;
@@ -70,17 +74,8 @@ public class PdfGeneratorService {
         PdfDocument pdfDoc = new PdfDocument(writer);
         Document doc = new Document(pdfDoc);
         doc.setMargins(28, 28, 28, 28);
-        
-        SystemSettings settings = loadSettingsForStore(quotation != null ? quotation.getStoreId() : null);
-        String compName = settings != null && settings.getCompanyName() != null ? settings.getCompanyName() : "Sanitaryware Store CRM";
-        String compAddr = settings != null && settings.getAddress() != null ? settings.getAddress() : "Main Warehouse Hub";
-        String compCityState = (settings != null && settings.getCity() != null ? settings.getCity() : "") +
-                (settings != null && settings.getState() != null ? ", " + settings.getState() : "") +
-                (settings != null && settings.getPincode() != null ? " - " + settings.getPincode() : "");
-        String compPhone = settings != null && settings.getPhone() != null ? settings.getPhone() : "+91-98765-43210";
-        String compEmail = settings != null && settings.getEmail() != null ? settings.getEmail() : "billing@sanitaryware.com";
-        String compGst = settings != null && settings.getGstNumber() != null ? settings.getGstNumber() : "29ABCDE1234F1Z5";
-        String compWeb = settings != null && settings.getWebsite() != null ? settings.getWebsite() : "www.sanitarywarecrm.com";
+
+        StoreProfile profile = loadStoreProfile(quotation != null ? quotation.getStoreId() : null);
 
         // Determine share token & portal verification URL
         String shareToken = quotation.getShareToken();
@@ -92,15 +87,16 @@ public class PdfGeneratorService {
 
         // 1. HEADER SECTION
         Table headerTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
-        
-        // Left Header: Brand details
+
+        // Left Header: Real store details only (omit unconfigured fields)
         Cell brandCell = new Cell().setBorder(Border.NO_BORDER);
-        brandCell.add(new Paragraph(compName.toUpperCase()).setBold().setFontSize(16).setFontColor(COLOR_PRIMARY));
-        brandCell.add(new Paragraph("PREMIUM SANITARYWARE & BATH DESIGN SOLUTIONS").setFontSize(7).setBold().setFontColor(COLOR_ACCENT));
-        String fullAddress = compAddr + (!compCityState.isBlank() ? "\n" + compCityState : "") +
-                "\nPhone: " + compPhone + " | Email: " + compEmail +
-                "\nGSTIN: " + compGst + " | Web: " + compWeb;
-        brandCell.add(new Paragraph(fullAddress).setFontSize(8).setFontColor(COLOR_MUTED).setMarginTop(3));
+        if (hasText(profile.companyName())) {
+            brandCell.add(new Paragraph(profile.companyName().toUpperCase()).setBold().setFontSize(16).setFontColor(COLOR_PRIMARY));
+        }
+        String brandSublines = profile.formattedDetails(true);
+        if (hasText(brandSublines)) {
+            brandCell.add(new Paragraph(brandSublines).setFontSize(8).setFontColor(COLOR_MUTED).setMarginTop(3));
+        }
         headerTable.addCell(brandCell);
         
         // Right Header: Quotation Details
@@ -166,7 +162,7 @@ public class PdfGeneratorService {
                 .setBackgroundColor(COLOR_BG_LIGHT)
                 .setPadding(8);
         portalBox.add(new Paragraph("DIGITAL VERIFICATION & ACCEPTANCE").setBold().setFontSize(8).setFontColor(COLOR_ACCENT));
-        portalBox.add(new Paragraph("This quotation is digitally signed and registered on the Sanitaryware CRM Portal.\n" +
+        portalBox.add(new Paragraph("This quotation is digitally signed and registered on the PravahDesk Portal.\n" +
                 "Scan the dynamic QR code below or visit the link to confirm acceptance or order online.")
                 .setFontSize(7.5f).setFontColor(COLOR_MUTED).setMarginTop(3));
         portalBox.add(new Paragraph("Portal Link: " + verificationUrl)
@@ -227,7 +223,9 @@ public class PdfGeneratorService {
 
                 // HSN / Barcode
                 Cell hsnCell = new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5);
-                String hsn = item.getHsnCode() != null && !item.getHsnCode().isBlank() ? item.getHsnCode() : "69101000";
+                String hsn = hasText(item.getHsnCode())
+                        ? item.getHsnCode().trim()
+                        : (item.getProduct() != null && hasText(item.getProduct().getHsnCode()) ? item.getProduct().getHsnCode().trim() : "--");
                 hsnCell.add(new Paragraph(hsn).setFontSize(7.5f).setFontColor(COLOR_MUTED));
                 if (item.getBarcode() != null && !item.getBarcode().isBlank()) {
                     hsnCell.add(new Paragraph("BC: " + item.getBarcode()).setFontSize(6.5f).setFontColor(COLOR_MUTED));
@@ -274,8 +272,8 @@ public class PdfGeneratorService {
         BigDecimal totalTaxAmount = quotation.getTaxAmount() != null ? quotation.getTaxAmount() : BigDecimal.ZERO;
         BigDecimal halfTaxAmount = totalTaxAmount.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
 
-        String storeGst = settings != null && settings.getGstNumber() != null ? settings.getGstNumber().trim() : "";
-        String storeState = settings != null && settings.getState() != null ? settings.getState().trim() : "";
+        String storeGst = profile.gstNumber();
+        String storeState = profile.state();
         String storeStateCode = storeGst.length() >= 2 ? storeGst.substring(0, 2) : "";
 
         Customer cust = quotation.getCustomer();
@@ -323,28 +321,14 @@ public class PdfGeneratorService {
         leftCol.add(gstTable);
         leftCol.add(new Paragraph("").setMarginBottom(6));
 
-        // Bank & Payment Information
-        Table bankBox = new Table(UnitValue.createPercentArray(new float[]{100})).useAllAvailableWidth();
-        Cell bankCell = new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setBackgroundColor(COLOR_BG_LIGHT).setPadding(6);
-        bankCell.add(new Paragraph("BANK & SETTLEMENT DETAILS").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
-        bankCell.add(new Paragraph("Account Name: " + compName + "\n" +
-                "Bank: HDFC Bank Ltd | Account No: 50200088992211\n" +
-                "IFSC: HDFC0001234 | Branch: Commercial City Hub\n" +
-                "UPI ID: payments@sanitarywarecrm.com").setFontSize(7).setFontColor(COLOR_MUTED));
-        bankBox.addCell(bankCell);
-        leftCol.add(bankBox);
-        leftCol.add(new Paragraph("").setMarginBottom(6));
-
-        // Terms & Conditions
-        String terms = quotation.getTermsAndConditions() != null && !quotation.getTermsAndConditions().isBlank()
-                ? org.springframework.web.util.HtmlUtils.htmlUnescape(quotation.getTermsAndConditions())
-                : "1. Prices are valid for 7 days from the quote date.\n" +
-                  "2. Delivery: 2-4 business days subject to stock availability.\n" +
-                  "3. Breakages / damages must be reported upon physical receipt.";
-        leftCol.add(new Paragraph("TERMS & CONDITIONS").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
-        for (String termLine : terms.split("\\r?\\n")) {
-            if (!termLine.trim().isEmpty()) {
-                leftCol.add(new Paragraph(termLine.trim()).setFontSize(6.5f).setFontColor(COLOR_MUTED).setMarginBottom(1.5f));
+        // Terms & Conditions (only when specified on the quotation)
+        if (hasText(quotation.getTermsAndConditions())) {
+            String terms = org.springframework.web.util.HtmlUtils.htmlUnescape(quotation.getTermsAndConditions());
+            leftCol.add(new Paragraph("TERMS & CONDITIONS").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
+            for (String termLine : terms.split("\\r?\\n")) {
+                if (!termLine.trim().isEmpty()) {
+                    leftCol.add(new Paragraph(termLine.trim()).setFontSize(6.5f).setFontColor(COLOR_MUTED).setMarginBottom(1.5f));
+                }
             }
         }
 
@@ -427,7 +411,9 @@ public class PdfGeneratorService {
         // Authorized Signature Block
         Table sigTable = new Table(UnitValue.createPercentArray(new float[]{100})).useAllAvailableWidth();
         Cell sigCell = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPaddingTop(15);
-        sigCell.add(new Paragraph("For " + compName.toUpperCase()).setBold().setFontSize(8).setFontColor(COLOR_PRIMARY));
+        if (hasText(profile.companyName())) {
+            sigCell.add(new Paragraph("For " + profile.companyName()).setBold().setFontSize(8).setFontColor(COLOR_PRIMARY));
+        }
         sigCell.add(new Paragraph("\n\n___________________________________\nAuthorized Signatory").setFontSize(7.5f).setFontColor(COLOR_MUTED));
         sigTable.addCell(sigCell);
         rightCol.add(sigTable);
@@ -456,41 +442,40 @@ public class PdfGeneratorService {
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);
         Document doc = new Document(pdfDoc);
-        
-        SystemSettings settings = loadSettingsForStore(order != null ? order.getStoreId() : null);
-        String compName = (settings != null && settings.getCompanyName() != null && !settings.getCompanyName().isBlank()) 
-                ? settings.getCompanyName() : "Sanitaryware CRM Store";
-        String compAddr = (settings != null && settings.getAddress() != null && !settings.getAddress().isBlank()) 
-                ? settings.getAddress() : "123 CRM Commercial Hub, MG Road, Bengaluru, Karnataka 560001";
-        String compPhone = (settings != null && settings.getPhone() != null && !settings.getPhone().isBlank()) 
-                ? settings.getPhone() : "+91 80 2345 6789";
-        String compEmail = (settings != null && settings.getEmail() != null && !settings.getEmail().isBlank()) 
-                ? settings.getEmail() : "billing@sanitarywarecrm.com";
-        String compGst = (settings != null && settings.getGstNumber() != null && !settings.getGstNumber().isBlank()) 
-                ? settings.getGstNumber() : "29ABCDE1234F1Z5";
+
+        StoreProfile profile = loadStoreProfile(order != null ? order.getStoreId() : null);
 
         Customer customer = order.getCustomer();
-        String placeOfSupply = (customer != null && customer.getState() != null && !customer.getState().isBlank())
-                ? customer.getState()
-                : "Karnataka";
+        String placeOfSupply = (customer != null && hasText(customer.getState()))
+                ? customer.getState().trim()
+                : (hasText(profile.state()) ? profile.state() : null);
 
         // Header Table
         Table headerTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
-        headerTable.addCell(new Cell().add(new Paragraph(compName).setBold().setFontSize(18))
-                .add(new Paragraph(compAddr + "\nPhone: " + compPhone + " | Email: " + compEmail + "\nGSTIN: " + compGst).setFontSize(9))
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
-        
+        Cell orgCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
+        if (hasText(profile.companyName())) {
+            orgCell.add(new Paragraph(profile.companyName()).setBold().setFontSize(18));
+        }
+        String orgDetails = profile.formattedDetails(false);
+        if (hasText(orgDetails)) {
+            orgCell.add(new Paragraph(orgDetails).setFontSize(9));
+        }
+        headerTable.addCell(orgCell);
+
         String orderDateStr = order.getOrderDate() != null
                 ? order.getOrderDate().toString()
                 : (order.getCreatedAt() != null ? order.getCreatedAt().toLocalDate().toString() : LocalDate.now().toString());
 
-        headerTable.addCell(new Cell().add(new Paragraph("TAX INVOICE").setBold().setFontSize(20).setTextAlignment(TextAlignment.RIGHT))
+        Cell rightHeaderCell = new Cell().add(new Paragraph("TAX INVOICE").setBold().setFontSize(20).setTextAlignment(TextAlignment.RIGHT))
                 .add(new Paragraph("Invoice #: " + order.getOrderNumber()).setBold().setFontSize(10).setTextAlignment(TextAlignment.RIGHT))
-                .add(new Paragraph("Date: " + orderDateStr).setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
-                .add(new Paragraph("Place of Supply: " + placeOfSupply).setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
-                .add(new Paragraph("Reverse Charge: No").setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
+                .add(new Paragraph("Date: " + orderDateStr).setFontSize(9).setTextAlignment(TextAlignment.RIGHT));
+        if (hasText(placeOfSupply)) {
+            rightHeaderCell.add(new Paragraph("Place of Supply: " + placeOfSupply).setFontSize(9).setTextAlignment(TextAlignment.RIGHT));
+        }
+        rightHeaderCell.add(new Paragraph("Reverse Charge: No").setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
                 .add(new Paragraph("Status: " + order.getStatus().name()).setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
+                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
+        headerTable.addCell(rightHeaderCell);
         
         doc.add(headerTable);
         doc.add(new Paragraph("\n"));
@@ -531,9 +516,13 @@ public class PdfGeneratorService {
             if (customer.getGstNumber() != null && !customer.getGstNumber().isBlank()) {
                 customerCell.add(new Paragraph("GSTIN: " + customer.getGstNumber()).setFontSize(9));
             }
-            customerCell.add(new Paragraph("Place of Supply: " + placeOfSupply).setFontSize(9));
+            if (hasText(placeOfSupply)) {
+                customerCell.add(new Paragraph("Place of Supply: " + placeOfSupply).setFontSize(9));
+            }
         } else {
-            customerCell.add(new Paragraph("Walk-in Customer\nPlace of Supply: " + placeOfSupply).setFontSize(9));
+            customerCell.add(new Paragraph(hasText(placeOfSupply)
+                    ? "Walk-in Customer\nPlace of Supply: " + placeOfSupply
+                    : "Walk-in Customer").setFontSize(9));
         }
         customerTable.addCell(customerCell);
         
@@ -577,18 +566,11 @@ public class PdfGeneratorService {
         // Totals Table (BUG-115: Prevent page break splits)
         Table totalsTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
         totalsTable.setKeepTogether(true);
-        Cell notesAndBankCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
-        notesAndBankCell.add(new Paragraph("Notes:\n" + (order.getNotes() != null ? org.springframework.web.util.HtmlUtils.htmlUnescape(order.getNotes()) : "Thank you for your business!")).setFontSize(8));
-        
-        Table bankBox = new Table(UnitValue.createPercentArray(new float[]{100})).useAllAvailableWidth();
-        Cell bankCell = new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setBackgroundColor(COLOR_BG_LIGHT).setPadding(5).setMarginTop(8);
-        bankCell.add(new Paragraph("BANK & REMITTANCE DETAILS").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
-        bankCell.add(new Paragraph("Bank: HDFC Bank Ltd | Account No: 50200088992211\n" +
-                "IFSC: HDFC0001234 | Branch: Commercial City Hub\n" +
-                "UPI ID: billing@sanitarywarecrm.com").setFontSize(7).setFontColor(COLOR_MUTED));
-        bankBox.addCell(bankCell);
-        notesAndBankCell.add(bankBox);
-        totalsTable.addCell(notesAndBankCell);
+        Cell notesCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
+        if (hasText(order.getNotes())) {
+            notesCell.add(new Paragraph("Notes:\n" + org.springframework.web.util.HtmlUtils.htmlUnescape(order.getNotes())).setFontSize(8));
+        }
+        totalsTable.addCell(notesCell);
         
         Table amountTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
         amountTable.addCell(new Cell().add(new Paragraph("Subtotal:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
@@ -620,7 +602,9 @@ public class PdfGeneratorService {
         Table sigTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
         Cell emptySigCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
         Cell sigCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT);
-        sigCell.add(new Paragraph("\n\n___________________________________\nAuthorized Signatory for " + compName)
+        sigCell.add(new Paragraph(hasText(profile.companyName())
+                ? "\n\n___________________________________\nAuthorized Signatory for " + profile.companyName()
+                : "\n\n___________________________________\nAuthorized Signatory")
                 .setFontSize(8f).setFontColor(COLOR_MUTED));
         sigTable.addCell(emptySigCell);
         sigTable.addCell(sigCell);
@@ -641,19 +625,20 @@ public class PdfGeneratorService {
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);
         Document doc = new Document(pdfDoc);
-        
-        SystemSettings settings = loadSettingsForStore(po != null ? po.getStoreId() : null);
-        String compName = settings != null && settings.getCompanyName() != null ? settings.getCompanyName() : "Sanitaryware Store CRM";
-        String compAddr = settings != null && settings.getAddress() != null ? settings.getAddress() : "Main Warehouse Hub";
-        String compPhone = settings != null && settings.getPhone() != null ? settings.getPhone() : "+91-98765-43210";
-        String compEmail = settings != null && settings.getEmail() != null ? settings.getEmail() : "billing@sanitaryware.com";
-        String compGst = settings != null && settings.getGstNumber() != null ? settings.getGstNumber() : "N/A";
+
+        StoreProfile profile = loadStoreProfile(po != null ? po.getStoreId() : null);
 
         // Header Table
         Table headerTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
-        headerTable.addCell(new Cell().add(new Paragraph(compName).setBold().setFontSize(18))
-                .add(new Paragraph(compAddr + "\nPhone: " + compPhone + " | Email: " + compEmail + "\nGSTIN: " + compGst).setFontSize(9))
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
+        Cell poOrgCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
+        if (hasText(profile.companyName())) {
+            poOrgCell.add(new Paragraph(profile.companyName()).setBold().setFontSize(18));
+        }
+        String poOrgDetails = profile.formattedDetails(false);
+        if (hasText(poOrgDetails)) {
+            poOrgCell.add(new Paragraph(poOrgDetails).setFontSize(9));
+        }
+        headerTable.addCell(poOrgCell);
         
         headerTable.addCell(new Cell().add(new Paragraph("PURCHASE ORDER").setBold().setFontSize(20).setTextAlignment(TextAlignment.RIGHT))
                 .add(new Paragraph("PO #: " + po.getPoNumber()).setBold().setFontSize(10).setTextAlignment(TextAlignment.RIGHT))
@@ -717,8 +702,11 @@ public class PdfGeneratorService {
 
         // Totals Table
         Table totalsTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
-        totalsTable.addCell(new Cell().add(new Paragraph("Notes / Delivery Terms:\n" + (po.getNotes() != null ? org.springframework.web.util.HtmlUtils.htmlUnescape(po.getNotes()) : "Standard delivery within 7 business days.")).setFontSize(8))
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
+        Cell poNotesCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
+        if (hasText(po.getNotes())) {
+            poNotesCell.add(new Paragraph("Notes / Delivery Terms:\n" + org.springframework.web.util.HtmlUtils.htmlUnescape(po.getNotes())).setFontSize(8));
+        }
+        totalsTable.addCell(poNotesCell);
         
         Table amountTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
         amountTable.addCell(new Cell().add(new Paragraph("Subtotal:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
@@ -740,20 +728,99 @@ public class PdfGeneratorService {
         
         doc.add(totalsTable);
 
-        // Terms and conditions clause (BUG-148)
-        doc.add(new Paragraph("\n"));
-        Table termsTable = new Table(UnitValue.createPercentArray(new float[]{100})).useAllAvailableWidth();
-        termsTable.addCell(new Cell().add(new Paragraph("DISTRIBUTOR TERMS & PAYMENT CONDITIONS:").setBold().setFontSize(9))
-                .add(new Paragraph("1. Payment Terms: Net 30 Days from invoice receipt unless otherwise contracted.\n" +
-                        "2. Inspection & Acceptance: Goods subject to count and quality verification at destination warehouse.\n" +
-                        "3. Damaged / Defective Stock: Discrepancies debited against supplier payable balance.\n" +
-                        "4. Delivery Window: Monday through Saturday 9:00 AM - 5:00 PM.").setFontSize(8).setFontColor(COLOR_MUTED))
-                .setPadding(6)
-                .setBackgroundColor(COLOR_BG_LIGHT)
-                .setBorder(new SolidBorder(COLOR_BORDER, 0.5f)));
-        doc.add(termsTable);
-
         doc.close();
         return baos.toByteArray();
+    }
+
+    private StoreProfile loadStoreProfile(Long entityStoreId) {
+        Long storeId = entityStoreId != null ? entityStoreId : com.sanitaryware.crm.security.TenantContext.getStoreId();
+        SystemSettings settings = loadSettingsForStore(storeId);
+        Store store = (storeId != null && storeRepository != null)
+                ? storeRepository.findById(storeId).orElse(null)
+                : null;
+
+        String companyName = firstText(
+                settings != null ? settings.getCompanyName() : null,
+                store != null ? store.getName() : null);
+        String address = settings != null && hasText(settings.getAddress()) ? settings.getAddress().trim() : "";
+        String city = settings != null && hasText(settings.getCity()) ? settings.getCity().trim() : "";
+        String state = settings != null && hasText(settings.getState()) ? settings.getState().trim() : "";
+        String pincode = settings != null && hasText(settings.getPincode()) ? settings.getPincode().trim() : "";
+        String phone = firstText(
+                settings != null ? settings.getPhone() : null,
+                store != null ? store.getContactPhone() : null);
+        String email = firstText(
+                settings != null ? settings.getEmail() : null,
+                store != null ? store.getContactEmail() : null);
+        String gstNumber = firstText(
+                settings != null ? settings.getGstNumber() : null,
+                store != null ? store.getGstNumber() : null);
+        String website = settings != null && hasText(settings.getWebsite()) ? settings.getWebsite().trim() : "";
+
+        return new StoreProfile(companyName, address, city, state, pincode, phone, email, gstNumber, website);
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static String firstText(String primary, String secondary) {
+        if (hasText(primary)) return primary.trim();
+        if (hasText(secondary)) return secondary.trim();
+        return "";
+    }
+
+    private record StoreProfile(
+            String companyName,
+            String address,
+            String city,
+            String state,
+            String pincode,
+            String phone,
+            String email,
+            String gstNumber,
+            String website
+    ) {
+        String formattedDetails(boolean includeWebsite) {
+            StringBuilder sb = new StringBuilder();
+            if (hasText(address)) {
+                sb.append(address);
+            }
+            StringBuilder cityLine = new StringBuilder();
+            if (hasText(city)) cityLine.append(city);
+            if (hasText(state)) {
+                if (cityLine.length() > 0) cityLine.append(", ");
+                cityLine.append(state);
+            }
+            if (hasText(pincode)) {
+                if (cityLine.length() > 0) cityLine.append(" - ");
+                cityLine.append(pincode);
+            }
+            if (cityLine.length() > 0) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(cityLine);
+            }
+            StringBuilder contactLine = new StringBuilder();
+            if (hasText(phone)) contactLine.append("Phone: ").append(phone);
+            if (hasText(email)) {
+                if (contactLine.length() > 0) contactLine.append(" | ");
+                contactLine.append("Email: ").append(email);
+            }
+            if (contactLine.length() > 0) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(contactLine);
+            }
+            StringBuilder regLine = new StringBuilder();
+            if (hasText(gstNumber)) regLine.append("GSTIN: ").append(gstNumber);
+            if (includeWebsite && hasText(website)) {
+                if (regLine.length() > 0) regLine.append(" | ");
+                regLine.append("Web: ").append(website);
+            }
+            if (regLine.length() > 0) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(regLine);
+            }
+            return sb.toString();
+        }
     }
 }

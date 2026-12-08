@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as DocumentPicker from 'expo-document-picker';
 import {
   CheckCircle2,
   FileText,
@@ -42,9 +41,16 @@ import {
 import { formatMoney } from '../utils/formatters';
 import { canAddDistributorInvoice, canCreateListResource } from '../utils/roleAccess';
 import { AnimatedBottomSheet, ScalePressable } from './AnimatedPrimitives';
-import { InlineError } from './StateViews';
+import FormErrorBanner from './FormErrorBanner';
 
-const DIST_INVOICE_HISTORY_KEY = '@sanitaryware_dist_invoice_history';
+let DocumentPicker = null;
+try {
+  DocumentPicker = require('expo-document-picker');
+} catch {
+  DocumentPicker = null;
+}
+
+export const DIST_INVOICE_HISTORY_KEY = '@sanitaryware_dist_invoice_history';
 
 const DistributorInvoiceModal = ({ visible, onClose, onSuccess }) => {
   const { user } = useAuth();
@@ -190,6 +196,10 @@ const DistributorInvoiceModal = ({ visible, onClose, onSuccess }) => {
   const handlePickPdf = async () => {
     try {
       setError('');
+      if (!DocumentPicker?.getDocumentAsync) {
+        setError('Document picker native module is unavailable on this build.');
+        return;
+      }
       const result = await DocumentPicker.getDocumentAsync({
         type: 'application/pdf',
         copyToCacheDirectory: true
@@ -429,7 +439,7 @@ const DistributorInvoiceModal = ({ visible, onClose, onSuccess }) => {
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <InlineError message={error} />
+        <FormErrorBanner message={error} />
 
         {mode === 'HISTORY' ? (
           serverHistory.length === 0 && localHistory.length === 0 ? (
