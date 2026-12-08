@@ -1,0 +1,28 @@
+PravahDesk — Concept 07 (The Interconnected Loop) SVG Brand Kit
+================================================================
+
+Color Palette
+-------------
+- Primary Brand Teal:   #0D9488
+- Deep Teal Accent:     #0F766E
+- Mint Highlight:       #2DD4BF
+- Midnight Charcoal:    #111827
+- Slate Subtext:        #64748B
+- Pure White:           #FFFFFF
+
+Typography
+----------
+- Primary Typeface: Inter (Bold 700 for wordmark, Medium 500 for subtitle)
+- Fallback Stack:   Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif
+
+Included Files
+--------------
+1. pravahdesk-logo-horizontal-light.svg   Primary horizontal lockup (transparent bg)
+2. pravahdesk-logo-horizontal-dark.svg    Reverse horizontal lockup (#111827 bg)
+3. pravahdesk-logo-stacked-light.svg      Vertical stacked lockup (transparent bg)
+4. pravahdesk-logo-stacked-dark.svg       Vertical stacked lockup (#111827 bg)
+5. pravahdesk-icon-color.svg              Standalone color 'pd' monogram (transparent bg)
+6. pravahdesk-icon-monochrome-dark.svg    Monochrome #111827 icon (ideal for GST bills/receipts)
+7. pravahdesk-icon-monochrome-white.svg   Monochrome #FFFFFF icon (dark overlays/watermarks)
+8. pravahdesk-app-icon.svg                Rounded-square dark app icon (Android/iOS/PWA)
+9. pravahdesk-favicon.svg                 Circular browser favicon (<link rel="icon" type="image/svg+xml">)

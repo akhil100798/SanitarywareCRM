@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authService } from '../services/authService';
 import toast from 'react-hot-toast';
-import { Droplet, Lock, User, Mail, Phone, Loader2 } from 'lucide-react';
+import { Lock, User, Mail, Phone, Loader2 } from 'lucide-react';
+import PravahDeskLogo from '../components/ui/PravahDeskLogo';
 
 const RegisterPage = () => {
     const [formData, setFormData] = useState({
@@ -42,11 +43,9 @@ const RegisterPage = () => {
         <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] py-12 px-4 sm:px-6 lg:px-8">
             <div className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm w-full max-w-md transition-all duration-300">
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center bg-[#0F766E] p-3.5 rounded-2xl text-white shadow-sm mb-4">
-                        <Droplet size={28} className="fill-current" aria-hidden="true" />
-                    </div>
+                    <PravahDeskLogo size={56} badge className="mx-auto mb-4 shadow-sm" />
                     <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Create Account</h1>
-                    <p className="text-slate-600 text-sm mt-1.5">Join HydroSleek Sanitaryware CRM</p>
+                    <p className="text-slate-600 text-sm mt-1.5">Join PravahDesk CRM</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">

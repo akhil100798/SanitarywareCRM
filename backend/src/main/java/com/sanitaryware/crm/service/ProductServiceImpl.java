@@ -260,6 +260,11 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessValidationException("Adjustment cannot reduce inventory below zero (Max reduction: " + currentStock + ")");
         }
         product.setStockQuantity(currentStock + delta);
+        if (delta > 0) {
+            product.setIsDealt(true);
+            product.setIsActive(true);
+            product.setIsAvailable(true);
+        }
         productRepository.save(product);
 
         String auditMsg = "Adjusted stock of product " + product.getName() + " by " + quantity + " (new stock: " + product.getStockQuantity() + "). Reason: " + reason.trim();

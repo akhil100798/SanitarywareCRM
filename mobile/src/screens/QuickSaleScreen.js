@@ -87,7 +87,7 @@ const QuickSaleScreen = ({ navigation }) => {
     try {
       setLoadingCustomers(true);
       const [prods, custs] = await Promise.all([
-        productService.getProducts({ size: 80 }),
+        productService.getProducts({ size: 80, isDealt: true }),
         customerService.getActive()
       ]);
       const prodList = Array.isArray(prods) ? prods : [];
@@ -147,7 +147,7 @@ const QuickSaleScreen = ({ navigation }) => {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const res = await productService.searchProducts(trimmed, { isActive: true, size: 25 });
+        const res = await productService.searchProducts(trimmed, { isActive: true, isDealt: true, size: 25 });
         if (!cancelled && Array.isArray(res)) {
           setRemoteSearchProducts(res);
         }

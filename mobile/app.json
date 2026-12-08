@@ -1,10 +1,16 @@
 {
   "expo": {
-    "name": "Sanitaryware CRM",
+    "name": "PravahDesk CRM",
     "slug": "sanitaryware-crm-mobile",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -12,8 +18,12 @@
       "package": "com.sanitarywarecrm",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#2563eb"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F172A"
       }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "./plugins/withPdfBridge",

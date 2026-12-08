@@ -33,6 +33,7 @@ public class ProductMapper {
                 .mrp(product.getMrp())
                 .sellingPrice(product.getSellingPrice())
                 .purchasePrice(product.getPurchasePrice())
+                .purchaseDiscountPercentage(product.getPurchaseDiscountPercentage())
                 .stockQuantity(product.getStockQuantity())
                 .reorderLevel(product.getReorderLevel())
                 .unit(product.getUnit())
@@ -48,6 +49,7 @@ public class ProductMapper {
                 .isActive(product.getIsActive())
                 .isAvailable(product.getIsAvailable())
                 .isFeatured(product.getIsFeatured())
+                .isDealt(product.getIsDealt())
                 .imageUrls(images.stream().map(ProductImage::getImageUrl).collect(Collectors.toList()))
                 .images(images.stream().map(img -> com.sanitaryware.crm.dto.ProductImageDTO.builder()
                                 .id(img.getId())
@@ -76,6 +78,7 @@ public class ProductMapper {
         product.setMrp(dto.getMrp());
         product.setSellingPrice(dto.getSellingPrice());
         product.setPurchasePrice(dto.getPurchasePrice());
+        product.setPurchaseDiscountPercentage(dto.getPurchaseDiscountPercentage());
         product.setStockQuantity(dto.getStockQuantity() != null ? dto.getStockQuantity() : 0);
         product.setReorderLevel(dto.getReorderLevel() != null ? dto.getReorderLevel() : 10);
         product.setUnit(dto.getUnit() != null ? dto.getUnit() : "Piece");
@@ -91,6 +94,7 @@ public class ProductMapper {
         product.setIsActive(dto.getIsActive() != null ? dto.getIsActive() : true);
         product.setIsAvailable(dto.getIsAvailable() != null ? dto.getIsAvailable() : true);
         product.setIsFeatured(dto.getIsFeatured() != null ? dto.getIsFeatured() : false);
+        product.setIsDealt(dto.getIsDealt() != null ? dto.getIsDealt() : true);
 
         return product;
     }
@@ -107,6 +111,9 @@ public class ProductMapper {
         product.setMrp(dto.getMrp());
         product.setSellingPrice(dto.getSellingPrice());
         product.setPurchasePrice(dto.getPurchasePrice());
+        if (dto.getPurchaseDiscountPercentage() != null) {
+            product.setPurchaseDiscountPercentage(dto.getPurchaseDiscountPercentage());
+        }
         product.setStockQuantity(dto.getStockQuantity());
         product.setReorderLevel(dto.getReorderLevel());
         product.setUnit(dto.getUnit());
@@ -127,6 +134,9 @@ public class ProductMapper {
         }
         if (dto.getIsAvailable() != null) {
             product.setIsAvailable(dto.getIsAvailable());
+        }
+        if (dto.getIsDealt() != null) {
+            product.setIsDealt(dto.getIsDealt());
         }
     }
 }

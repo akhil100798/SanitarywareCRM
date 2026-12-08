@@ -154,8 +154,9 @@ const DashboardScreen = ({ navigation }) => {
   return (
     <Screen padded={false}>
       <AppHeader
-        title="HydroSleek CRM"
+        title="PravahDesk CRM"
         subtitle={`Welcome, ${user?.fullName || user?.username}`}
+        brandLogo
         showThemeToggle
         rightIcon={Bell}
         onRightPress={() => navigation?.navigate('Notifications')}

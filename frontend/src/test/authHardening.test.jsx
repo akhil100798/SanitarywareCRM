@@ -147,7 +147,7 @@ describe('Auth hardening and cold-start UX', () => {
     it('ProfilePage displays TOTP 2FA controls only for ADMIN accounts', async () => {
         const setupSpy = vi.spyOn(authService, 'setupTwoFactor').mockResolvedValue({
             secret: 'JBSWY3DPEHPK3PXP',
-            otpauthUri: 'otpauth://totp/HydroSleek:admin?secret=JBSWY3DPEHPK3PXP',
+            otpauthUri: 'otpauth://totp/PravahDesk:admin?secret=JBSWY3DPEHPK3PXP',
         });
         const enableSpy = vi.spyOn(authService, 'enableTwoFactor').mockResolvedValue({ message: 'Enabled' });
 

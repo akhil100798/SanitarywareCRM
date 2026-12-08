@@ -1376,6 +1376,10 @@ public class CatalogPdfImportService {
                     product.setStockQuantity(0);
                     product.setReorderLevel(10);
                     product.setUnit("Piece");
+                    // Imported brand catalogue items remain catalogue-only until stocked or dealt by the store
+                    product.setIsDealt(false);
+                } else if (product.getIsDealt() == null) {
+                    product.setIsDealt(false);
                 }
 
                 String safeName = (family.name() != null && !family.name().isBlank()) ? limit(family.name(), 200) : "--";

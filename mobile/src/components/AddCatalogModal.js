@@ -217,8 +217,8 @@ const AddCatalogModal = ({ visible, onClose, onSuccess }) => {
       }
       const res = finished.importResult;
       Alert.alert(
-        'Catalog Imported',
-        `Created ${res.createdCount ?? 0}, Updated ${res.updatedCount ?? 0}, Linked ${res.imagesLinkedCount ?? 0} product images.`
+        'Brand Catalogue Saved',
+        `Created ${res.createdCount ?? 0} and updated ${res.updatedCount ?? 0} reference SKUs (${res.imagesLinkedCount ?? 0} images). Only items you stock via Add Dist. Invoice appear in the Products tab.`
       );
       setPdfAsset(null);
       setPdfPreview(null);
