@@ -22,16 +22,32 @@ const ListScreen = ({ route, navigation }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [refreshError, setRefreshError] = useState('');
   const [showAddBrand, setShowAddBrand] = useState(false);
   const requests = useRef(null);
   if (!requests.current) requests.current = createLatestRequestRunner();
+  const hasItemsRef = useRef(false);
+  const isFirstFocusRef = useRef(true);
 
   const loadItems = useCallback(
     async (nextQuery = '') => {
       setError('');
+      setRefreshError('');
       await requests.current.run(() => fetchList(resource, nextQuery), {
-        onSuccess: (data) => { setError(''); setItems(data); },
-        onError: (err) => setError(getErrorMessage(err)),
+        onSuccess: (data) => {
+          setError('');
+          setRefreshError('');
+          hasItemsRef.current = Array.isArray(data) && data.length > 0;
+          setItems(data);
+        },
+        onError: (err) => {
+          const msg = getErrorMessage(err);
+          if (hasItemsRef.current) {
+            setRefreshError(msg);
+          } else {
+            setError(msg);
+          }
+        },
         onFinally: () => { setLoading(false); setRefreshing(false); }
       });
     },
@@ -46,6 +62,10 @@ const ListScreen = ({ route, navigation }) => {
 
   useFocusEffect(
     useCallback(() => {
+      if (isFirstFocusRef.current) {
+        isFirstFocusRef.current = false;
+        return;
+      }
       loadItems(query);
     }, [loadItems, query])
   );
@@ -68,9 +88,17 @@ const ListScreen = ({ route, navigation }) => {
 
   const handleBrandCreated = (newBrand) => {
     setShowAddBrand(false);
-    loadItems();
+    if (newBrand?.id && resource === 'brands' && config?.mapItem) {
+      const mapped = config.mapItem(newBrand);
+      setItems((prev) => {
+        const next = [mapped, ...prev.filter((item) => item.id !== mapped.id)];
+        hasItemsRef.current = next.length > 0;
+        return next;
+      });
+    }
+    loadItems(query);
     if (newBrand?.id) {
-      navigation.navigate('BrandDetail', { id: newBrand.id });
+      navigation.navigate('BrandDetail', { id: newBrand.id, initialBrand: newBrand });
     }
   };
 
@@ -134,6 +162,15 @@ const ListScreen = ({ route, navigation }) => {
           </View>
         ) : null}
       </View>
+
+      {refreshError ? (
+        <View style={styles.refreshBanner}>
+          <Text style={styles.refreshBannerText}>{refreshError}</Text>
+          <TouchableOpacity onPress={() => loadItems(query)} style={styles.refreshRetryBtn}>
+            <Text style={styles.refreshRetryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       <FlatList
         contentContainerStyle={styles.list}
@@ -255,6 +292,36 @@ const styles = StyleSheet.create({
   list: {
     padding: 12,
     paddingBottom: 28
+  },
+  refreshBanner: {
+    alignItems: 'center',
+    backgroundColor: colors.warningBg,
+    borderColor: colors.warningBorder,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10
+  },
+  refreshBannerText: {
+    color: colors.warning,
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  refreshRetryBtn: {
+    backgroundColor: colors.surface,
+    borderColor: colors.warningBorder,
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5
+  },
+  refreshRetryText: {
+    color: colors.warning,
+    fontSize: 12,
+    fontWeight: '800'
   }
 });
 

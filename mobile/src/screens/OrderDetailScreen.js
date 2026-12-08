@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Download, FileText, CheckCircle2, MessageSquare, Plus } from 'lucide-react-native';
 import { getErrorMessage } from '../api/client';
-import { orderService, paymentService } from '../api/services';
+import { openDownloadedPdf, orderService, paymentService } from '../api/services';
 import AppHeader from '../components/AppHeader';
 import DetailSection from '../components/DetailSection';
 import FieldRow from '../components/FieldRow';
@@ -62,6 +62,7 @@ const OrderDetailScreen = ({ route, navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [sendingReceiptId, setSendingReceiptId] = useState(null);
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const [sharingInvoicePdf, setSharingInvoicePdf] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState('');
   const [invoiceDownloaded, setInvoiceDownloaded] = useState(false);
   const [error, setError] = useState('');
@@ -107,16 +108,40 @@ const OrderDetailScreen = ({ route, navigation }) => {
   const handleDownloadInvoice = async () => {
     try {
       setDownloadingInvoice(true);
-      const fileInfo = await orderService.downloadInvoice(orderId);
+      const fileName = `invoice-${order?.orderNumber || orderId}.pdf`;
+      const fileInfo = await orderService.downloadInvoice(orderId, fileName);
       setInvoiceDownloaded(true);
+      const targetToOpen = fileInfo?.localUri || fileInfo?.uri;
       Alert.alert(
         'Invoice Downloaded',
-        `Official tax invoice ${fileInfo?.fileName || `invoice-${orderId}.pdf`} has been downloaded successfully to device storage.`
+        `Official tax invoice saved to ${fileInfo?.locationLabel || fileInfo?.fileName || fileName}.`,
+        [
+          { text: 'OK', style: 'cancel' },
+          ...(targetToOpen
+            ? [{ text: 'Open PDF', onPress: () => openDownloadedPdf(targetToOpen).catch(() => {}) }]
+            : [])
+        ]
       );
     } catch (err) {
       Alert.alert('Download Error', getErrorMessage(err));
     } finally {
       setDownloadingInvoice(false);
+    }
+  };
+
+  const handleShareInvoicePdfWhatsApp = async () => {
+    try {
+      setSharingInvoicePdf(true);
+      const invoiceRef = order?.orderNumber || `ORD-${orderId}`;
+      await orderService.shareInvoiceOnWhatsApp(orderId, {
+        fileName: `invoice-${invoiceRef}.pdf`,
+        phoneNumber: order?.customerPhone || order?.customerMobile || '',
+        caption: `GST Tax Invoice ${invoiceRef}${order?.total ? ` (${formatMoney(order.total)})` : ''}`
+      });
+    } catch (err) {
+      Alert.alert('WhatsApp Share Error', getErrorMessage(err));
+    } finally {
+      setSharingInvoicePdf(false);
     }
   };
 
@@ -199,25 +224,45 @@ const OrderDetailScreen = ({ route, navigation }) => {
                 )}
               </View>
 
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Download Invoice PDF"
-                style={[styles.invoiceButton, downloadingInvoice && styles.invoiceButtonDisabled]}
-                onPress={handleDownloadInvoice}
-                disabled={downloadingInvoice}
-                activeOpacity={0.8}
-              >
-                {downloadingInvoice ? (
-                  <ActivityIndicator size="small" color={colors.white} />
-                ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Download color={colors.white} size={15} />
-                    <Text style={styles.invoiceButtonText}>
-                      {invoiceDownloaded ? 'Re-Download Invoice (PDF)' : 'Download Invoice (PDF)'}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
+              <View style={styles.invoiceActionsRow}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Download Invoice PDF"
+                  style={[styles.invoiceButton, { flex: 1 }, downloadingInvoice && styles.invoiceButtonDisabled]}
+                  onPress={handleDownloadInvoice}
+                  disabled={downloadingInvoice}
+                  activeOpacity={0.8}
+                >
+                  {downloadingInvoice ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Download color={colors.white} size={15} />
+                      <Text style={styles.invoiceButtonText}>
+                        {invoiceDownloaded ? 'Re-Download PDF' : 'Download PDF'}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Share Invoice PDF on WhatsApp"
+                  style={[styles.whatsappInvoiceButton, { flex: 1 }, sharingInvoicePdf && styles.invoiceButtonDisabled]}
+                  onPress={handleShareInvoicePdfWhatsApp}
+                  disabled={sharingInvoicePdf}
+                  activeOpacity={0.8}
+                >
+                  {sharingInvoicePdf ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <MessageSquare color={colors.white} size={15} />
+                      <Text style={styles.invoiceButtonText}>WhatsApp PDF</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
           </DetailSection>
         )}
@@ -470,9 +515,20 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800'
   },
+  invoiceActionsRow: {
+    flexDirection: 'row',
+    gap: 8
+  },
   invoiceButton: {
     alignItems: 'center',
     backgroundColor: colors.primary,
+    borderRadius: 8,
+    justifyContent: 'center',
+    paddingVertical: 10
+  },
+  whatsappInvoiceButton: {
+    alignItems: 'center',
+    backgroundColor: '#059669',
     borderRadius: 8,
     justifyContent: 'center',
     paddingVertical: 10
