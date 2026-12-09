@@ -86,6 +86,12 @@ public class Order {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal balanceAmount = BigDecimal.ZERO;
 
+    @Column(name = "returned_total", nullable = false, precision = 10, scale = 2)
+    private BigDecimal returnedTotal = BigDecimal.ZERO;
+
+    @Column(name = "refunded_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
+
     @Column(columnDefinition = "TEXT")
     private String shippingAddress;
 
@@ -165,7 +171,12 @@ public class Order {
     }
 
     public PaymentStatus derivedPaymentStatus() {
-        if (paidAmount == null || paidAmount.signum() == 0) return PaymentStatus.UNPAID;
+        if (paidAmount == null || paidAmount.signum() == 0) {
+            if (refundedAmount != null && refundedAmount.signum() > 0 && (total == null || total.signum() == 0)) {
+                return PaymentStatus.REFUNDED;
+            }
+            return PaymentStatus.UNPAID;
+        }
         return paidAmount.compareTo(total) >= 0 ? PaymentStatus.PAID : PaymentStatus.PARTIAL;
     }
 }

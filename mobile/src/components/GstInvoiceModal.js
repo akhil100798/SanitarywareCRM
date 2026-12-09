@@ -38,6 +38,15 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
 
   const { order, items = [], totals, customerName, customerPhone, paymentMethod, storeName, isOfflineDraft } = receipt;
   const orderNumber = order?.orderNumber || (order?.id ? `ORD-${order.id}` : 'POS-DRAFT');
+  const paidAmt = Number(receipt?.paidAmount ?? order?.paidAmount ?? (paymentMethod === 'CREDIT' ? 0 : (totals?.grandTotal ?? 0)));
+  const balanceAmt = Number(receipt?.balanceAmount ?? order?.balanceAmount ?? Math.max(0, (totals?.grandTotal ?? 0) - paidAmt));
+  const isPartialSettlement = paymentMethod !== 'CREDIT' && paidAmt > 0 && balanceAmt > 0;
+  const settlementLabel = paymentMethod === 'CREDIT' || paidAmt <= 0
+    ? 'CREDIT (UNPAID)'
+    : isPartialSettlement
+      ? `PARTIAL • ${paymentMethod}`
+      : `PAID • ${paymentMethod}`;
+  const settlementTypeBadge = paymentMethod === 'CREDIT' || paidAmt <= 0 || isPartialSettlement ? 'warning' : 'success';
 
   const handleSendWhatsApp = async () => {
     try {
@@ -48,6 +57,8 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
         items,
         totals,
         paymentMethod,
+        paidAmount: paidAmt,
+        balanceAmount: balanceAmt,
         storeName: storeName || 'PravahDesk CRM'
       });
 
@@ -143,8 +154,8 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
           <View style={styles.metaRow}>
             <Text style={[styles.metaLabel, { color: colors.muted }]}>Settlement</Text>
             <StatusPill
-              label={paymentMethod === 'CREDIT' ? 'CREDIT (UNPAID)' : `PAID • ${paymentMethod}`}
-              type={paymentMethod === 'CREDIT' ? 'warning' : 'success'}
+              label={settlementLabel}
+              type={settlementTypeBadge}
               size="sm"
             />
           </View>
@@ -211,6 +222,22 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
               {formatMoney(totals?.grandTotal)}
             </Text>
           </View>
+          {(isPartialSettlement || paymentMethod === 'CREDIT' || balanceAmt > 0) ? (
+            <>
+              <View style={[styles.totalRow, { marginTop: 8 }]}>
+                <Text style={[styles.totalLabel, { color: colors.muted }]}>Paid Now</Text>
+                <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.success }]}>
+                  {formatMoney(paidAmt)}
+                </Text>
+              </View>
+              <View style={styles.totalRow}>
+                <Text style={[styles.totalLabel, { color: colors.muted, fontWeight: '800' }]}>Balance Due</Text>
+                <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.danger, fontWeight: '900' }]}>
+                  {formatMoney(balanceAmt)}
+                </Text>
+              </View>
+            </>
+          ) : null}
         </View>
       </ScrollView>
 

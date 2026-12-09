@@ -268,6 +268,9 @@ public class OrderServiceImpl implements OrderService {
         if (existingOrder.getStatus() == Order.OrderStatus.DELIVERED) {
             throw new IllegalArgumentException("Cannot update a delivered order");
         }
+        if (existingOrder.getReturnedTotal() != null && existingOrder.getReturnedTotal().signum() > 0) {
+            throw new IllegalArgumentException("Cannot edit items on an order with recorded returns. Process returns or payments instead.");
+        }
 
         validateOrderDTO(orderDTO);
         User currentUser = accessControlService.currentUser();

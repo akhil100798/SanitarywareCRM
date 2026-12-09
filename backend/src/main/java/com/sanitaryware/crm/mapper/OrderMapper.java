@@ -51,6 +51,8 @@ public class OrderMapper {
         dto.setTotal(order.getTotal());
         dto.setPaidAmount(order.getPaidAmount());
         dto.setBalanceAmount(order.getBalanceAmount());
+        dto.setReturnedTotal(order.getReturnedTotal());
+        dto.setRefundedAmount(order.getRefundedAmount());
         dto.setShippingAddress(order.getShippingAddress());
         dto.setNotes(order.getNotes());
         dto.setBillPadImageUrl(order.getBillPadImageUrl());
@@ -76,6 +78,7 @@ public class OrderMapper {
         dto.setUnitPrice(item.getUnitPrice());
         dto.setDiscountPercentage(item.getDiscountPercentage());
         dto.setLineTotal(item.getLineTotal());
+        dto.setReturnedQuantity(item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0);
         dto.setBarcode(item.getBarcode() != null ? item.getBarcode() : item.getProduct().getBarcode());
         dto.setHsnCode(item.getHsnCode() != null ? item.getHsnCode() : item.getProduct().getHsnCode());
         dto.setGstRate(item.getGstRate() != null ? item.getGstRate() : item.getProduct().getGstRate());

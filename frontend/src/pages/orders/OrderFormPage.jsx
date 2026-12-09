@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Save, Plus, Trash2, Truck, CreditCard, Search, X } from 'lucide-react';
+import { ArrowLeft, Save, Plus, Trash2, Truck, CreditCard, Search, X, RotateCcw } from 'lucide-react';
 import orderService from '../../services/orderService';
+import paymentService from '../../services/paymentService';
 import quotationService from '../../services/quotationService';
 import customerService from '../../services/customerService';
 import { productService } from '../../services/productService';
@@ -9,6 +10,7 @@ import fileUploadService from '../../services/fileUploadService';
 import { useFilePreview } from '../../hooks/useFilePreview';
 import toast from 'react-hot-toast';
 import ProductSearchSelect from '../../components/ProductSearchSelect';
+import OrderReturnModal from '../../components/OrderReturnModal';
 import { useAuthStore } from '../../store/authStore';
 import discountRuleService from '../../services/discountRuleService';
 import { createPaymentIntentStore } from '../../utils/paymentIntent';
@@ -18,6 +20,7 @@ import { applyLineItemDiscountResolutions, resolveLineItemDiscounts } from '../.
 const OrderFormPage = () => {
     const user = useAuthStore((state) => state.user);
     const canUploadBillPad = ['ADMIN', 'MANAGER'].includes(user?.role);
+    const canCollectAndReturn = ['ADMIN', 'MANAGER', 'SALES'].includes(user?.role);
     const { id } = useParams();
     const [searchParams] = useSearchParams();
     const quotationId = searchParams.get('fromQuotation');
@@ -35,6 +38,12 @@ const OrderFormPage = () => {
     const [uploadingFile, setUploadingFile] = useState(false);
     const [localBillPadFile, setLocalBillPadFile] = useState(null);
     const [lightboxImage, setLightboxImage] = useState(null);
+    const [returns, setReturns] = useState([]);
+    const [showReturnModal, setShowReturnModal] = useState(false);
+    const [settlementMode, setSettlementMode] = useState('UNPAID'); // 'UNPAID' | 'FULL' | 'PARTIAL'
+    const [initialPayAmount, setInitialPayAmount] = useState('');
+    const [initialPayMethod, setInitialPayMethod] = useState('UPI');
+    const [initialPayRef, setInitialPayRef] = useState('');
     const [formData, setFormData] = useState({
         customerId: '',
         orderDate: new Date().toISOString().split('T')[0],
@@ -112,8 +121,12 @@ const OrderFormPage = () => {
     const fetchOrder = async () => {
         try {
             setLoading(true);
-            const res = await orderService.getById(id);
+            const [res, returnRes] = await Promise.all([
+                orderService.getById(id),
+                orderService.getReturns(id).catch(() => ({ data: [] }))
+            ]);
             setFormData(res.data);
+            setReturns(Array.isArray(returnRes?.data) ? returnRes.data : []);
         } catch (error) {
             toast.error('Failed to load order');
             navigate('/orders');
@@ -314,6 +327,18 @@ const OrderFormPage = () => {
             }
         }
 
+        if (!isEditMode && settlementMode === 'PARTIAL') {
+            const parsedPay = Number(initialPayAmount);
+            if (!Number.isFinite(parsedPay) || parsedPay <= 0) {
+                toast.error('Partial payment amount must be greater than 0');
+                return;
+            }
+            if (totals.total > 0 && parsedPay > totals.total) {
+                toast.error(`Partial payment cannot exceed net payable ₹${totals.total.toLocaleString()}`);
+                return;
+            }
+        }
+
         try {
             submitting.current = true;
             setLoading(true);
@@ -338,9 +363,44 @@ const OrderFormPage = () => {
                 toast.success('Order updated');
             } else {
                 const key = await intents.prepare(intentScope, dataToSave);
-                await orderService.create(dataToSave, key);
+                const createdRes = await orderService.create(dataToSave, key);
                 await intents.complete(intentScope);
-                toast.success('Order created');
+                const createdOrder = createdRes?.data;
+                const serverTotal = Number(createdOrder?.total ?? totals.total ?? 0);
+                const payAmount = settlementMode === 'FULL'
+                    ? serverTotal
+                    : settlementMode === 'PARTIAL'
+                        ? Math.min(Number(initialPayAmount) || 0, serverTotal)
+                        : 0;
+
+                if (payAmount > 0 && createdOrder?.id) {
+                    try {
+                        await paymentService.create(
+                            {
+                                orderId: createdOrder.id,
+                                paymentDate: formData.orderDate || new Date().toISOString().split('T')[0],
+                                amount: Math.round(payAmount * 100) / 100,
+                                paymentMethod: initialPayMethod,
+                                referenceNumber: initialPayRef.trim() || undefined,
+                                notes: settlementMode === 'PARTIAL'
+                                    ? 'Initial partial payment at billing'
+                                    : 'Immediate full settlement at billing'
+                            },
+                            `order-init-pay-${createdOrder.id}-${Date.now()}`
+                        );
+                        toast.success(
+                            settlementMode === 'PARTIAL'
+                                ? `Order created & partial payment ₹${payAmount.toLocaleString()} recorded`
+                                : 'Order created & marked paid'
+                        );
+                    } catch (payErr) {
+                        toast.error(
+                            `Order ${createdOrder.orderNumber || ''} saved, but payment failed: ${payErr.response?.data?.message || payErr.message}`
+                        );
+                    }
+                } else {
+                    toast.success('Order created');
+                }
             }
             navigate('/orders');
         } catch (error) {
@@ -374,7 +434,17 @@ const OrderFormPage = () => {
                     Back to Orders
                 </button>
                 <div className="flex space-x-2">
-                    {isEditMode && formData.paymentStatus !== 'PAID' && (
+                    {isEditMode && canCollectAndReturn && formData.status !== 'CANCELLED' && formData.items.some((i) => Number(i.quantity) > 0) && (
+                        <button
+                            type="button"
+                            className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center shadow-md active:scale-95 duration-150"
+                            onClick={() => setShowReturnModal(true)}
+                        >
+                            <RotateCcw size={16} className="mr-2" />
+                            Return Items
+                        </button>
+                    )}
+                    {isEditMode && !['PAID', 'REFUNDED'].includes(formData.paymentStatus) && formData.status !== 'CANCELLED' && (
                         <button
                             type="button"
                             className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center shadow-md active:scale-95 duration-150"
@@ -468,6 +538,7 @@ const OrderFormPage = () => {
                                 <option value="UNPAID">Unpaid</option>
                                 <option value="PARTIAL">Partially Paid</option>
                                 <option value="PAID">Fully Paid</option>
+                                <option value="REFUNDED">Refunded</option>
                             </select>
                             <p className="text-xs text-slate-500">Calculated from recorded payments.</p>
                         </div>
@@ -551,6 +622,18 @@ const OrderFormPage = () => {
                                                                     GST: {selectedProd.gstRate}%
                                                                 </span>
                                                             )}
+                                                            {Number(item.returnedQuantity || 0) > 0 && (
+                                                                <span className="bg-amber-50 text-amber-700 font-semibold px-1.5 py-0.5 rounded">
+                                                                    Returned: {item.returnedQuantity}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                    {!selectedProd && Number(item.returnedQuantity || 0) > 0 && (
+                                                        <div className="text-[11px] mt-1">
+                                                            <span className="bg-amber-50 text-amber-700 font-semibold px-1.5 py-0.5 rounded">
+                                                                Returned: {item.returnedQuantity}
+                                                            </span>
                                                         </div>
                                                     )}
                                                 </td>
@@ -735,6 +818,124 @@ const OrderFormPage = () => {
                             <span className="text-base font-bold text-slate-900">Total Net Value</span>
                             <span className="text-2xl font-extrabold text-teal">₹{totals.total.toLocaleString()}</span>
                         </div>
+
+                        {isEditMode && (
+                            <div className="pt-3 border-t border-slate-100 space-y-1.5 text-sm">
+                                {Number(formData.returnedTotal || 0) > 0 && (
+                                    <div className="flex justify-between text-rose-600 font-semibold">
+                                        <span>Returned Items Value</span>
+                                        <span>-₹{Number(formData.returnedTotal).toLocaleString()}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between text-emerald-700 font-semibold">
+                                    <span>Paid (Net)</span>
+                                    <span>₹{Number(formData.paidAmount || 0).toLocaleString()}</span>
+                                </div>
+                                {Number(formData.refundedAmount || 0) > 0 && (
+                                    <div className="flex justify-between text-teal font-semibold">
+                                        <span>Refunded to Customer</span>
+                                        <span>₹{Number(formData.refundedAmount).toLocaleString()}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between text-slate-800 font-bold">
+                                    <span>Balance Due</span>
+                                    <span>₹{Number(formData.balanceAmount ?? totals.total ?? 0).toLocaleString()}</span>
+                                </div>
+                            </div>
+                        )}
+
+                        {!isEditMode && canCollectAndReturn && (
+                            <div className="pt-4 border-t border-slate-100 space-y-3">
+                                <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                                    Payment / Settlement at Billing
+                                </label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {[
+                                        { id: 'UNPAID', label: 'Unpaid / Credit' },
+                                        { id: 'FULL', label: 'Full Pay' },
+                                        { id: 'PARTIAL', label: 'Partial Pay' }
+                                    ].map((opt) => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setSettlementMode(opt.id);
+                                                if (opt.id === 'PARTIAL' && !initialPayAmount && totals.total > 0) {
+                                                    setInitialPayAmount(String(Math.round(totals.total * 0.5)));
+                                                }
+                                            }}
+                                            className={`px-2 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                                settlementMode === opt.id
+                                                    ? 'bg-teal text-white border-teal shadow-sm'
+                                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {settlementMode !== 'UNPAID' && (
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                                        <div>
+                                            <label className="text-[11px] font-semibold text-slate-500 block mb-1">Payment Mode</label>
+                                            <select
+                                                aria-label="Billing payment method"
+                                                className="input-field py-1.5 text-xs font-semibold"
+                                                value={initialPayMethod}
+                                                onChange={(e) => setInitialPayMethod(e.target.value)}
+                                            >
+                                                <option value="UPI">UPI</option>
+                                                <option value="CASH">Cash</option>
+                                                <option value="BANK_TRANSFER">Bank Transfer</option>
+                                                <option value="CREDIT_CARD">Credit Card</option>
+                                                <option value="DEBIT_CARD">Debit Card</option>
+                                                <option value="CHEQUE">Cheque</option>
+                                            </select>
+                                        </div>
+
+                                        {settlementMode === 'PARTIAL' && (
+                                            <div>
+                                                <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                                                    Amount Paying Now (₹)
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0.01"
+                                                    max={totals.total || undefined}
+                                                    aria-label="Partial payment amount"
+                                                    className="input-field py-1.5 text-sm font-bold"
+                                                    placeholder="Enter amount received now"
+                                                    value={initialPayAmount}
+                                                    onChange={(e) => setInitialPayAmount(e.target.value)}
+                                                />
+                                                <div className="flex justify-between text-xs mt-1.5 font-semibold">
+                                                    <span className="text-slate-500">Balance Due:</span>
+                                                    <span className="text-rose-600">
+                                                        ₹{Math.max(0, totals.total - (Number(initialPayAmount) || 0)).toLocaleString()}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div>
+                                            <label className="text-[11px] font-semibold text-slate-500 block mb-1">
+                                                UTR / Ref No. (Optional)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                className="input-field py-1.5 text-xs"
+                                                placeholder="Transaction or cheque reference"
+                                                value={initialPayRef}
+                                                onChange={(e) => setInitialPayRef(e.target.value)}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <button
                             type="submit"
                             disabled={loading}
@@ -746,6 +947,45 @@ const OrderFormPage = () => {
                     </div>
                 </div>
             </form>
+
+            {isEditMode && returns.length > 0 && (
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-3">
+                    <h3 className="text-sm font-bold text-slate-800">Returns & Billing Adjustments ({returns.length})</h3>
+                    <div className="divide-y divide-slate-100">
+                        {returns.map((ret) => (
+                            <div key={ret.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                                <div>
+                                    <div className="font-bold text-slate-900">
+                                        {ret.returnNumber} <span className="text-xs font-normal text-slate-500">• {ret.returnDate}</span>
+                                    </div>
+                                    <div className="text-xs text-slate-500">
+                                        {ret.reason || 'Customer item return'}
+                                        {ret.restocked ? ' • Inventory Restocked' : ''}
+                                    </div>
+                                    <div className="text-xs text-slate-600 mt-1">
+                                        {(ret.items || []).map((ri) => `${ri.productName} × ${ri.quantity}`).join(', ')}
+                                    </div>
+                                </div>
+                                <div className="text-right">
+                                    <div className="font-extrabold text-rose-600">-₹{Number(ret.returnedTotal || 0).toLocaleString()}</div>
+                                    {Number(ret.refundAmount || 0) > 0 && (
+                                        <div className="text-xs text-teal font-semibold">
+                                            Refund: ₹{Number(ret.refundAmount).toLocaleString()} ({ret.refundMethod || 'CASH'})
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            <OrderReturnModal
+                open={showReturnModal}
+                order={formData}
+                onClose={() => setShowReturnModal(false)}
+                onSuccess={() => fetchOrder()}
+            />
 
             {/* Lightbox Modal (BUG-096) */}
             {lightboxImage && (

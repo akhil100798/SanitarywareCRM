@@ -45,7 +45,8 @@ import {
   mapQuickSalePaymentMethod,
   QUICK_SALE_PAYMENT_METHODS,
   quickSaleCart,
-  reconcileReceiptTotals
+  reconcileReceiptTotals,
+  resolveBillingSettlement
 } from '../utils/quickSale';
 import { canAccessQuickSale } from '../utils/roleAccess';
 
@@ -73,6 +74,8 @@ const QuickSaleScreen = ({ navigation }) => {
 
   const [retailDiscount, setRetailDiscount] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [settlementType, setSettlementType] = useState('FULL');
+  const [partialAmount, setPartialAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [showReceipt, setShowReceipt] = useState(false);
@@ -116,6 +119,16 @@ const QuickSaleScreen = ({ navigation }) => {
   const totals = useMemo(
     () => calculateQuickSaleTotals(cartItems, retailDiscount),
     [cartItems, retailDiscount]
+  );
+
+  const settlementPreview = useMemo(
+    () => resolveBillingSettlement({
+      paymentMethod,
+      settlementType,
+      partialAmountInput: partialAmount,
+      grandTotal: totals.grandTotal
+    }),
+    [paymentMethod, settlementType, partialAmount, totals.grandTotal]
   );
 
   const addProductWithDiscount = async (product) => {
@@ -376,10 +389,21 @@ const QuickSaleScreen = ({ navigation }) => {
       return;
     }
 
+    if (paymentMethod !== 'CREDIT' && settlementType === 'PARTIAL' && !settlementPreview.valid) {
+      Alert.alert('Invalid Partial Payment', settlementPreview.error);
+      return;
+    }
+
     try {
       setSubmitting(true);
       const snapshotItems = [...cartItems];
       const snapshotTotals = { ...totals };
+      const snapshotSettlement = resolveBillingSettlement({
+        paymentMethod,
+        settlementType,
+        partialAmountInput: partialAmount,
+        grandTotal: snapshotTotals.grandTotal
+      });
       const forcedOffline = await offlineSyncManager.isForcedOffline();
 
       const customerPhoneDisplay =
@@ -396,6 +420,8 @@ const QuickSaleScreen = ({ navigation }) => {
           customerName: customerNameDisplay,
           customerPhone: customerPhoneDisplay,
           paymentMethod,
+          settlementType: snapshotSettlement.settlementType,
+          paidAmount: snapshotSettlement.payNow,
           taxPercentage: snapshotTotals.effectiveTaxPercentage,
           discount: snapshotTotals.discountAmount,
           subtotal: snapshotTotals.subtotal,
@@ -414,6 +440,8 @@ const QuickSaleScreen = ({ navigation }) => {
         });
         quickSaleCart.clear();
         setRetailDiscount('0');
+        setSettlementType('FULL');
+        setPartialAmount('');
         setReceipt({
           order: { orderNumber: `POS-OFFLINE-${Date.now().toString().slice(-5)}` },
           items: snapshotItems,
@@ -421,6 +449,8 @@ const QuickSaleScreen = ({ navigation }) => {
           customerName: customerNameDisplay,
           customerPhone: customerPhoneDisplay,
           paymentMethod,
+          paidAmount: snapshotSettlement.payNow,
+          balanceAmount: snapshotSettlement.balanceDue,
           storeName: activeStoreName,
           isOfflineDraft: true
         });
@@ -474,11 +504,21 @@ const QuickSaleScreen = ({ navigation }) => {
       }
 
       const authoritativeTotals = reconcileReceiptTotals(snapshotTotals, createdOrder);
+      const authoritativeSettlement = resolveBillingSettlement({
+        paymentMethod,
+        settlementType: snapshotSettlement.settlementType,
+        partialAmountInput: partialAmount,
+        grandTotal: authoritativeTotals.grandTotal
+      });
       const apiPaymentMethod = mapQuickSalePaymentMethod(paymentMethod);
       let paymentWarning = '';
+      let actualPaidAmount = Number(createdOrder?.paidAmount || 0);
+      let actualBalanceAmount = Number(createdOrder?.balanceAmount ?? authoritativeTotals.grandTotal);
 
       if (apiPaymentMethod && createdOrder?.id) {
-        const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? authoritativeTotals.grandTotal);
+        const payAmount = authoritativeSettlement.settlementType === 'PARTIAL'
+          ? Math.min(authoritativeSettlement.payNow, Number(createdOrder.balanceAmount ?? createdOrder.total ?? authoritativeTotals.grandTotal))
+          : Number(createdOrder.balanceAmount ?? createdOrder.total ?? authoritativeTotals.grandTotal);
         if (payAmount > 0) {
           try {
             await paymentService.create(
@@ -487,10 +527,14 @@ const QuickSaleScreen = ({ navigation }) => {
                 paymentDate: todayIso(),
                 amount: payAmount,
                 paymentMethod: apiPaymentMethod,
-                notes: 'Counter Quick Sale immediate settlement'
+                notes: authoritativeSettlement.settlementType === 'PARTIAL'
+                  ? 'Counter Quick Sale partial payment settlement'
+                  : 'Counter Quick Sale immediate settlement'
               },
               `pos-${createdOrder.id}-${Date.now()}`
             );
+            actualPaidAmount = Math.round((actualPaidAmount + payAmount) * 100) / 100;
+            actualBalanceAmount = Math.max(0, Math.round((authoritativeTotals.grandTotal - actualPaidAmount) * 100) / 100);
           } catch (payErr) {
             paymentWarning = getErrorMessage(payErr);
           }
@@ -499,15 +543,23 @@ const QuickSaleScreen = ({ navigation }) => {
 
       quickSaleCart.clear();
       setRetailDiscount('0');
+      setSettlementType('FULL');
+      setPartialAmount('');
       loadCatalogAndCustomers().catch(() => {});
 
       setReceipt({
-        order: createdOrder,
+        order: {
+          ...createdOrder,
+          paidAmount: actualPaidAmount,
+          balanceAmount: actualBalanceAmount
+        },
         items: snapshotItems,
         totals: authoritativeTotals,
         customerName: resolvedCustomer.customerName,
         customerPhone: resolvedCustomer.customerPhone,
         paymentMethod,
+        paidAmount: actualPaidAmount,
+        balanceAmount: actualBalanceAmount,
         storeName: activeStoreName,
         isOfflineDraft: false
       });
@@ -784,7 +836,13 @@ const QuickSaleScreen = ({ navigation }) => {
                 return (
                   <TouchableOpacity
                     key={pm.key}
-                    onPress={() => setPaymentMethod(pm.key)}
+                    onPress={() => {
+                      setPaymentMethod(pm.key);
+                      if (pm.key === 'CREDIT') {
+                        setSettlementType('FULL');
+                        setPartialAmount('');
+                      }
+                    }}
                     style={[
                       styles.payChip,
                       {
@@ -800,6 +858,81 @@ const QuickSaleScreen = ({ navigation }) => {
                 );
               })}
             </ScrollView>
+
+            {paymentMethod !== 'CREDIT' && (
+              <View style={styles.settlementSection}>
+                <Text style={[styles.fieldLabel, { color: colors.muted, marginTop: 10 }]}>Settlement Option</Text>
+                <View style={styles.settlementRow}>
+                  {[
+                    { key: 'FULL', label: 'Full Payment' },
+                    { key: 'PARTIAL', label: 'Partial Payment' }
+                  ].map((opt) => {
+                    const active = settlementType === opt.key;
+                    return (
+                      <TouchableOpacity
+                        key={opt.key}
+                        onPress={() => {
+                          setSettlementType(opt.key);
+                          if (opt.key === 'PARTIAL' && !partialAmount && totals.grandTotal > 0) {
+                            setPartialAmount(String(Math.round(totals.grandTotal * 0.5)));
+                          }
+                        }}
+                        style={[
+                          styles.settlementChip,
+                          {
+                            backgroundColor: active ? colors.primarySubtle : colors.background,
+                            borderColor: active ? colors.primary : colors.border
+                          }
+                        ]}
+                      >
+                        <Text style={[styles.payChipText, { color: active ? colors.primary : colors.textSecondary }]}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {settlementType === 'PARTIAL' && (
+                  <View style={[styles.partialBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <View style={styles.partialHeaderRow}>
+                      <Text style={[styles.fieldLabel, { color: colors.muted }]}>Amount Paying Now (INR)</Text>
+                      <View style={styles.presetChipsRow}>
+                        {[25, 50, 75].map((pct) => (
+                          <TouchableOpacity
+                            key={pct}
+                            onPress={() => setPartialAmount(String(Math.round((totals.grandTotal * pct) / 100)))}
+                            style={[styles.presetChip, { borderColor: colors.border, backgroundColor: colors.surface }]}
+                          >
+                            <Text style={[styles.presetChipText, { color: colors.primary }]}>{pct}%</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                    <View style={styles.partialInputRow}>
+                      <TextInput
+                        value={partialAmount}
+                        onChangeText={setPartialAmount}
+                        keyboardType="numeric"
+                        placeholder="Enter amount paid now"
+                        placeholderTextColor={colors.muted}
+                        style={[
+                          styles.partialInput,
+                          typography.mono,
+                          { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }
+                        ]}
+                      />
+                      <View style={styles.partialBalanceCol}>
+                        <Text style={[styles.fieldLabel, { color: colors.muted }]}>Balance Due</Text>
+                        <Text style={[styles.partialBalanceVal, typography.tabularNumber, { color: colors.danger }]}>
+                          {formatMoney(settlementPreview.balanceDue)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
 
             <View style={[styles.discountRow, { borderTopColor: colors.borderLight }]}>
               <Text style={[styles.fieldLabel, { color: colors.muted }]}>Retail Discount (INR)</Text>
@@ -838,6 +971,22 @@ const QuickSaleScreen = ({ navigation }) => {
                 {formatMoney(totals.grandTotal)}
               </Text>
             </View>
+            {(settlementPreview.settlementType === 'PARTIAL' || paymentMethod === 'CREDIT') && totals.grandTotal > 0 && (
+              <View style={{ marginTop: 6 }}>
+                <View style={styles.summaryLine}>
+                  <Text style={[styles.summaryLabel, { color: colors.muted }]}>Paying Now</Text>
+                  <Text style={[styles.summaryVal, typography.tabularNumber, { color: colors.success }]}>
+                    {formatMoney(settlementPreview.payNow)}
+                  </Text>
+                </View>
+                <View style={styles.summaryLine}>
+                  <Text style={[styles.summaryLabel, { color: colors.muted }]}>Balance Due</Text>
+                  <Text style={[styles.summaryVal, typography.tabularNumber, { color: colors.danger }]}>
+                    {formatMoney(settlementPreview.balanceDue)}
+                  </Text>
+                </View>
+              </View>
+            )}
 
             <ScalePressable
               onPress={handleCompleteSale}
@@ -1143,6 +1292,70 @@ const styles = StyleSheet.create({
   payChipText: {
     fontSize: 12,
     fontWeight: '800'
+  },
+  settlementSection: {
+    marginTop: 4
+  },
+  settlementRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8
+  },
+  settlementChip: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: 'center'
+  },
+  partialBox: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10
+  },
+  partialHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8
+  },
+  presetChipsRow: {
+    flexDirection: 'row',
+    gap: 6
+  },
+  presetChip: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3
+  },
+  presetChipText: {
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  partialInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12
+  },
+  partialInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 14,
+    fontWeight: '800'
+  },
+  partialBalanceCol: {
+    alignItems: 'flex-end'
+  },
+  partialBalanceVal: {
+    fontSize: 15,
+    fontWeight: '900',
+    marginTop: 2
   },
   discountRow: {
     marginTop: 12,

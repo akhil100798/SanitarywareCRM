@@ -128,6 +128,10 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
         customerName: form.customerName || extraInfo.customerName || 'Selected Customer',
         customerPhone: form.customerPhone || extraInfo.customerPhone || '',
         paymentMethod: form.paymentMethod || null,
+        settlementType: form.settlementType || (form.paymentMethod === 'CREDIT' ? 'CREDIT' : 'FULL'),
+        paidAmount: form.paidAmount !== undefined && form.paidAmount !== null
+          ? Number(form.paidAmount) || 0
+          : (form.paymentMethod === 'CREDIT' ? 0 : (Number(form.total) || 0)),
         quotationDate: form.quotationDate || now.substring(0, 10),
         validUntil: form.validUntil || now.substring(0, 10),
         taxPercentage: Number(form.taxPercentage) || 0,
@@ -330,7 +334,11 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
             const createdOrder = await orderService.create(orderPayload, orderKey);
             const apiPaymentMethod = mapQuickSalePaymentMethod(salePaymentMode);
             if (apiPaymentMethod && createdOrder?.id && paymentService && typeof paymentService.create === 'function') {
-              const payAmount = Number(createdOrder.balanceAmount ?? createdOrder.total ?? item.total ?? 0);
+              const balanceCap = Number(createdOrder.balanceAmount ?? createdOrder.total ?? item.total ?? 0);
+              const requestedPay = item.settlementType === 'PARTIAL' && Number(item.paidAmount) > 0
+                ? Math.min(Number(item.paidAmount), balanceCap)
+                : balanceCap;
+              const payAmount = Math.round(requestedPay * 100) / 100;
               if (payAmount > 0) {
                 await paymentService.create(
                   {
@@ -338,7 +346,9 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
                     paymentDate: todayDate,
                     amount: payAmount,
                     paymentMethod: apiPaymentMethod,
-                    notes: 'Counter Quick Sale offline sync settlement'
+                    notes: item.settlementType === 'PARTIAL'
+                      ? 'Counter Quick Sale partial offline sync settlement'
+                      : 'Counter Quick Sale offline sync settlement'
                   },
                   `offline-pay-${item.localId}`
                 );

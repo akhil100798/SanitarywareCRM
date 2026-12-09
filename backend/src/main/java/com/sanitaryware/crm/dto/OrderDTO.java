@@ -40,6 +40,8 @@ public class OrderDTO {
     private BigDecimal total;
     private BigDecimal paidAmount;
     private BigDecimal balanceAmount;
+    private BigDecimal returnedTotal;
+    private BigDecimal refundedAmount;
     private String shippingAddress;
     private String notes;
     private String billPadImageUrl;
@@ -74,6 +76,7 @@ public class OrderDTO {
         @DecimalMax(value = "100.0", inclusive = true, message = "Discount percentage cannot exceed 100%")
         private BigDecimal discountPercentage;
         private BigDecimal lineTotal;
+        private Integer returnedQuantity;
         private String barcode;
         private String hsnCode;
         private BigDecimal gstRate;

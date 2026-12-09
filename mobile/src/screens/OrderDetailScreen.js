@@ -17,6 +17,7 @@ import AppHeader from '../components/AppHeader';
 import DetailSection from '../components/DetailSection';
 import FieldRow from '../components/FieldRow';
 import PrimaryActionBar from '../components/PrimaryActionBar';
+import OrderReturnModal from '../components/OrderReturnModal';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
 import { useAuth } from '../context/AuthContext';
@@ -58,6 +59,8 @@ const OrderDetailScreen = ({ route, navigation }) => {
   const orderId = route.params?.id;
   const [order, setOrder] = useState(null);
   const [payments, setPayments] = useState([]);
+  const [returns, setReturns] = useState([]);
+  const [showReturnModal, setShowReturnModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [sendingReceiptId, setSendingReceiptId] = useState(null);
@@ -70,12 +73,14 @@ const OrderDetailScreen = ({ route, navigation }) => {
   const loadOrder = useCallback(async () => {
     try {
       setError('');
-      const [orderData, paymentData] = await Promise.all([
+      const [orderData, paymentData, returnData] = await Promise.all([
         orderService.getById(orderId),
-        canAccessPayments ? paymentService.getByOrder(orderId) : Promise.resolve([])
+        canAccessPayments ? paymentService.getByOrder(orderId) : Promise.resolve([]),
+        orderService.getReturns(orderId).catch(() => [])
       ]);
       setOrder(orderData);
       setPayments(paymentData);
+      setReturns(returnData);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -195,8 +200,24 @@ const OrderDetailScreen = ({ route, navigation }) => {
             </View>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total Order Amount</Text>
-            <Text style={styles.totalAmount}>{formatMoney(order.total)}</Text>
+            <View>
+              <Text style={styles.totalLabel}>Total Order Amount</Text>
+              <Text style={styles.totalAmount}>{formatMoney(order.total)}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.totalLabel}>Paid / Balance Due</Text>
+              <Text style={styles.breakdownVal}>
+                {formatMoney(order.paidAmount)} /{' '}
+                <Text style={{ color: Number(order.balanceAmount) > 0 ? colors.danger : colors.success }}>
+                  {formatMoney(order.balanceAmount)}
+                </Text>
+              </Text>
+              {Number(order.refundedAmount || 0) > 0 ? (
+                <Text style={[styles.itemMeta, { color: colors.primary }]}>
+                  Refunded: {formatMoney(order.refundedAmount)}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </View>
 
@@ -330,6 +351,7 @@ const OrderDetailScreen = ({ route, navigation }) => {
               </View>
               <Text style={styles.itemMeta}>
                 QTY: {item.quantity} x {formatMoney(item.unitPrice)} | Disc: {item.discountPercentage || 0}%
+                {Number(item.returnedQuantity || 0) > 0 ? ` | Returned: ${item.returnedQuantity}` : ''}
               </Text>
             </View>
           ))}
@@ -384,6 +406,39 @@ const OrderDetailScreen = ({ route, navigation }) => {
           </DetailSection>
         )}
 
+        {returns.length > 0 && (
+          <DetailSection title={`Returns & Adjustments (${returns.length})`}>
+            {returns.map((ret) => (
+              <View key={ret.id} style={styles.paymentRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.paymentMethod}>
+                    {ret.returnNumber} • {formatDate(ret.returnDate)}
+                  </Text>
+                  <Text style={styles.paymentMeta}>
+                    {ret.reason || 'Customer item return'}
+                    {ret.restocked ? ' • Restocked' : ''}
+                  </Text>
+                  {(ret.items || []).map((ri) => (
+                    <Text key={ri.id} style={styles.itemMeta}>
+                      - {ri.productName} × {ri.quantity} ({formatMoney(ri.lineTotal)})
+                    </Text>
+                  ))}
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={[styles.paymentAmount, { color: colors.danger }]}>
+                    - {formatMoney(ret.returnedTotal)}
+                  </Text>
+                  {Number(ret.refundAmount || 0) > 0 ? (
+                    <Text style={styles.itemMeta}>
+                      Refund {formatMoney(ret.refundAmount)} ({ret.refundMethod || 'CASH'})
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            ))}
+          </DetailSection>
+        )}
+
         <DetailSection title="Price Breakdown">
           <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Subtotal</Text><Text style={styles.breakdownVal}>{formatMoney(order.subtotal)}</Text></View>
           <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Tax</Text><Text style={styles.breakdownVal}>{formatMoney(order.taxAmount)}</Text></View>
@@ -391,24 +446,56 @@ const OrderDetailScreen = ({ route, navigation }) => {
           {Number(order.shippingCharge || 0) > 0 ? (
             <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Shipping / Freight</Text><Text style={styles.breakdownVal}>{formatMoney(order.shippingCharge)}</Text></View>
           ) : null}
+          {Number(order.returnedTotal || 0) > 0 ? (
+            <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Returned Items Adj.</Text><Text style={[styles.breakdownVal, { color: colors.danger }]}>- {formatMoney(order.returnedTotal)}</Text></View>
+          ) : null}
           <View style={styles.grandRow}><Text style={styles.grandText}>Total</Text><Text style={styles.grandText}>{formatMoney(order.total)}</Text></View>
+          <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Paid (Net)</Text><Text style={[styles.breakdownVal, { color: colors.success }]}>{formatMoney(order.paidAmount)}</Text></View>
+          {Number(order.refundedAmount || 0) > 0 ? (
+            <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Refunded</Text><Text style={[styles.breakdownVal, { color: colors.primary }]}>{formatMoney(order.refundedAmount)}</Text></View>
+          ) : null}
+          <View style={styles.breakdownRow}><Text style={styles.breakdownLabel}>Balance Due</Text><Text style={[styles.breakdownVal, { color: Number(order.balanceAmount) > 0 ? colors.danger : colors.success }]}>{formatMoney(order.balanceAmount)}</Text></View>
         </DetailSection>
       </ScrollView>
 
-      {canAccessPayments && (
-        <PrimaryActionBar
-          label="Record Payment"
-          onPress={() =>
-            navigation.navigate('PaymentForm', {
-              orderId: order.id,
-              orderNumber: order.orderNumber,
-              customerName: order.customerName,
-              balanceAmount: order.balanceAmount ?? order.total,
-              total: order.total
-            })
-          }
-        />
-      )}
+      {canAccessPayments && (() => {
+        const canProcessReturn = order?.status !== 'CANCELLED'
+          && (order?.items || []).some((item) => Number(item.quantity) > 0);
+        const canAddPayment = order?.status !== 'CANCELLED'
+          && order?.paymentStatus !== 'PAID'
+          && order?.paymentStatus !== 'REFUNDED'
+          && Number(order?.balanceAmount ?? order?.total ?? 0) > 0;
+
+        if (!canAddPayment && !canProcessReturn) return null;
+
+        return (
+          <PrimaryActionBar
+            label={canAddPayment ? 'Record Payment' : 'Return Items'}
+            secondaryLabel={canAddPayment && canProcessReturn ? 'Return Items' : undefined}
+            onSecondaryPress={canAddPayment && canProcessReturn ? () => setShowReturnModal(true) : undefined}
+            onPress={() => {
+              if (canAddPayment) {
+                navigation.navigate('PaymentForm', {
+                  orderId: order.id,
+                  orderNumber: order.orderNumber,
+                  customerName: order.customerName,
+                  balanceAmount: order.balanceAmount ?? order.total,
+                  total: order.total
+                });
+              } else {
+                setShowReturnModal(true);
+              }
+            }}
+          />
+        );
+      })()}
+
+      <OrderReturnModal
+        visible={showReturnModal}
+        order={order}
+        onClose={() => setShowReturnModal(false)}
+        onSuccess={() => loadOrder()}
+      />
     </Screen>
   );
 };

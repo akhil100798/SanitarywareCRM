@@ -433,3 +433,41 @@ test('syncQueue includeMaxRetries retries previously stuck MAX_RETRIES_EXCEEDED 
   assert.equal(updated[0].localId, item.localId);
   assert.equal(updated[0].syncStatus, 'SYNCED');
 });
+
+test('syncQueue honors PARTIAL settlement amount when syncing offline quick sale', async () => {
+  const storage = createMockStorage();
+  const manager = createOfflineSyncManager(storage);
+
+  await manager.enqueueQuickSale({
+    customerMode: 'EXISTING',
+    customerId: 42,
+    customerName: 'Partial Customer',
+    customerPhone: '9876500001',
+    paymentMethod: 'UPI',
+    settlementType: 'PARTIAL',
+    paidAmount: 450,
+    subtotal: 1000,
+    taxAmount: 180,
+    total: 1180,
+    items: [{ productId: 101, productName: 'Wash Basin', quantity: 1, unitPrice: 1000 }]
+  });
+
+  let recordedPayment = null;
+  const mockServices = {
+    orderService: {
+      create: async () => ({ id: 912, orderNumber: 'ORD-912', total: 1180, balanceAmount: 1180 })
+    },
+    paymentService: {
+      create: async (payload) => {
+        recordedPayment = payload;
+        return { id: 33 };
+      }
+    }
+  };
+
+  const res = await manager.syncQueue(mockServices);
+  assert.equal(res.synced, 1);
+  assert.equal(recordedPayment.orderId, 912);
+  assert.equal(recordedPayment.amount, 450);
+  assert.equal(recordedPayment.paymentMethod, 'UPI');
+});

@@ -911,6 +911,16 @@ export const orderService = {
       fileName || `invoice-${orderId}.pdf`,
       { phoneNumber, caption }
     );
+  },
+
+  async processReturn(orderId, payload) {
+    const response = await api.post(`/orders/${orderId}/returns`, payload);
+    return response.data;
+  },
+
+  async getReturns(orderId) {
+    const response = await api.get(`/orders/${orderId}/returns`);
+    return Array.isArray(response.data) ? response.data : [];
   }
 };
 
