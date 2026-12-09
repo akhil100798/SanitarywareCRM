@@ -7,7 +7,8 @@ import {
   createQuickSaleCartStore,
   formatWhatsAppBillMessage,
   mapQuickSalePaymentMethod,
-  reconcileReceiptTotals
+  reconcileReceiptTotals,
+  resolveBillingSettlement
 } from './quickSale.js';
 
 test('mapQuickSalePaymentMethod maps POS chips to backend PaymentMethod enum', () => {
@@ -117,4 +118,71 @@ test('createQuickSaleCartStore adds, increments, decrements, and clears items cl
   store.clear();
   assert.equal(store.getItemCount(), 0);
   unsub();
+});
+
+test('resolveBillingSettlement handles FULL, PARTIAL, CREDIT and invalid partial amounts', () => {
+  const full = resolveBillingSettlement({
+    paymentMethod: 'UPI',
+    settlementType: 'FULL',
+    grandTotal: 5000
+  });
+  assert.equal(full.valid, true);
+  assert.equal(full.payNow, 5000);
+  assert.equal(full.balanceDue, 0);
+  assert.equal(full.paymentStatus, 'PAID');
+
+  const partial = resolveBillingSettlement({
+    paymentMethod: 'CASH',
+    settlementType: 'PARTIAL',
+    partialAmountInput: '1500.50',
+    grandTotal: 5000
+  });
+  assert.equal(partial.valid, true);
+  assert.equal(partial.settlementType, 'PARTIAL');
+  assert.equal(partial.payNow, 1500.5);
+  assert.equal(partial.balanceDue, 3499.5);
+  assert.equal(partial.paymentStatus, 'PARTIAL');
+
+  const credit = resolveBillingSettlement({
+    paymentMethod: 'CREDIT',
+    settlementType: 'PARTIAL',
+    partialAmountInput: '100',
+    grandTotal: 5000
+  });
+  assert.equal(credit.valid, true);
+  assert.equal(credit.payNow, 0);
+  assert.equal(credit.balanceDue, 5000);
+  assert.equal(credit.paymentStatus, 'UNPAID');
+
+  const zeroPartial = resolveBillingSettlement({
+    paymentMethod: 'UPI',
+    settlementType: 'PARTIAL',
+    partialAmountInput: '0',
+    grandTotal: 5000
+  });
+  assert.equal(zeroPartial.valid, false);
+
+  const overPartial = resolveBillingSettlement({
+    paymentMethod: 'UPI',
+    settlementType: 'PARTIAL',
+    partialAmountInput: '5500',
+    grandTotal: 5000
+  });
+  assert.equal(overPartial.valid, false);
+});
+
+test('formatWhatsAppBillMessage renders PARTIAL paid and balance breakdown', () => {
+  const items = [{ id: 1, name: 'Concealed Cistern', unitPrice: 4000, quantity: 2, gstRate: 18 }];
+  const totals = calculateQuickSaleTotals(items, 0);
+  const message = formatWhatsAppBillMessage({
+    orderNumber: 'ORD-2026-0100',
+    customerName: 'Ramesh Traders',
+    items,
+    totals,
+    paymentMethod: 'UPI',
+    paidAmount: 2500,
+    balanceAmount: 6940
+  });
+
+  assert.match(message, /PARTIAL via UPI \(Paid: INR 2500\.00 \| Balance Due: INR 6940\.00\)/);
 });

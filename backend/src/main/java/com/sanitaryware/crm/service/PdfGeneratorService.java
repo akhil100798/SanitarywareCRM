@@ -552,6 +552,11 @@ public class PdfGeneratorService {
             if (item.getProduct() != null && item.getProduct().getBinLocation() != null && !item.getProduct().getBinLocation().isBlank()) {
                 desc.append(" | Bin: ").append(item.getProduct().getBinLocation());
             }
+            int returnedQty = item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
+            if (returnedQty > 0) {
+                desc.append("\nReturned Qty: ").append(returnedQty)
+                        .append(" (Billed Qty: ").append(item.getQuantity()).append(")");
+            }
             Cell descCell = new Cell().add(new Paragraph(desc.toString()).setFontSize(8).setMultipliedLeading(1.15f))
                     .setPadding(4f);
             itemsTable.addCell(descCell);
@@ -585,10 +590,21 @@ public class PdfGeneratorService {
         amountTable.addCell(new Cell().add(new Paragraph("Shipping Charge:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
         amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getShippingCharge()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
 
+        if (order.getReturnedTotal() != null && order.getReturnedTotal().signum() > 0) {
+            amountTable.addCell(new Cell().add(new Paragraph("Returned Items Adj.:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
+            amountTable.addCell(new Cell().add(new Paragraph("-" + formatIndianCurrency(order.getReturnedTotal()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
+        }
+
         amountTable.addCell(new Cell().add(new Paragraph("Grand Total:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
         amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getTotal()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
 
-        amountTable.addCell(new Cell().add(new Paragraph("Paid Amount:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
+        boolean hasRefund = order.getRefundedAmount() != null && order.getRefundedAmount().signum() > 0;
+        if (hasRefund) {
+            amountTable.addCell(new Cell().add(new Paragraph("Refunded to Customer:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
+            amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getRefundedAmount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
+        }
+
+        amountTable.addCell(new Cell().add(new Paragraph(hasRefund ? "Net Paid Amount:" : "Paid Amount:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
         amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getPaidAmount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
 
         amountTable.addCell(new Cell().add(new Paragraph("Balance Due:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(11).setBold());

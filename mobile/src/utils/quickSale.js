@@ -102,7 +102,78 @@ export const reconcileReceiptTotals = (clientTotals = {}, serverOrder = null) =>
     cgstAmount,
     sgstAmount,
     effectiveTaxPercentage: Number(serverOrder.taxPercentage ?? clientTotals.effectiveTaxPercentage ?? 18),
-    grandTotal
+    grandTotal,
+    paidAmount: serverOrder.paidAmount !== undefined && serverOrder.paidAmount !== null
+      ? round2(serverOrder.paidAmount)
+      : clientTotals.paidAmount,
+    balanceAmount: serverOrder.balanceAmount !== undefined && serverOrder.balanceAmount !== null
+      ? round2(serverOrder.balanceAmount)
+      : clientTotals.balanceAmount
+  };
+};
+
+export const resolveBillingSettlement = ({
+  paymentMethod = 'CASH',
+  settlementType = 'FULL',
+  partialAmountInput = '',
+  grandTotal = 0
+} = {}) => {
+  const total = round2(Math.max(0, Number(grandTotal) || 0));
+  if (paymentMethod === 'CREDIT') {
+    return {
+      mode: 'CREDIT',
+      settlementType: 'CREDIT',
+      payNow: 0,
+      balanceDue: total,
+      paymentStatus: 'UNPAID',
+      valid: true,
+      error: ''
+    };
+  }
+  if (settlementType === 'PARTIAL') {
+    const parsed = Number(partialAmountInput);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      return {
+        mode: paymentMethod,
+        settlementType: 'PARTIAL',
+        payNow: 0,
+        balanceDue: total,
+        paymentStatus: 'UNPAID',
+        valid: false,
+        error: 'Enter a partial payment amount greater than 0.'
+      };
+    }
+    const payNow = round2(parsed);
+    if (total > 0 && payNow > total) {
+      return {
+        mode: paymentMethod,
+        settlementType: 'PARTIAL',
+        payNow,
+        balanceDue: 0,
+        paymentStatus: 'PAID',
+        valid: false,
+        error: `Partial payment cannot exceed total bill INR ${total.toFixed(2)}.`
+      };
+    }
+    const balanceDue = round2(Math.max(0, total - payNow));
+    return {
+      mode: paymentMethod,
+      settlementType: balanceDue === 0 ? 'FULL' : 'PARTIAL',
+      payNow,
+      balanceDue,
+      paymentStatus: balanceDue === 0 ? 'PAID' : 'PARTIAL',
+      valid: true,
+      error: ''
+    };
+  }
+  return {
+    mode: paymentMethod,
+    settlementType: 'FULL',
+    payNow: total,
+    balanceDue: 0,
+    paymentStatus: total > 0 ? 'PAID' : 'UNPAID',
+    valid: true,
+    error: ''
   };
 };
 
@@ -120,6 +191,8 @@ export const formatWhatsAppBillMessage = ({
   items = [],
   totals,
   paymentMethod,
+  paidAmount,
+  balanceAmount,
   storeName = 'PravahDesk CRM'
 }) => {
   const computed = totals || calculateQuickSaleTotals(items, 0);
@@ -128,7 +201,21 @@ export const formatWhatsAppBillMessage = ({
     return `${idx + 1}. ${item.name || item.productName} (${item.quantity} x INR ${Number(item.unitPrice ?? item.sellingPrice ?? 0).toFixed(2)}, GST ${line.gstRate}%): INR ${line.lineTotal.toFixed(2)}`;
   });
 
-  const payLabel = paymentMethod === 'CREDIT' ? 'CREDIT (Balance Due)' : `PAID via ${paymentMethod || 'CASH'}`;
+  const paid = paidAmount !== undefined && paidAmount !== null
+    ? round2(paidAmount)
+    : (paymentMethod === 'CREDIT' ? 0 : computed.grandTotal);
+  const balance = balanceAmount !== undefined && balanceAmount !== null
+    ? round2(balanceAmount)
+    : round2(Math.max(0, computed.grandTotal - paid));
+
+  let payLabel;
+  if (paymentMethod === 'CREDIT' || paid <= 0) {
+    payLabel = `CREDIT / UNPAID (Balance Due: INR ${balance.toFixed(2)})`;
+  } else if (balance > 0) {
+    payLabel = `PARTIAL via ${paymentMethod || 'CASH'} (Paid: INR ${paid.toFixed(2)} | Balance Due: INR ${balance.toFixed(2)})`;
+  } else {
+    payLabel = `PAID via ${paymentMethod || 'CASH'}`;
+  }
 
   return [
     `*${storeName} — GST Tax Invoice*`,

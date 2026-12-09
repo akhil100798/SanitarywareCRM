@@ -22,10 +22,15 @@ public class InventoryService {
         Map<Long, Integer> result = new TreeMap<>();
         if (items == null) return result;
         for (OrderItem item : items) {
-            if (item.getProduct() == null || item.getProduct().getId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+            int qty = item.getQuantity() == null ? 0 : item.getQuantity();
+            boolean hasReturnedUnits = item.getReturnedQuantity() != null && item.getReturnedQuantity() > 0;
+            if (item.getProduct() == null || item.getProduct().getId() == null || qty < 0
+                    || (qty == 0 && !hasReturnedUnits)) {
                 throw new com.sanitaryware.crm.exception.BusinessValidationException("Order items require a product and a positive quantity");
             }
-            result.merge(item.getProduct().getId(), item.getQuantity(), InventoryService::addQuantities);
+            if (qty > 0) {
+                result.merge(item.getProduct().getId(), qty, InventoryService::addQuantities);
+            }
         }
         return result;
     }

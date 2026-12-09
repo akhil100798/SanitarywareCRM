@@ -1,6 +1,9 @@
 package com.sanitaryware.crm.controller;
 
+import com.sanitaryware.crm.dto.CreateOrderReturnRequest;
 import com.sanitaryware.crm.dto.OrderDTO;
+import com.sanitaryware.crm.dto.OrderReturnDTO;
+import com.sanitaryware.crm.service.OrderReturnService;
 import com.sanitaryware.crm.service.OrderService;
 import com.sanitaryware.crm.web.PaginationFactory;
 import jakarta.validation.Valid;
@@ -19,6 +22,9 @@ public class OrderController {
 
     @Autowired
     private OrderService orderService;
+
+    @Autowired
+    private OrderReturnService orderReturnService;
 
     @Autowired
     private PaginationFactory paginationFactory;
@@ -102,5 +108,19 @@ public class OrderController {
                 .header("Content-Type", "application/pdf")
                 .header("Content-Disposition", String.format("attachment; filename=\"invoice-%06d.pdf\"", id))
                 .body(pdf);
+    }
+
+    @PostMapping("/{id}/returns")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'SALES')")
+    public ResponseEntity<OrderReturnDTO> processOrderReturn(
+            @PathVariable Long id,
+            @RequestBody @Valid CreateOrderReturnRequest request) {
+        return ResponseEntity.ok(orderReturnService.processReturn(id, request));
+    }
+
+    @GetMapping("/{id}/returns")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE')")
+    public ResponseEntity<List<OrderReturnDTO>> getOrderReturns(@PathVariable Long id) {
+        return ResponseEntity.ok(orderReturnService.getReturnsByOrder(id));
     }
 }

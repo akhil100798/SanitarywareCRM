@@ -145,6 +145,10 @@ public class PaymentServiceImpl implements PaymentService {
         }
         Payment payment = paymentRepository.findByIdAndStoreIdForUpdate(id, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
+        if (order.getPaidAmount().compareTo(payment.getAmount()) < 0) {
+            throw new com.sanitaryware.crm.exception.ConflictException(
+                    "Cannot reverse payment because part of it has already been refunded via a customer return.");
+        }
         order.setPaidAmount(order.getPaidAmount().subtract(payment.getAmount()));
         order.calculateBalance();
 

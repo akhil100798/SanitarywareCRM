@@ -271,6 +271,12 @@ const OrderListPage = () => {
                                             </td>
                                             <td className="px-6 py-4">
                                                 <div className="font-extrabold text-slate-950 tabular-nums">₹{o.total.toLocaleString()}</div>
+                                                {(Number(o.balanceAmount || 0) > 0 || Number(o.paidAmount || 0) > 0 || Number(o.refundedAmount || 0) > 0) && (
+                                                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                                        Paid ₹{Number(o.paidAmount || 0).toLocaleString()} • Due ₹{Number(o.balanceAmount ?? o.total ?? 0).toLocaleString()}
+                                                        {Number(o.refundedAmount || 0) > 0 ? ` • Refunded ₹${Number(o.refundedAmount).toLocaleString()}` : ''}
+                                                    </div>
+                                                )}
                                                 <div className="inline-block mt-1">
                                                     <StatusPill status={o.paymentStatus} />
                                                 </div>
