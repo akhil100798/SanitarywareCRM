@@ -2,6 +2,7 @@ package com.sanitaryware.crm.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +19,7 @@ public class HealthCheckController {
     @Autowired(required = false)
     private JdbcTemplate jdbcTemplate;
 
-    @GetMapping("/api/health")
+    @GetMapping(value = "/api/health", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> checkHealth() {
         Map<String, Object> health = new HashMap<>();
         boolean databaseHealthy = false;

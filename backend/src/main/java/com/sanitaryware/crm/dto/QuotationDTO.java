@@ -26,6 +26,7 @@ public class QuotationDTO {
     private Long customerId;
     
     private String customerName;
+    private String storeName;
     private Long createdById;
     private String createdByName;
     private LocalDate quotationDate;

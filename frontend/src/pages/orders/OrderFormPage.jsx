@@ -125,7 +125,24 @@ const OrderFormPage = () => {
                 orderService.getById(id),
                 orderService.getReturns(id).catch(() => ({ data: [] }))
             ]);
-            setFormData(res.data);
+            const orderData = res.data;
+            if (Array.isArray(orderData?.items) && orderData.items.length > 0) {
+                const lineProducts = orderData.items
+                    .filter((item) => item.productId)
+                    .map((item) => ({
+                        id: Number(item.productId),
+                        name: item.productName || `Product #${item.productId}`,
+                        sku: item.productSku || '',
+                        sellingPrice: item.unitPrice,
+                        barcode: item.barcode,
+                        hsnCode: item.hsnCode,
+                        gstRate: item.gstRate,
+                    }));
+                if (lineProducts.length > 0) {
+                    handleProductsUpdate(lineProducts);
+                }
+            }
+            setFormData(orderData);
             setReturns(Array.isArray(returnRes?.data) ? returnRes.data : []);
         } catch (error) {
             toast.error('Failed to load order');
@@ -140,6 +157,22 @@ const OrderFormPage = () => {
             setLoading(true);
             const res = await quotationService.getById(quotationId);
             const qData = res.data;
+            if (Array.isArray(qData?.items) && qData.items.length > 0) {
+                const lineProducts = qData.items
+                    .filter((item) => item.productId)
+                    .map((item) => ({
+                        id: Number(item.productId),
+                        name: item.productName || `Product #${item.productId}`,
+                        sku: item.productSku || '',
+                        sellingPrice: item.unitPrice,
+                        barcode: item.barcode,
+                        hsnCode: item.hsnCode,
+                        gstRate: item.gstRate,
+                    }));
+                if (lineProducts.length > 0) {
+                    handleProductsUpdate(lineProducts);
+                }
+            }
             setFormData({
                 ...formData,
                 customerId: qData.customerId,

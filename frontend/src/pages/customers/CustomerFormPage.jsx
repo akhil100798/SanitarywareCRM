@@ -363,7 +363,13 @@ const CustomerFormPage = () => {
                         </button>
                         <button
                             type="submit"
-                            disabled={saving}
+                            disabled={saving || submittingRef.current}
+                            aria-busy={saving}
+                            onClick={(e) => {
+                                if (submittingRef.current) {
+                                    e.preventDefault();
+                                }
+                            }}
                             className="btn-primary text-sm px-8"
                         >
                             <Save size={16} />

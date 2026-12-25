@@ -193,6 +193,7 @@ public class ReportDTO {
         private BigDecimal totalTax;
         private BigDecimal totalInvoiceAmount;
         private long totalInvoices;
+        private boolean storeStateMissing;
         private List<GstHsnBreakdown> hsnBreakdowns;
         private List<GstInvoiceItem> invoices;
     }

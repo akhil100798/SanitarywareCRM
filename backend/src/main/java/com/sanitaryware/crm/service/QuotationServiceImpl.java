@@ -45,6 +45,12 @@ public class QuotationServiceImpl implements QuotationService {
     @Autowired
     private DiscountResolutionService discountResolutionService;
 
+    @Autowired(required = false)
+    private com.sanitaryware.crm.repository.SystemSettingsRepository systemSettingsRepository;
+
+    @Autowired(required = false)
+    private com.sanitaryware.crm.repository.StoreRepository storeRepository;
+
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
 
@@ -257,7 +263,7 @@ public class QuotationServiceImpl implements QuotationService {
         }
         Quotation quotation = quotationRepository.findByShareToken(shareToken)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found for share token: " + shareToken));
-        return quotationMapper.toDTO(quotation);
+        return toPortalDTO(quotation);
     }
 
     @Override
@@ -299,7 +305,40 @@ public class QuotationServiceImpl implements QuotationService {
                 auditService.logEvent("PORTAL_ACCEPT", "QUOTATION", saved.getId(),
                         "Customer accepted quotation " + saved.getQuotationNumber() + " via self-service portal"));
 
-        return quotationMapper.toDTO(saved);
+        return toPortalDTO(saved);
+    }
+
+    private QuotationDTO toPortalDTO(Quotation quotation) {
+        QuotationDTO dto = quotationMapper.toDTO(quotation);
+        if (dto != null) {
+            dto.setCustomerId(null);
+            dto.setStoreName(resolveStoreName(quotation.getStoreId()));
+        }
+        return dto;
+    }
+
+    private String resolveStoreName(Long storeId) {
+        if (storeId == null) {
+            return null;
+        }
+        if (systemSettingsRepository != null) {
+            String companyName = systemSettingsRepository.findByStoreId(storeId)
+                    .map(com.sanitaryware.crm.entity.SystemSettings::getCompanyName)
+                    .filter(name -> name != null && !name.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+            if (companyName != null) {
+                return companyName;
+            }
+        }
+        if (storeRepository != null) {
+            return storeRepository.findById(storeId)
+                    .map(com.sanitaryware.crm.entity.Store::getName)
+                    .filter(name -> name != null && !name.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+        }
+        return null;
     }
 
     private Quotation lockedQuotation(Long id) {

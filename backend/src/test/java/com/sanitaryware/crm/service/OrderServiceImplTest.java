@@ -324,10 +324,11 @@ class OrderServiceImplTest {
 
         when(orderRepository.findByIdAndStoreIdForUpdate(202L, 1L)).thenReturn(Optional.of(order));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        com.sanitaryware.crm.exception.BusinessValidationException ex = assertThrows(
+                com.sanitaryware.crm.exception.BusinessValidationException.class,
                 () -> orderService.updateStatus(202L, "CANCELLED"));
 
-        assertEquals("Cannot cancel a partially paid order. Settle or reverse payments before cancelling.", ex.getMessage());
+        assertEquals("Cannot cancel an order with recorded payments. Refund or void payments first.", ex.getMessage());
         verify(productRepository, never()).save(any());
         verify(orderRepository, never()).save(any());
     }

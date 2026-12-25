@@ -98,6 +98,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PaymentDTO getPaymentById(Long id) {
         Long storeId = TenantContext.requireStoreId();
         Payment payment = paymentRepository.findByIdAndStoreId(id, storeId)
@@ -107,6 +108,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PaymentDTO> getPaymentsByOrder(Long orderId) {
         Long storeId = TenantContext.requireStoreId();
         Order order = orderRepository.findByIdAndStoreId(orderId, storeId)
@@ -118,6 +120,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PaymentDTO> getAllPayments() {
         Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();

@@ -16,8 +16,11 @@ import {
 import toast from 'react-hot-toast';
 import quotationService from '../../services/quotationService';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
+import { useAuthStore } from '../../store/authStore';
 
 export default function ShareWhatsAppModal({ isOpen, onClose, quotation, onSuccess }) {
+    const user = useAuthStore((state) => state.user);
+    const storeDisplayName = quotation?.storeName || user?.storeName || 'Our Store';
     const initialPhone = quotation?.customerPhone || quotation?.customer?.phoneNumber || '';
     const [recipientPhone, setRecipientPhone] = useState(initialPhone);
     const [recipientName, setRecipientName] = useState(quotation?.customerName || quotation?.customer?.name || 'Valued Customer');
@@ -54,7 +57,7 @@ export default function ShareWhatsAppModal({ isOpen, onClose, quotation, onSucce
     const messageText = 
 `Hello ${recipientName},
 
-Here is your official quotation *${quotation.quotationNumber}* from *Sanitaryware Store*.
+Here is your official quotation *${quotation.quotationNumber}* from *${storeDisplayName}*.
 
 *Quotation Summary:*
 * Items Count: ${quotation.items?.length || 0} items
@@ -67,7 +70,7 @@ You can review line items, verify authenticity, and download the branded PDF quo
 ${portalUrl}
 
 Thank you for choosing us!
-*Sanitaryware CRM*`;
+*${storeDisplayName}*`;
 
     const getCleanPhone = (phone) => {
         let clean = phone.replace(/[^0-9]/g, '');
@@ -163,14 +166,14 @@ Thank you for choosing us!
 
     return (
         <div
-            className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-4"
             role="dialog"
             aria-modal="true"
             aria-label="Share Quotation via WhatsApp"
         >
-            <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col my-auto shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 {/* Header Banner */}
-                <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-6 text-white relative">
+                <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-6 text-white relative shrink-0">
                     <button
                         onClick={onClose}
                         className="absolute right-5 top-5 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-all text-white"
@@ -204,7 +207,7 @@ Thank you for choosing us!
                 </div>
 
                 {/* Modal Body */}
-                <div className="p-6 space-y-6">
+                <div className="p-6 space-y-6 overflow-y-auto">
                     {/* Recipient Phone & Name Inputs */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
