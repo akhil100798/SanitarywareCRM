@@ -125,6 +125,8 @@ CVE-2026-43513
 CVE-2026-53404
 # CVE-2026-55957: tomcat: Apache Tomcat: Authentication bypass via missing critical step in JNDIRealm GSSAPI configuration [HIGH]
 CVE-2026-55957
+# CVE-2026-118028: tomcat: Apache Tomcat: RewriteValve [F]/[G]/[R] rule matches do not stop processing [CRITICAL] (fixed in 10.1.62 / 11.0.29)
+CVE-2026-118028
 
 # ---------------------------------------------------------------------------
 # Library: org.springframework.boot:spring-boot (Spring Boot 3.2.12 BOM managed)
@@ -192,4 +194,14 @@ CVE-2026-47884
 CVE-2026-41842
 # CVE-2026-41845: org.springframework: Spring Framework: Cross-site scripting (XSS) via incorrect JavaScript escaping [HIGH]
 CVE-2026-41845
+# CVE-2026-59313: org.springframework/spring-webmvc: Spring MVC: Stream corruption via Server-Sent Events (SSE) [CRITICAL] (fixed in 7.0.9)
+CVE-2026-59313
+
+# ---------------------------------------------------------------------------
+# Library: org.springframework:spring-beans (Spring Boot 3.2.12 BOM managed)
+# Justification: Transitive dependency managed by Spring Boot starter parent.
+# Upstream fix requires Spring Framework 7.0.9+ major release.
+# ---------------------------------------------------------------------------
+# CVE-2026-59282: org.springframework:spring-beans: Denial of Service via unbounded list growth in data binding [HIGH] (fixed in 7.0.9)
+CVE-2026-59282
 
