@@ -140,7 +140,24 @@ const QuotationFormPage = () => {
         try {
             setLoading(true);
             const res = await quotationService.getById(id);
-            setFormData(res.data);
+            const qData = res.data;
+            if (Array.isArray(qData?.items) && qData.items.length > 0) {
+                const lineProducts = qData.items
+                    .filter((item) => item.productId)
+                    .map((item) => ({
+                        id: Number(item.productId),
+                        name: item.productName || `Product #${item.productId}`,
+                        sku: item.productSku || '',
+                        sellingPrice: item.unitPrice,
+                        barcode: item.barcode,
+                        hsnCode: item.hsnCode,
+                        gstRate: item.gstRate,
+                    }));
+                if (lineProducts.length > 0) {
+                    handleProductsUpdate(lineProducts);
+                }
+            }
+            setFormData(qData);
         } catch (error) {
             toast.error('Failed to load quotation');
             navigate('/quotations');

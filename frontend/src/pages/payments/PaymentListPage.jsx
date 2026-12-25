@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, CreditCard, Calendar, User, ShoppingBag, MessageCircle, X, Download, Printer, Plus } from 'lucide-react';
+import { Search, CreditCard, Calendar, User, ShoppingBag, MessageCircle, X, Download, Printer, Plus, AlertCircle, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import paymentService from '../../services/paymentService';
 import { settingsService } from '../../services/settingsService';
@@ -16,6 +16,7 @@ const PaymentListPage = () => {
     const [payments, setPayments] = useState([]);
     const [storeSettings, setStoreSettings] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [methodFilter, setMethodFilter] = useState('ALL');
     const [activeReceiptModal, setActiveReceiptModal] = useState(null);
@@ -32,10 +33,14 @@ const PaymentListPage = () => {
     const fetchPayments = async () => {
         try {
             setLoading(true);
+            setError(null);
             const response = await paymentService.getAll();
-            setPayments(response.data);
-        } catch (error) {
-            toast.error('Failed to fetch payments');
+            setPayments(Array.isArray(response.data) ? response.data : []);
+        } catch (err) {
+            const message = err.response?.data?.message || 'Failed to fetch payments. Please try again.';
+            setError(message);
+            setPayments([]);
+            toast.error(message);
         } finally {
             setLoading(false);
         }
@@ -199,6 +204,23 @@ const PaymentListPage = () => {
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
                                 <TableSkeleton rows={5} columns={9} label="Loading payments..." />
+                            ) : error ? (
+                                <tr>
+                                    <td colSpan="9" className="px-6 py-12 text-center">
+                                        <div role="alert" className="flex flex-col items-center justify-center space-y-3">
+                                            <AlertCircle className="w-8 h-8 text-rose-500" aria-hidden="true" />
+                                            <div className="text-sm font-semibold text-slate-800">{error}</div>
+                                            <button
+                                                type="button"
+                                                onClick={fetchPayments}
+                                                className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+                                            >
+                                                <RotateCcw size={14} aria-hidden="true" />
+                                                <span>Retry</span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
                             ) : filteredPayments.length === 0 ? (
                                 <tr>
                                     <td colSpan="9">

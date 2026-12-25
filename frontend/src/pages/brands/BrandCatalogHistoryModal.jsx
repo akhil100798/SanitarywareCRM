@@ -4,6 +4,15 @@ import { catalogVersionService } from '../../services/productService';
 import toast from 'react-hot-toast';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
+const formatDisplayFileName = (fileName) => {
+    if (!fileName) return '';
+    try {
+        return decodeURIComponent(fileName);
+    } catch {
+        return fileName;
+    }
+};
+
 const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
     const [versions, setVersions] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -141,7 +150,7 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 font-medium">
                                                 <span className="flex items-center space-x-1">
                                                     <FileText size={13} className="text-slate-400" />
-                                                    <span>{ver.fileName}</span>
+                                                    <span>{formatDisplayFileName(ver.fileName)}</span>
                                                 </span>
                                                 <span className="flex items-center space-x-1">
                                                     <Calendar size={13} className="text-slate-400" />

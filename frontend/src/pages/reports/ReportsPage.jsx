@@ -305,7 +305,7 @@ export const ReportsPage = () => {
             </div>
 
             {/* Tabs */}
-            <div role="tablist" aria-label="Report modules" className="flex overflow-x-auto gap-2 border-b border-slate-200 pb-2 scrollbar-none">
+            <div role="tablist" aria-label="Report modules" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
                 {tabs.map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeTab === tab.id;
@@ -468,6 +468,20 @@ const GstTaxSummaryView = ({ data, startDate, endDate, onExport, exporting }) =>
             </div>
         </div>
 
+        {data.storeStateMissing && (
+            <div role="alert" className="flex items-start gap-2.5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+                <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                    <span className="font-bold">Store State / GSTIN not configured.</span>{' '}
+                    Inter-state (IGST) vs intra-state (CGST + SGST) classification requires your store&apos;s State or GSTIN.{' '}
+                    <a href="/settings" className="underline font-bold text-amber-950 hover:text-amber-700">
+                        Configure in Settings
+                    </a>{' '}
+                    to avoid defaulting all invoices to CGST + SGST.
+                </div>
+            </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <StatCard label="Total Invoices" value={data.totalInvoices || 0} color="blue" />
             <StatCard label="Taxable Amount" value={`₹${Number(data.totalTaxableAmount || 0).toLocaleString('en-IN')}`} color="teal" />
@@ -585,6 +599,20 @@ const PaymentAgingView = ({ data, onExport, exporting }) => (
                 </button>
             </div>
         </div>
+
+        {data.storeStateMissing && (
+            <div role="alert" className="flex items-start gap-2.5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+                <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                    <span className="font-bold">Store State / GSTIN not configured.</span>{' '}
+                    Inter-state (IGST) vs intra-state (CGST + SGST) classification requires your store&apos;s State or GSTIN.{' '}
+                    <a href="/settings" className="underline font-bold text-amber-950 hover:text-amber-700">
+                        Configure in Settings
+                    </a>{' '}
+                    to avoid defaulting all invoices to CGST + SGST.
+                </div>
+            </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <StatCard label="Total Outstanding" value={`₹${Number(data.totalOutstanding || 0).toLocaleString('en-IN')}`} color="rose" />

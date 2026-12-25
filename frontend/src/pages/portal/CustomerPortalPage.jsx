@@ -113,7 +113,7 @@ const CustomerPortalPage = () => {
                             <Building2 className="w-7 h-7" />
                         </div>
                         <div>
-                            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Sanitaryware Store</h1>
+                            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">{quotation.storeName || 'Our Store'}</h1>
                             <p className="text-xs sm:text-sm text-slate-500 font-medium">Customer Self-Service Quotation Portal</p>
                         </div>
                     </div>
@@ -164,7 +164,6 @@ const CustomerPortalPage = () => {
                         <div>
                             <span className="text-xs uppercase font-semibold text-slate-400 tracking-wider">Quotation For</span>
                             <h2 className="text-lg font-bold text-slate-900 mt-1">{quotation.customerName || 'Valued Customer'}</h2>
-                            <p className="text-sm text-slate-600 mt-0.5">Account ID: #{quotation.customerId}</p>
                         </div>
                         <div className="sm:text-right">
                             <span className="text-xs uppercase font-semibold text-slate-400 tracking-wider">Estimate Details</span>
@@ -267,7 +266,7 @@ const CustomerPortalPage = () => {
                 {/* Trust Footer */}
                 <footer className="bg-slate-50 rounded-b-2xl border border-slate-200 border-t-0 p-4 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                    <span>Secure Tokenized Quotation • Sanitaryware CRM Enterprise</span>
+                    <span>Secure Tokenized Quotation{quotation.storeName ? ` • ${quotation.storeName}` : ''}</span>
                 </footer>
             </div>
         </div>

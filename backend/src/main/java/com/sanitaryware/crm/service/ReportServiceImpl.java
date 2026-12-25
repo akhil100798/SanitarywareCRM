@@ -394,11 +394,19 @@ public class ReportServiceImpl implements ReportService {
                 : null;
         String storeStateCode = extractStateCode(storeSettings != null ? storeSettings.getGstNumber() : null);
         String storeState = storeSettings != null ? normalizeState(storeSettings.getState()) : "";
+        boolean storeStateMissing = false;
 
         Map<String, ReportDTO.GstHsnBreakdown> hsnMap = new HashMap<>();
         List<ReportDTO.GstInvoiceItem> invoiceItems = new ArrayList<>();
 
         for (Order o : orders) {
+            if (storeStateCode.isEmpty() && storeState.isEmpty() && o.getCustomer() != null) {
+                String custGstCode = extractStateCode(o.getCustomer().getGstNumber());
+                String custState = normalizeState(o.getCustomer().getState());
+                if (!custGstCode.isEmpty() || !custState.isEmpty()) {
+                    storeStateMissing = true;
+                }
+            }
             BigDecimal invTaxable = o.getSubtotal() != null ? o.getSubtotal() : BigDecimal.ZERO;
             BigDecimal invTax = o.getTaxAmount() != null ? o.getTaxAmount() : BigDecimal.ZERO;
             BigDecimal invTotal = o.getTotal() != null ? o.getTotal() : BigDecimal.ZERO;
@@ -496,6 +504,7 @@ public class ReportServiceImpl implements ReportService {
                 .totalTax(totalTax)
                 .totalInvoiceAmount(totalInvoiceAmt)
                 .totalInvoices(orders.size())
+                .storeStateMissing(storeStateMissing)
                 .hsnBreakdowns(new ArrayList<>(hsnMap.values()))
                 .invoices(invoiceItems)
                 .build();
@@ -845,7 +854,7 @@ public class ReportServiceImpl implements ReportService {
                     BigDecimal rev = oi.getLineTotal() != null ? oi.getLineTotal() : BigDecimal.ZERO;
 
                     BigDecimal unitPurchasePrice = (oi.getProduct() != null) ? oi.getProduct().getPurchasePrice() : null;
-                    boolean hasCost = unitPurchasePrice != null;
+                    boolean hasCost = unitPurchasePrice != null && unitPurchasePrice.compareTo(BigDecimal.ZERO) > 0;
                     BigDecimal totalCost = hasCost ? unitPurchasePrice.multiply(BigDecimal.valueOf(qty)) : BigDecimal.ZERO;
                     BigDecimal knownCostRev = hasCost ? rev : BigDecimal.ZERO;
 

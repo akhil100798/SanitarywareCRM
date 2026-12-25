@@ -2,6 +2,7 @@ package com.sanitaryware.crm.service;
 
 import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.User;
+import com.sanitaryware.crm.exception.BusinessValidationException;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
@@ -89,13 +90,13 @@ public final class OrderStateValidator {
 
         if (targetStatus == Order.OrderStatus.CANCELLED) {
             if (paymentStatus == Order.PaymentStatus.PAID) {
-                throw new IllegalArgumentException(
+                throw new BusinessValidationException(
                         "Cannot cancel a fully paid order. Initiate a refund workflow instead.");
             }
             if (paymentStatus == Order.PaymentStatus.PARTIAL
                     || (paidAmount != null && paidAmount.compareTo(BigDecimal.ZERO) > 0)) {
-                throw new IllegalArgumentException(
-                        "Cannot cancel a partially paid order. Settle or reverse payments before cancelling.");
+                throw new BusinessValidationException(
+                        "Cannot cancel an order with recorded payments. Refund or void payments first.");
             }
         }
     }
