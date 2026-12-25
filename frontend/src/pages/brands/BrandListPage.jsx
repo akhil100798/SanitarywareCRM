@@ -16,6 +16,15 @@ const getSafeImageUrl = (url) => {
     return /^(https?:\/\/|data:image\/)/i.test(trimmed) ? trimmed : null;
 };
 
+const formatDisplayFileName = (fileName) => {
+    if (!fileName) return '';
+    try {
+        return decodeURIComponent(fileName);
+    } catch {
+        return fileName;
+    }
+};
+
 const BrandListPage = () => {
     const navigate = useNavigate();
     const user = useAuthStore((state) => state.user);
@@ -173,7 +182,9 @@ const BrandListPage = () => {
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-600">
                                             <div className="flex flex-col gap-1 items-start">
-                                                <span className="truncate max-w-[180px]">{brand.catalogFileName || 'No catalog attached'}</span>
+                                                <span className="truncate max-w-[180px]" title={brand.catalogFileName ? formatDisplayFileName(brand.catalogFileName) : undefined}>
+                                                    {brand.catalogFileName ? formatDisplayFileName(brand.catalogFileName) : 'No catalog attached'}
+                                                </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => setHistoryBrand(brand)}

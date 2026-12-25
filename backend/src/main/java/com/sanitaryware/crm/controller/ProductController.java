@@ -94,10 +94,20 @@ public class ProductController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'SALES', 'WAREHOUSE')")
     public ResponseEntity<Page<ProductDTO>> searchProducts(
             @RequestParam String query,
+            @RequestParam(required = false) Boolean isActive,
+            @RequestParam(required = false) Boolean isAvailable,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String[] sort) {
         Pageable pageable = paginationFactory.create(page, size, sort);
+        if (isActive != null || isAvailable != null) {
+            ProductFilterDTO filter = ProductFilterDTO.builder()
+                    .query(query)
+                    .isActive(isActive)
+                    .isAvailable(isAvailable)
+                    .build();
+            return ResponseEntity.ok(productService.getProductsWithFilters(filter, pageable));
+        }
         return ResponseEntity.ok(productService.searchProducts(query, pageable));
     }
 

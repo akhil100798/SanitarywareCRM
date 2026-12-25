@@ -136,7 +136,7 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                         <div className="space-y-1">
                                             <div className="flex items-center space-x-2">
-                                                <span className="font-bold text-sm text-slate-900">{ver.versionTag}</span>
+                                                <span className="font-bold text-sm text-slate-900">{formatDisplayFileName(ver.versionTag)}</span>
                                                 <span
                                                     className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                                                         ver.status === 'ACTIVE'
