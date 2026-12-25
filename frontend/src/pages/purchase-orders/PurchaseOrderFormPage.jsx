@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Plus, Trash2, Truck, Download, Search } from 'lucide-react';
 import purchaseOrderService from '../../services/purchaseOrderService';
@@ -207,8 +207,11 @@ const PurchaseOrderFormPage = () => {
         }
     };
 
+    const submittingRef = useRef(false);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submittingRef.current) return;
         if (!formData.distributorId) {
             toast.error('Please select a distributor');
             return;
@@ -234,6 +237,7 @@ const PurchaseOrderFormPage = () => {
         }
 
         try {
+            submittingRef.current = true;
             setLoading(true);
             const dataToSave = {
                 ...formData,
@@ -260,6 +264,7 @@ const PurchaseOrderFormPage = () => {
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to save purchase order');
         } finally {
+            submittingRef.current = false;
             setLoading(false);
         }
     };

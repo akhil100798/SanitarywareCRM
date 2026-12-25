@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import customerService from '../../services/customerService';
@@ -92,9 +92,13 @@ const CustomerFormPage = () => {
         }
     };
 
+    const submittingRef = useRef(false);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submittingRef.current) return;
         try {
+            submittingRef.current = true;
             setSaving(true);
             if (isEditMode) {
                 await customerService.update(id, formData);
@@ -110,6 +114,7 @@ const CustomerFormPage = () => {
                 : error.response?.data?.message || error.message || 'Could not save customer. Please try again.';
             toast.error(message);
         } finally {
+            submittingRef.current = false;
             setSaving(false);
         }
     };

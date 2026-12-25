@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Eye, EyeOff } from 'lucide-react';
 import distributorService from '../../services/distributorService';
@@ -58,13 +58,17 @@ const DistributorFormPage = () => {
         }));
     };
 
+    const submittingRef = useRef(false);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submittingRef.current) return;
         if (formData.pincode && !/^[1-9][0-9]{5}$/.test(formData.pincode.trim())) {
             toast.error('Indian pincodes must be 6 digits');
             return;
         }
         try {
+            submittingRef.current = true;
             setLoading(true);
             if (isEditMode) {
                 await distributorService.updateDistributor(id, formData);
@@ -77,6 +81,7 @@ const DistributorFormPage = () => {
         } catch (error) {
             toast.error(error.response?.data?.message || 'Something went wrong');
         } finally {
+            submittingRef.current = false;
             setLoading(false);
         }
     };

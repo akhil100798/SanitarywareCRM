@@ -1,19 +1,22 @@
 package com.sanitaryware.crm.service;
 
-import com.itextpdf.barcodes.BarcodeQRCode;
-import com.itextpdf.kernel.colors.ColorConstants;
+import com.itextpdf.io.font.constants.StandardFonts;
 import com.itextpdf.kernel.colors.DeviceRgb;
+import com.itextpdf.kernel.font.PdfFont;
+import com.itextpdf.kernel.font.PdfFontFactory;
+import com.itextpdf.kernel.geom.PageSize;
+import com.itextpdf.kernel.geom.Rectangle;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.kernel.pdf.xobject.PdfFormXObject;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.borders.Border;
 import com.itextpdf.layout.borders.SolidBorder;
 import com.itextpdf.layout.element.Cell;
-import com.itextpdf.layout.element.Image;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
-import com.itextpdf.layout.properties.HorizontalAlignment;
+import com.itextpdf.layout.layout.LayoutArea;
+import com.itextpdf.layout.layout.LayoutContext;
+import com.itextpdf.layout.layout.LayoutResult;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
@@ -25,10 +28,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.UUID;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 public class PdfGeneratorService {
@@ -45,23 +51,134 @@ public class PdfGeneratorService {
     @Value("${app.portal.base-url:http://localhost:5173}")
     private String portalBaseUrl;
 
-    // Professional Brand Colors
-    private static final DeviceRgb COLOR_PRIMARY = new DeviceRgb(15, 23, 42);      // Slate 900
-    private static final DeviceRgb COLOR_ACCENT = new DeviceRgb(37, 99, 235);      // Royal Blue 600
-    private static final DeviceRgb COLOR_MUTED = new DeviceRgb(100, 116, 139);     // Slate 500
-    private static final DeviceRgb COLOR_BG_LIGHT = new DeviceRgb(248, 250, 252);  // Slate 50
-    private static final DeviceRgb COLOR_BG_HEADER = new DeviceRgb(30, 41, 59);   // Slate 800
-    private static final DeviceRgb COLOR_BORDER = new DeviceRgb(226, 232, 240);    // Slate 200
+    // Monochrome Ink-Friendly ERP/Tally Ledger Palette
+    private static final DeviceRgb LEDGER_BORDER_COLOR = new DeviceRgb(17, 24, 39);   // #111827
+    private static final DeviceRgb LEDGER_HEADER_BG = new DeviceRgb(229, 231, 235);   // #E5E7EB
+    private static final float LEDGER_BORDER_WIDTH = 0.65f;
+    private static final float LEDGER_PAGE_MARGIN = 24f;
+    private static final float[] LEDGER_COL_WIDTHS = new float[]{6f, 40f, 12f, 10f, 8f, 11f, 13f};
+    private static final DateTimeFormatter INDIAN_DATE_FORMAT = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
-    private static final java.text.NumberFormat INDIAN_CURRENCY_FORMAT = java.text.NumberFormat.getCurrencyInstance(new java.util.Locale("en", "IN"));
+    private static final String[] ONES = {
+            "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+            "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+            "Seventeen", "Eighteen", "Nineteen"
+    };
+    private static final String[] TENS = {
+            "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"
+    };
+
+    public static String formatIndianNumber(BigDecimal amount) {
+        if (amount == null) {
+            return "0.00";
+        }
+        BigDecimal scaled = amount.setScale(2, RoundingMode.HALF_UP);
+        boolean negative = scaled.signum() < 0;
+        String plain = scaled.abs().toPlainString();
+        int dotIndex = plain.indexOf('.');
+        String intPart = dotIndex >= 0 ? plain.substring(0, dotIndex) : plain;
+        String fracPart = dotIndex >= 0 ? plain.substring(dotIndex + 1) : "00";
+        if (fracPart.length() == 1) {
+            fracPart = fracPart + "0";
+        } else if (fracPart.isEmpty()) {
+            fracPart = "00";
+        }
+
+        String groupedInt;
+        if (intPart.length() <= 3) {
+            groupedInt = intPart;
+        } else {
+            String lastThree = intPart.substring(intPart.length() - 3);
+            String remaining = intPart.substring(0, intPart.length() - 3);
+            StringBuilder sb = new StringBuilder();
+            int len = remaining.length();
+            for (int i = 0; i < len; i++) {
+                if (i > 0 && (len - i) % 2 == 0) {
+                    sb.append(',');
+                }
+                sb.append(remaining.charAt(i));
+            }
+            sb.append(',').append(lastThree);
+            groupedInt = sb.toString();
+        }
+        return (negative ? "-" : "") + groupedInt + "." + fracPart;
+    }
 
     public static String formatIndianCurrency(BigDecimal amount) {
-        if (amount == null) return "Rs. 0.00";
-        try {
-            return "Rs. " + String.format(java.util.Locale.US, "%,.2f", amount.setScale(2, RoundingMode.HALF_UP));
-        } catch (Exception e) {
-            return "Rs. " + amount.setScale(2, RoundingMode.HALF_UP).toString();
+        return "Rs. " + formatIndianNumber(amount);
+    }
+
+    public static String amountToIndianWords(BigDecimal amount) {
+        if (amount == null) {
+            return "Zero only.";
         }
+        BigDecimal scaled = amount.setScale(2, RoundingMode.HALF_UP);
+        if (scaled.signum() == 0) {
+            return "Zero only.";
+        }
+        boolean negative = scaled.signum() < 0;
+        BigDecimal abs = scaled.abs();
+        long rupees = abs.longValue();
+        int paise = abs.remainder(BigDecimal.ONE).movePointRight(2).intValue();
+
+        StringBuilder words = new StringBuilder();
+        if (negative) {
+            words.append("Minus ");
+        }
+        if (rupees > 0) {
+            words.append(convertIndianInteger(rupees));
+        } else if (paise == 0) {
+            words.append("Zero");
+        }
+        if (paise > 0) {
+            if (rupees > 0) {
+                words.append(" and ");
+            }
+            words.append(convertIndianInteger(paise)).append(" Paise");
+        }
+        words.append(" only.");
+        return words.toString().trim();
+    }
+
+    private static String convertIndianInteger(long n) {
+        if (n == 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        long crores = n / 10_000_000L;
+        n %= 10_000_000L;
+        long lakhs = n / 100_000L;
+        n %= 100_000L;
+        long thousands = n / 1_000L;
+        n %= 1_000L;
+        long hundreds = n / 100L;
+        long remainder = n % 100L;
+
+        if (crores > 0) {
+            sb.append(convertIndianInteger(crores)).append(" Crore ");
+        }
+        if (lakhs > 0) {
+            sb.append(convertTwoDigits((int) lakhs)).append(" Lakh ");
+        }
+        if (thousands > 0) {
+            sb.append(convertTwoDigits((int) thousands)).append(" Thousand ");
+        }
+        if (hundreds > 0) {
+            sb.append(ONES[(int) hundreds]).append(" Hundred ");
+        }
+        if (remainder > 0) {
+            sb.append(convertTwoDigits((int) remainder));
+        }
+        return sb.toString().trim();
+    }
+
+    private static String convertTwoDigits(int n) {
+        if (n < 20) {
+            return ONES[n];
+        }
+        int ten = n / 10;
+        int one = n % 10;
+        return one == 0 ? TENS[ten] : TENS[ten] + " " + ONES[one];
     }
 
     public byte[] generateQuotationPdf(Quotation quotation) {
@@ -69,216 +186,693 @@ public class PdfGeneratorService {
     }
 
     private byte[] buildQuotationPdf(Quotation quotation) {
+        Customer customer = quotation != null ? quotation.getCustomer() : null;
+        StoreProfile profile = loadStoreProfile(quotation != null ? quotation.getStoreId() : null);
+
+        String voucherNo = quotation != null && hasText(quotation.getQuotationNumber())
+                ? quotation.getQuotationNumber().trim()
+                : "";
+        LocalDate docDate = quotation != null && quotation.getQuotationDate() != null
+                ? quotation.getQuotationDate()
+                : (quotation != null && quotation.getCreatedAt() != null
+                        ? quotation.getCreatedAt().toLocalDate()
+                        : LocalDate.now());
+
+        List<LedgerItemRow> rows = new ArrayList<>();
+        BigDecimal sumLineTotals = BigDecimal.ZERO;
+        if (quotation != null && quotation.getItems() != null) {
+            for (QuotationItem item : quotation.getItems()) {
+                if (item == null) {
+                    continue;
+                }
+                String desc = formatItemDescription(item.getProduct());
+                String remark = hasText(item.getNotes()) ? item.getNotes().trim() : "";
+                BigDecimal qty = item.getQuantity() != null ? BigDecimal.valueOf(item.getQuantity()) : BigDecimal.ZERO;
+                String unit = resolveItemUnit(item.getProduct());
+                BigDecimal rate = item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO;
+                BigDecimal lineTotal = item.getLineTotal() != null ? item.getLineTotal() : BigDecimal.ZERO;
+                sumLineTotals = sumLineTotals.add(lineTotal);
+                rows.add(new LedgerItemRow(desc, remark, qty, unit, rate, lineTotal));
+            }
+        }
+
+        BigDecimal netAmount = (quotation != null && quotation.getSubtotal() != null && quotation.getSubtotal().compareTo(BigDecimal.ZERO) > 0)
+                ? quotation.getSubtotal()
+                : sumLineTotals;
+        BigDecimal discount = quotation != null && quotation.getDiscount() != null ? quotation.getDiscount() : BigDecimal.ZERO;
+        BigDecimal taxAmount = quotation != null && quotation.getTaxAmount() != null ? quotation.getTaxAmount() : BigDecimal.ZERO;
+        BigDecimal taxPercentage = quotation != null && quotation.getTaxPercentage() != null ? quotation.getTaxPercentage() : BigDecimal.ZERO;
+        String taxLabel = resolveTaxLabel(profile, customer, taxPercentage);
+
+        LedgerDocumentData data = new LedgerDocumentData(
+                "ESTIMATE",
+                profile != null ? profile.companyName() : "",
+                resolvePartyName(customer),
+                resolvePartyLocation(customer),
+                voucherNo,
+                docDate,
+                rows,
+                netAmount,
+                BigDecimal.ZERO,
+                discount,
+                taxAmount,
+                taxLabel,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        return buildLedgerPdf(data);
+    }
+
+    private SystemSettings loadSettingsForStore(Long entityStoreId) {
+        Long storeId = entityStoreId != null ? entityStoreId : com.sanitaryware.crm.security.TenantContext.getStoreId();
+        if (storeId != null) {
+            return systemSettingsRepository.findByStoreId(storeId).orElse(null);
+        }
+        return null;
+    }
+
+    public byte[] generateOrderInvoicePdf(Order order) {
+        return CrmMetricsService.timePdf(crmMetricsService, "order_invoice", () -> buildOrderInvoicePdf(order));
+    }
+
+    private byte[] buildOrderInvoicePdf(Order order) {
+        Customer customer = order != null ? order.getCustomer() : null;
+        StoreProfile profile = loadStoreProfile(order != null ? order.getStoreId() : null);
+
+        BigDecimal taxAmount = order != null && order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO;
+        BigDecimal taxPercentage = order != null && order.getTaxPercentage() != null ? order.getTaxPercentage() : BigDecimal.ZERO;
+        boolean hasTax = taxAmount.compareTo(BigDecimal.ZERO) > 0;
+        String title = hasTax ? "TAX INVOICE" : "INVOICE";
+
+        String voucherNo = order != null && hasText(order.getOrderNumber())
+                ? order.getOrderNumber().trim()
+                : "";
+        LocalDate docDate = order != null && order.getOrderDate() != null
+                ? order.getOrderDate()
+                : (order != null && order.getCreatedAt() != null
+                        ? order.getCreatedAt().toLocalDate()
+                        : LocalDate.now());
+
+        List<LedgerItemRow> rows = new ArrayList<>();
+        BigDecimal sumLineTotals = BigDecimal.ZERO;
+        if (order != null && order.getItems() != null) {
+            for (OrderItem item : order.getItems()) {
+                if (item == null) {
+                    continue;
+                }
+                String desc = formatItemDescription(item.getProduct());
+                String remark = hasText(item.getNotes()) ? item.getNotes().trim() : "";
+                int returnedQty = item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
+                if (returnedQty > 0) {
+                    String retText = "Returned Qty: " + returnedQty;
+                    remark = hasText(remark) ? remark + " | " + retText : retText;
+                }
+                BigDecimal qty = item.getQuantity() != null ? BigDecimal.valueOf(item.getQuantity()) : BigDecimal.ZERO;
+                String unit = resolveItemUnit(item.getProduct());
+                BigDecimal rate = item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO;
+                BigDecimal lineTotal = item.getLineTotal() != null ? item.getLineTotal() : BigDecimal.ZERO;
+                sumLineTotals = sumLineTotals.add(lineTotal);
+                rows.add(new LedgerItemRow(desc, remark, qty, unit, rate, lineTotal));
+            }
+        }
+
+        BigDecimal netAmount = (order != null && order.getSubtotal() != null && order.getSubtotal().compareTo(BigDecimal.ZERO) > 0)
+                ? order.getSubtotal()
+                : sumLineTotals;
+        BigDecimal freight = order != null && order.getShippingCharge() != null ? order.getShippingCharge() : BigDecimal.ZERO;
+        BigDecimal discount = order != null && order.getDiscount() != null ? order.getDiscount() : BigDecimal.ZERO;
+        String taxLabel = resolveTaxLabel(profile, customer, taxPercentage);
+
+        LedgerDocumentData data = new LedgerDocumentData(
+                title,
+                profile != null ? profile.companyName() : "",
+                resolvePartyName(customer),
+                resolvePartyLocation(customer),
+                voucherNo,
+                docDate,
+                rows,
+                netAmount,
+                freight,
+                discount,
+                taxAmount,
+                taxLabel,
+                order != null && order.getReturnedTotal() != null ? order.getReturnedTotal() : BigDecimal.ZERO,
+                order != null && order.getRefundedAmount() != null ? order.getRefundedAmount() : BigDecimal.ZERO,
+                order != null ? order.getPaidAmount() : null,
+                order != null ? order.getBalanceAmount() : null,
+                null,
+                null,
+                null
+        );
+        return buildLedgerPdf(data);
+    }
+
+    private byte[] buildLedgerPdf(LedgerDocumentData data) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);
-        Document doc = new Document(pdfDoc);
-        doc.setMargins(28, 28, 28, 28);
+        Document doc = new Document(pdfDoc, PageSize.A4);
+        doc.setMargins(LEDGER_PAGE_MARGIN, LEDGER_PAGE_MARGIN, LEDGER_PAGE_MARGIN, LEDGER_PAGE_MARGIN);
 
-        StoreProfile profile = loadStoreProfile(quotation != null ? quotation.getStoreId() : null);
+        PdfFont regular = createStandardFont(StandardFonts.HELVETICA);
+        PdfFont bold = createStandardFont(StandardFonts.HELVETICA_BOLD);
+        SolidBorder border = new SolidBorder(LEDGER_BORDER_COLOR, LEDGER_BORDER_WIDTH);
 
-        // Determine share token & portal verification URL
-        String shareToken = quotation.getShareToken();
-        if (shareToken == null || shareToken.isBlank()) {
-            shareToken = UUID.randomUUID().toString();
+        float usableWidth = PageSize.A4.getWidth() - (LEDGER_PAGE_MARGIN * 2f);
+
+        // A. Document Title (above outer border)
+        Paragraph titlePara = new Paragraph(data.title())
+                .setFont(bold)
+                .setFontSize(13.5f)
+                .setFontColor(LEDGER_BORDER_COLOR)
+                .setTextAlignment(TextAlignment.CENTER)
+                .setMarginTop(0f)
+                .setMarginBottom(hasText(data.storeName()) ? 1f : 6f);
+        doc.add(titlePara);
+        if (hasText(data.storeName())) {
+            doc.add(new Paragraph(data.storeName().trim())
+                    .setFont(regular)
+                    .setFontSize(8.5f)
+                    .setFontColor(LEDGER_BORDER_COLOR)
+                    .setTextAlignment(TextAlignment.CENTER)
+                    .setMarginTop(0f)
+                    .setMarginBottom(5f));
         }
-        String cleanBaseUrl = (portalBaseUrl != null ? portalBaseUrl : "http://localhost:5173").replaceAll("/+$", "");
-        String verificationUrl = cleanBaseUrl + "/portal/quotations/" + shareToken;
 
-        // 1. HEADER SECTION
-        Table headerTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
+        // B/C/D. Unified Header Box + Items Table with repeating headers on multi-page docs
+        Table itemsTable = new Table(UnitValue.createPercentArray(LEDGER_COL_WIDTHS))
+                .useAllAvailableWidth()
+                .setMargin(0f);
 
-        // Left Header: Real store details only (omit unconfigured fields)
-        Cell brandCell = new Cell().setBorder(Border.NO_BORDER);
-        if (hasText(profile.companyName())) {
-            brandCell.add(new Paragraph(profile.companyName().toUpperCase()).setBold().setFontSize(16).setFontColor(COLOR_PRIMARY));
+        // C. Header Box (2 columns: 65% Left / 35% Right) inside repeating header row
+        Table headerInner = new Table(UnitValue.createPercentArray(new float[]{65f, 35f}))
+                .useAllAvailableWidth()
+                .setMargin(0f);
+
+        Cell leftHeaderCell = new Cell()
+                .setBorderTop(Border.NO_BORDER)
+                .setBorderLeft(Border.NO_BORDER)
+                .setBorderBottom(Border.NO_BORDER)
+                .setBorderRight(border)
+                .setPaddingTop(6f)
+                .setPaddingBottom(6f)
+                .setPaddingLeft(7f)
+                .setPaddingRight(7f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE);
+        leftHeaderCell.add(new Paragraph(data.partyName().toUpperCase())
+                .setFont(bold)
+                .setFontSize(12f)
+                .setFontColor(LEDGER_BORDER_COLOR)
+                .setMargin(0f));
+        if (hasText(data.partyLocation())) {
+            leftHeaderCell.add(new Paragraph(data.partyLocation().toUpperCase())
+                    .setFont(regular)
+                    .setFontSize(8.5f)
+                    .setFontColor(LEDGER_BORDER_COLOR)
+                    .setMarginTop(2f)
+                    .setMarginBottom(0f));
         }
-        String brandSublines = profile.formattedDetails(true);
-        if (hasText(brandSublines)) {
-            brandCell.add(new Paragraph(brandSublines).setFontSize(8).setFontColor(COLOR_MUTED).setMarginTop(3));
-        }
-        headerTable.addCell(brandCell);
-        
-        // Right Header: Quotation Details
-        Cell quoteMetaCell = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT);
-        quoteMetaCell.add(new Paragraph("QUOTATION").setBold().setFontSize(22).setFontColor(COLOR_PRIMARY));
-        
-        Table metaGrid = new Table(UnitValue.createPercentArray(new float[]{45, 55})).setWidth(UnitValue.createPercentValue(100));
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Quote No:").setBold().setFontSize(8).setFontColor(COLOR_MUTED)));
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph(quotation.getQuotationNumber()).setBold().setFontSize(9).setFontColor(COLOR_PRIMARY)));
+        headerInner.addCell(leftHeaderCell);
 
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Date:").setFontSize(8).setFontColor(COLOR_MUTED)));
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph(quotation.getQuotationDate() != null ? quotation.getQuotationDate().toString() : "").setFontSize(8).setFontColor(COLOR_PRIMARY)));
+        Cell rightHeaderCell = new Cell()
+                .setBorder(Border.NO_BORDER)
+                .setPaddingTop(6f)
+                .setPaddingBottom(6f)
+                .setPaddingLeft(8f)
+                .setPaddingRight(7f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE);
 
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Valid Until:").setFontSize(8).setFontColor(COLOR_MUTED)));
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph(quotation.getValidUntil() != null ? quotation.getValidUntil().toString() : "").setFontSize(8).setFontColor(COLOR_PRIMARY)));
+        Table metaKv = new Table(UnitValue.createPercentArray(new float[]{28f, 7f, 65f}))
+                .useAllAvailableWidth()
+                .setMargin(0f);
+        addMetaRow(metaKv, bold, regular, "V NO", data.voucherNo());
+        addMetaRow(metaKv, bold, regular, "DATE", data.date() != null ? data.date().format(INDIAN_DATE_FORMAT) : "");
+        rightHeaderCell.add(metaKv);
+        headerInner.addCell(rightHeaderCell);
 
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Status:").setFontSize(8).setFontColor(COLOR_MUTED)));
-        metaGrid.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph(quotation.getStatus() != null ? quotation.getStatus().name() : "DRAFT")
-                        .setBold().setFontSize(8).setFontColor(COLOR_ACCENT)));
+        Cell headerFrameCell = new Cell(1, 7)
+                .setBorderTop(border)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setBorderBottom(border)
+                .setPadding(0f)
+                .add(headerInner);
+        itemsTable.addHeaderCell(headerFrameCell);
 
-        quoteMetaCell.add(metaGrid);
-        headerTable.addCell(quoteMetaCell);
-        
-        doc.add(headerTable);
-        doc.add(new Paragraph("").setMarginBottom(10));
-
-        // 2. CUSTOMER / BILL TO & SHIP TO SECTION
-        Customer customer = quotation.getCustomer();
-        Table billTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
-        
-        // Customer Bill-To Box
-        Cell billToCell = new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.75f))
-                .setBackgroundColor(COLOR_BG_LIGHT)
-                .setPadding(8);
-        billToCell.add(new Paragraph("CUSTOMER / BILL TO:").setBold().setFontSize(8).setFontColor(COLOR_ACCENT));
-        if (customer != null) {
-            billToCell.add(new Paragraph(customer.getName()).setBold().setFontSize(10).setFontColor(COLOR_PRIMARY));
-            if (customer.getCompany() != null && !customer.getCompany().isBlank()) {
-                billToCell.add(new Paragraph(customer.getCompany()).setFontSize(8).setFontColor(COLOR_MUTED));
-            }
-            String custAddr = (customer.getBillingAddress() != null ? customer.getBillingAddress() + "\n" : "") +
-                    (customer.getCity() != null ? customer.getCity() : "") +
-                    (customer.getState() != null ? ", " + customer.getState() : "") +
-                    (customer.getPincode() != null ? " - " + customer.getPincode() : "");
-            billToCell.add(new Paragraph(custAddr).setFontSize(8).setFontColor(COLOR_PRIMARY));
-            billToCell.add(new Paragraph("Phone: " + (customer.getPhoneNumber() != null ? customer.getPhoneNumber() : "N/A") +
-                    " | Email: " + (customer.getEmail() != null ? customer.getEmail() : "N/A")).setFontSize(8).setFontColor(COLOR_MUTED));
-        } else {
-            billToCell.add(new Paragraph("Walk-in Customer").setFontSize(9).setFontColor(COLOR_PRIMARY));
-        }
-        billTable.addCell(billToCell);
-
-        // Verification & Quick Action Header Box
-        Cell portalBox = new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.75f))
-                .setBackgroundColor(COLOR_BG_LIGHT)
-                .setPadding(8);
-        portalBox.add(new Paragraph("DIGITAL VERIFICATION & ACCEPTANCE").setBold().setFontSize(8).setFontColor(COLOR_ACCENT));
-        portalBox.add(new Paragraph("This quotation is digitally signed and registered on the PravahDesk Portal.\n" +
-                "Scan the dynamic QR code below or visit the link to confirm acceptance or order online.")
-                .setFontSize(7.5f).setFontColor(COLOR_MUTED).setMarginTop(3));
-        portalBox.add(new Paragraph("Portal Link: " + verificationUrl)
-                .setFontSize(7).setBold().setFontColor(COLOR_PRIMARY).setMarginTop(4));
-        billTable.addCell(portalBox);
-
-        doc.add(billTable);
-        doc.add(new Paragraph("").setMarginBottom(10));
-
-        // 3. ITEMIZED PRODUCTS TABLE
-        // Columns: [#, Description & SKU, HSN, Qty, Unit Price, Disc%, Total]
-        Table itemsTable = new Table(UnitValue.createPercentArray(new float[]{5, 45, 12, 8, 10, 8, 12})).useAllAvailableWidth();
-        
-        // Table Header
-        String[] headers = new String[]{"#", "Product & Specifications", "HSN / Code", "Qty", "Rate (Rs)", "Disc", "Total (Rs)"};
-        for (int i = 0; i < headers.length; i++) {
-            Cell th = new Cell().setBackgroundColor(COLOR_BG_HEADER)
-                    .setBorder(new SolidBorder(COLOR_BG_HEADER, 0.5f))
-                    .setPadding(5);
-            Paragraph p = new Paragraph(headers[i]).setBold().setFontSize(8).setFontColor(ColorConstants.WHITE);
-            if (i >= 3) {
-                p.setTextAlignment(TextAlignment.RIGHT);
-            }
-            th.add(p);
+        // D. Items Table Header Row (light-grey shading, bold centered uppercase)
+        String[] headers = new String[]{"S.NO.", "DESCRIPTION", "REMARK", "QTY", "UNIT", "RATE", "AMOUNT"};
+        for (String h : headers) {
+            Cell th = new Cell()
+                    .setBackgroundColor(LEDGER_HEADER_BG)
+                    .setBorderTop(border)
+                    .setBorderBottom(border)
+                    .setBorderLeft(border)
+                    .setBorderRight(border)
+                    .setPaddingTop(4f)
+                    .setPaddingBottom(4f)
+                    .setPaddingLeft(3f)
+                    .setPaddingRight(3f)
+                    .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                    .add(new Paragraph(h)
+                            .setFont(bold)
+                            .setFontSize(8f)
+                            .setFontColor(LEDGER_BORDER_COLOR)
+                            .setTextAlignment(TextAlignment.CENTER)
+                            .setMargin(0f));
             itemsTable.addHeaderCell(th);
         }
 
-        int itemIdx = 1;
-        BigDecimal calculatedTaxable = BigDecimal.ZERO;
-        if (quotation.getItems() != null) {
-            for (QuotationItem item : quotation.getItems()) {
-                DeviceRgb rowBg = (itemIdx % 2 == 0) ? COLOR_BG_LIGHT : new DeviceRgb(255, 255, 255);
-                
-                // Index
-                itemsTable.addCell(new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5)
-                        .add(new Paragraph(String.valueOf(itemIdx++)).setFontSize(8).setFontColor(COLOR_MUTED)));
+        // Data Rows (vertical column dividers only)
+        BigDecimal totalQty = BigDecimal.ZERO;
+        int serialNo = 1;
+        for (LedgerItemRow item : data.items()) {
+            BigDecimal qty = item.qty() != null ? item.qty() : BigDecimal.ZERO;
+            totalQty = totalQty.add(qty);
 
-                // Product Description & Specs
-                Cell descCell = new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5);
-                String prodName = item.getProduct() != null ? item.getProduct().getName() : "Item";
-                String prodSku = item.getProduct() != null ? item.getProduct().getSku() : "";
-                String brand = item.getProduct() != null && item.getProduct().getBrand() != null ? item.getProduct().getBrand().getName() : "";
-                String color = item.getProduct() != null && item.getProduct().getColor() != null ? item.getProduct().getColor() : "";
-                String material = item.getProduct() != null && item.getProduct().getMaterial() != null ? item.getProduct().getMaterial() : "";
-                String size = item.getProduct() != null && item.getProduct().getSize() != null ? item.getProduct().getSize() : "";
+            itemsTable.addCell(createLedgerDataCell(String.valueOf(serialNo++), regular, 8f, TextAlignment.CENTER, border));
+            itemsTable.addCell(createLedgerDataCell(item.description().toUpperCase(), regular, 8f, TextAlignment.LEFT, border));
+            itemsTable.addCell(createLedgerDataCell(hasText(item.remark()) ? item.remark() : "", regular, 7.5f, TextAlignment.LEFT, border));
+            itemsTable.addCell(createLedgerDataCell(formatIndianNumber(qty), regular, 8f, TextAlignment.RIGHT, border));
+            itemsTable.addCell(createLedgerDataCell(item.unit().toUpperCase(), regular, 8f, TextAlignment.CENTER, border));
+            itemsTable.addCell(createLedgerDataCell(formatIndianNumber(item.rate()), regular, 8f, TextAlignment.RIGHT, border));
+            itemsTable.addCell(createLedgerDataCell(formatIndianNumber(item.amount()), regular, 8f, TextAlignment.RIGHT, border));
+        }
 
-                descCell.add(new Paragraph(prodName).setBold().setFontSize(8.5f).setFontColor(COLOR_PRIMARY));
-                StringBuilder details = new StringBuilder();
-                if (!prodSku.isBlank()) details.append("SKU: ").append(prodSku);
-                if (!brand.isBlank()) details.append(" | Brand: ").append(brand);
-                if (!color.isBlank()) details.append(" | Color: ").append(color);
-                if (!material.isBlank()) details.append(" | Material: ").append(material);
-                if (!size.isBlank()) details.append(" | Size: ").append(size);
-                if (details.length() > 0) {
-                    descCell.add(new Paragraph(details.toString()).setFontSize(7).setFontColor(COLOR_MUTED));
-                }
-                itemsTable.addCell(descCell);
+        doc.add(itemsTable);
 
-                // HSN / Barcode
-                Cell hsnCell = new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5);
-                String hsn = hasText(item.getHsnCode())
-                        ? item.getHsnCode().trim()
-                        : (item.getProduct() != null && hasText(item.getProduct().getHsnCode()) ? item.getProduct().getHsnCode().trim() : "--");
-                hsnCell.add(new Paragraph(hsn).setFontSize(7.5f).setFontColor(COLOR_MUTED));
-                if (item.getBarcode() != null && !item.getBarcode().isBlank()) {
-                    hsnCell.add(new Paragraph("BC: " + item.getBarcode()).setFontSize(6.5f).setFontColor(COLOR_MUTED));
-                }
-                itemsTable.addCell(hsnCell);
+        // E. Build Footer / Totals Box (aligned to the exact same 7 columns)
+        Table footerTable = buildLedgerFooterTable(data, totalQty, regular, bold, border);
 
-                // Quantity
-                itemsTable.addCell(new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5)
-                        .setTextAlignment(TextAlignment.RIGHT)
-                        .add(new Paragraph(String.valueOf(item.getQuantity())).setFontSize(8).setFontColor(COLOR_PRIMARY)));
+        // F. Signature Row (outside/below outer box, 3 evenly spaced columns, no borders)
+        Table sigTable = new Table(UnitValue.createPercentArray(new float[]{34f, 32f, 34f}))
+                .useAllAvailableWidth()
+                .setKeepTogether(true)
+                .setMarginTop(26f);
+        sigTable.addCell(new Cell().setBorder(Border.NO_BORDER).setPadding(0f)
+                .add(new Paragraph("Customer's Signature")
+                        .setFont(regular).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.LEFT).setMargin(0f)));
+        sigTable.addCell(new Cell().setBorder(Border.NO_BORDER).setPadding(0f)
+                .add(new Paragraph("Supervisor")
+                        .setFont(regular).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.CENTER).setMargin(0f)));
+        sigTable.addCell(new Cell().setBorder(Border.NO_BORDER).setPadding(0f)
+                .add(new Paragraph("Authorised Signatory")
+                        .setFont(regular).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.RIGHT).setMargin(0f)));
 
-                // Unit Price
-                BigDecimal up = item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO;
-                itemsTable.addCell(new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5)
-                        .setTextAlignment(TextAlignment.RIGHT)
-                        .add(new Paragraph(up.setScale(2, RoundingMode.HALF_UP).toString()).setFontSize(8).setFontColor(COLOR_PRIMARY)));
+        // Measure footer + signature height and add filler row extending vertical gridlines
+        float footerHeight = measureTableHeight(footerTable, doc, usableWidth);
+        float sigHeight = measureTableHeight(sigTable, doc, usableWidth);
+        float reservedBottom = footerHeight + sigHeight + 28f;
+        LayoutArea currentArea = doc.getRenderer().getCurrentArea();
+        float remainingHeight = currentArea != null ? currentArea.getBBox().getHeight() : 0f;
 
-                // Discount %
-                BigDecimal disc = item.getDiscountPercentage() != null ? item.getDiscountPercentage() : BigDecimal.ZERO;
-                itemsTable.addCell(new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5)
-                        .setTextAlignment(TextAlignment.RIGHT)
-                        .add(new Paragraph(disc.compareTo(BigDecimal.ZERO) > 0 ? disc + "%" : "-").setFontSize(8).setFontColor(COLOR_MUTED)));
+        if (remainingHeight > reservedBottom + 8f) {
+            float fillerHeight = remainingHeight - reservedBottom;
+            Table fillerTable = new Table(UnitValue.createPercentArray(LEDGER_COL_WIDTHS))
+                    .useAllAvailableWidth()
+                    .setMargin(0f);
+            for (int c = 0; c < 7; c++) {
+                fillerTable.addCell(new Cell()
+                        .setHeight(fillerHeight)
+                        .setBorderTop(Border.NO_BORDER)
+                        .setBorderBottom(Border.NO_BORDER)
+                        .setBorderLeft(border)
+                        .setBorderRight(border)
+                        .setPadding(0f));
+            }
+            doc.add(fillerTable);
+        }
 
-                // Line Total
-                BigDecimal lt = item.getLineTotal() != null ? item.getLineTotal() : BigDecimal.ZERO;
-                calculatedTaxable = calculatedTaxable.add(lt);
-                itemsTable.addCell(new Cell().setBackgroundColor(rowBg).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(5)
-                        .setTextAlignment(TextAlignment.RIGHT)
-                        .add(new Paragraph(lt.setScale(2, RoundingMode.HALF_UP).toString()).setBold().setFontSize(8.5f).setFontColor(COLOR_PRIMARY)));
+        doc.add(footerTable);
+        doc.add(sigTable);
+
+        doc.close();
+        return baos.toByteArray();
+    }
+
+    private Table buildLedgerFooterTable(
+            LedgerDocumentData data,
+            BigDecimal totalQty,
+            PdfFont regular,
+            PdfFont bold,
+            SolidBorder border
+    ) {
+        Table footer = new Table(UnitValue.createPercentArray(LEDGER_COL_WIDTHS))
+                .useAllAvailableWidth()
+                .setKeepTogether(true)
+                .setMargin(0f);
+
+        // 1. Net Amount Summary Row
+        footer.addCell(new Cell(1, 3)
+                .setBorderTop(border)
+                .setBorderBottom(border)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPadding(4f));
+        footer.addCell(new Cell()
+                .setBorderTop(border)
+                .setBorderBottom(border)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(4f).setPaddingBottom(4f).setPaddingLeft(3f).setPaddingRight(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                .add(new Paragraph(formatIndianNumber(totalQty))
+                        .setFont(bold).setFontSize(8.2f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.RIGHT).setMargin(0f)));
+        footer.addCell(new Cell(1, 2)
+                .setBorderTop(border)
+                .setBorderBottom(border)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(4f).setPaddingBottom(4f).setPaddingLeft(4f).setPaddingRight(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                .add(new Paragraph("Net Amount")
+                        .setFont(bold).setFontSize(8.2f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.RIGHT).setMargin(0f)));
+        footer.addCell(new Cell()
+                .setBackgroundColor(LEDGER_HEADER_BG)
+                .setBorderTop(border)
+                .setBorderBottom(border)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(4f).setPaddingBottom(4f).setPaddingLeft(3f).setPaddingRight(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                .add(new Paragraph(formatIndianNumber(data.netAmount()))
+                        .setFont(bold).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.RIGHT).setMargin(0f)));
+
+        // Reconcile totals cleanly
+        BigDecimal netAmount = data.netAmount() != null ? data.netAmount() : BigDecimal.ZERO;
+        BigDecimal freight = data.freight() != null ? data.freight() : BigDecimal.ZERO;
+        BigDecimal discount = data.discount() != null ? data.discount() : BigDecimal.ZERO;
+        BigDecimal taxAmount = data.taxAmount() != null ? data.taxAmount() : BigDecimal.ZERO;
+
+        BigDecimal preRoundTotal = netAmount.add(freight).subtract(discount).add(taxAmount);
+        if (preRoundTotal.compareTo(BigDecimal.ZERO) < 0) {
+            preRoundTotal = BigDecimal.ZERO;
+        }
+        BigDecimal roundedTotal = preRoundTotal.setScale(0, RoundingMode.HALF_UP).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal roundOff = roundedTotal.subtract(preRoundTotal).setScale(2, RoundingMode.HALF_UP);
+
+        boolean hasDiscount = discount.compareTo(BigDecimal.ZERO) > 0;
+        boolean hasTax = taxAmount.compareTo(BigDecimal.ZERO) > 0;
+
+        // 2. Split Adjustment / Dispatch Rows
+        // Row: L R No | Freight
+        addLedgerDispatchTotalRow(
+                footer,
+                "L R No : " + (hasText(data.lrNo()) ? data.lrNo().trim() : ""),
+                "Freight",
+                formatIndianNumber(freight),
+                regular,
+                regular,
+                8f,
+                border,
+                false,
+                false
+        );
+
+        // Optional Discount row
+        if (hasDiscount) {
+            addLedgerDispatchTotalRow(
+                    footer,
+                    "",
+                    "Discount",
+                    "-" + formatIndianNumber(discount),
+                    regular,
+                    regular,
+                    8f,
+                    border,
+                    false,
+                    false
+            );
+        }
+
+        // Optional Tax row (GST / CGST + SGST / IGST)
+        if (hasTax) {
+            String taxLabel = hasText(data.taxLabel()) ? data.taxLabel() : "GST";
+            addLedgerDispatchTotalRow(
+                    footer,
+                    "",
+                    taxLabel,
+                    formatIndianNumber(taxAmount),
+                    regular,
+                    regular,
+                    8f,
+                    border,
+                    false,
+                    false
+            );
+        }
+
+        // Row: Transport | Rounded OFF
+        addLedgerDispatchTotalRow(
+                footer,
+                "Transport : " + (hasText(data.transport()) ? data.transport().trim() : ""),
+                "Rounded OFF",
+                formatIndianNumber(roundOff),
+                regular,
+                regular,
+                8f,
+                border,
+                false,
+                false
+        );
+
+        // Row: Lot No | TOTAL
+        addLedgerDispatchTotalRow(
+                footer,
+                "Lot No : " + (hasText(data.lotNo()) ? data.lotNo().trim() : ""),
+                "TOTAL",
+                formatIndianNumber(roundedTotal),
+                regular,
+                bold,
+                9f,
+                border,
+                true,
+                true
+        );
+
+        // Optional Return / Settlement Summary for invoices with returns, refunds, or payments
+        BigDecimal returnedTotal = data.returnedTotal() != null ? data.returnedTotal() : BigDecimal.ZERO;
+        BigDecimal refundedAmount = data.refundedAmount() != null ? data.refundedAmount() : BigDecimal.ZERO;
+        BigDecimal paidAmount = data.paidAmount() != null ? data.paidAmount() : BigDecimal.ZERO;
+        BigDecimal balanceAmount = data.balanceAmount();
+        boolean showSettlement = returnedTotal.compareTo(BigDecimal.ZERO) > 0
+                || refundedAmount.compareTo(BigDecimal.ZERO) > 0
+                || paidAmount.compareTo(BigDecimal.ZERO) > 0;
+        if (showSettlement) {
+            StringBuilder settlement = new StringBuilder();
+            if (returnedTotal.compareTo(BigDecimal.ZERO) > 0) {
+                settlement.append("Returned Adj.: -").append(formatIndianNumber(returnedTotal));
+            }
+            if (refundedAmount.compareTo(BigDecimal.ZERO) > 0) {
+                if (settlement.length() > 0) settlement.append("  |  ");
+                settlement.append("Refunded to Customer: ").append(formatIndianNumber(refundedAmount));
+            }
+            if (paidAmount.compareTo(BigDecimal.ZERO) > 0) {
+                if (settlement.length() > 0) settlement.append("  |  ");
+                settlement.append("Paid: ").append(formatIndianNumber(paidAmount));
+            }
+            if (balanceAmount != null) {
+                if (settlement.length() > 0) settlement.append("  |  ");
+                settlement.append("Balance Due: ").append(formatIndianNumber(balanceAmount));
+            }
+            footer.addCell(new Cell(1, 7)
+                    .setBorderTop(border)
+                    .setBorderBottom(Border.NO_BORDER)
+                    .setBorderLeft(border)
+                    .setBorderRight(border)
+                    .setPaddingTop(3f).setPaddingBottom(3f).setPaddingLeft(7f).setPaddingRight(7f)
+                    .add(new Paragraph(settlement.toString())
+                            .setFont(regular).setFontSize(7.5f).setFontColor(LEDGER_BORDER_COLOR).setMargin(0f)));
+        }
+
+        // 3. Amount in Words Row
+        Cell wordsCell = new Cell(1, 7)
+                .setBorderTop(border)
+                .setBorderBottom(border)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(5f)
+                .setPaddingBottom(5f)
+                .setPaddingLeft(7f)
+                .setPaddingRight(7f)
+                .add(new Paragraph("Rupees : " + amountToIndianWords(roundedTotal))
+                        .setFont(bold)
+                        .setFontSize(8.2f)
+                        .setFontColor(LEDGER_BORDER_COLOR)
+                        .setMargin(0f));
+        footer.addCell(wordsCell);
+
+        return footer;
+    }
+
+    private void addLedgerDispatchTotalRow(
+            Table footer,
+            String leftText,
+            String rightLabel,
+            String rightValue,
+            PdfFont leftFont,
+            PdfFont rightFont,
+            float rightFontSize,
+            SolidBorder border,
+            boolean topBorderOnRight,
+            boolean bottomBorder
+    ) {
+        Cell leftCell = new Cell(1, 4)
+                .setBorderTop(Border.NO_BORDER)
+                .setBorderBottom(bottomBorder ? border : Border.NO_BORDER)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(2.5f).setPaddingBottom(2.5f).setPaddingLeft(7f).setPaddingRight(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                .add(new Paragraph(leftText)
+                        .setFont(leftFont).setFontSize(8f).setFontColor(LEDGER_BORDER_COLOR).setMargin(0f));
+        footer.addCell(leftCell);
+
+        Cell labelCell = new Cell(1, 2)
+                .setBorderTop(topBorderOnRight ? border : Border.NO_BORDER)
+                .setBorderBottom(bottomBorder ? border : Border.NO_BORDER)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(2.5f).setPaddingBottom(2.5f).setPaddingLeft(4f).setPaddingRight(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                .add(new Paragraph(rightLabel)
+                        .setFont(rightFont).setFontSize(rightFontSize).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.RIGHT).setMargin(0f));
+        footer.addCell(labelCell);
+
+        Cell valueCell = new Cell()
+                .setBorderTop(topBorderOnRight ? border : Border.NO_BORDER)
+                .setBorderBottom(bottomBorder ? border : Border.NO_BORDER)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(2.5f).setPaddingBottom(2.5f).setPaddingLeft(3f).setPaddingRight(4f)
+                .setVerticalAlignment(VerticalAlignment.MIDDLE)
+                .add(new Paragraph(rightValue)
+                        .setFont(rightFont).setFontSize(rightFontSize).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.RIGHT).setMargin(0f));
+        footer.addCell(valueCell);
+    }
+
+    private void addMetaRow(Table metaKv, PdfFont bold, PdfFont regular, String label, String value) {
+        metaKv.addCell(new Cell().setBorder(Border.NO_BORDER).setPaddingTop(1.5f).setPaddingBottom(1.5f).setPaddingLeft(0f).setPaddingRight(2f)
+                .add(new Paragraph(label).setFont(bold).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR).setMargin(0f)));
+        metaKv.addCell(new Cell().setBorder(Border.NO_BORDER).setPaddingTop(1.5f).setPaddingBottom(1.5f).setPaddingLeft(0f).setPaddingRight(2f)
+                .add(new Paragraph(":").setFont(bold).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(TextAlignment.CENTER).setMargin(0f)));
+        metaKv.addCell(new Cell().setBorder(Border.NO_BORDER).setPaddingTop(1.5f).setPaddingBottom(1.5f).setPaddingLeft(2f).setPaddingRight(0f)
+                .add(new Paragraph(value != null ? value : "").setFont(regular).setFontSize(8.5f).setFontColor(LEDGER_BORDER_COLOR).setMargin(0f)));
+    }
+
+    private Cell createLedgerDataCell(String text, PdfFont font, float fontSize, TextAlignment align, SolidBorder border) {
+        return new Cell()
+                .setBorderTop(Border.NO_BORDER)
+                .setBorderBottom(Border.NO_BORDER)
+                .setBorderLeft(border)
+                .setBorderRight(border)
+                .setPaddingTop(3f)
+                .setPaddingBottom(3f)
+                .setPaddingLeft(3.5f)
+                .setPaddingRight(3.5f)
+                .setVerticalAlignment(VerticalAlignment.TOP)
+                .add(new Paragraph(text != null ? text : "")
+                        .setFont(font)
+                        .setFontSize(fontSize)
+                        .setFontColor(LEDGER_BORDER_COLOR)
+                        .setTextAlignment(align)
+                        .setMultipliedLeading(1.1f)
+                        .setMargin(0f));
+    }
+
+    private float measureTableHeight(Table table, Document doc, float usableWidth) {
+        try {
+            LayoutResult result = table.createRendererSubTree()
+                    .setParent(doc.getRenderer())
+                    .layout(new LayoutContext(new LayoutArea(1, new Rectangle(0, 0, usableWidth, 1000))));
+            return result != null && result.getOccupiedArea() != null
+                    ? result.getOccupiedArea().getBBox().getHeight()
+                    : 0f;
+        } catch (Exception e) {
+            return 0f;
+        }
+    }
+
+    private PdfFont createStandardFont(String fontName) {
+        try {
+            return PdfFontFactory.createFont(fontName);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to load standard PDF font: " + fontName, e);
+        }
+    }
+
+    private String resolvePartyName(Customer customer) {
+        if (customer == null) {
+            return "Walk-in Customer";
+        }
+        if (hasText(customer.getCompany())) {
+            return customer.getCompany().trim();
+        }
+        if (hasText(customer.getName())) {
+            return customer.getName().trim();
+        }
+        return "Walk-in Customer";
+    }
+
+    private String resolvePartyLocation(Customer customer) {
+        if (customer == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (hasText(customer.getCity())) {
+            sb.append(customer.getCity().trim());
+        }
+        if (hasText(customer.getState())) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(customer.getState().trim());
+        }
+        if (sb.length() == 0 && hasText(customer.getBillingAddress())) {
+            sb.append(customer.getBillingAddress().trim().replaceAll("\\s*\\r?\\n\\s*", ", "));
+        }
+        return sb.toString();
+    }
+
+    private String formatItemDescription(Product product) {
+        if (product == null) {
+            return "ITEM";
+        }
+        String name = hasText(product.getName()) ? product.getName().trim() : "ITEM";
+        if (hasText(product.getSize())) {
+            String size = product.getSize().trim();
+            if (!name.toUpperCase().contains(size.toUpperCase())) {
+                return name + " " + size;
             }
         }
-        doc.add(itemsTable);
-        doc.add(new Paragraph("").setMarginBottom(10));
+        return name;
+    }
 
-        // 4. BOTTOM SECTION: TAX BREAKDOWN, QR CODE VERIFICATION & FINANCIAL SUMMARY
-        Table bottomTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
-        
-        // --- Left Column: GST Breakdown + Bank Details + QR Code Verification ---
-        Cell leftCol = new Cell().setBorder(Border.NO_BORDER).setPaddingRight(8);
-        
-        // GST Tax Breakdown Table
-        BigDecimal taxRate = quotation.getTaxPercentage() != null ? quotation.getTaxPercentage() : BigDecimal.valueOf(18.0);
-        BigDecimal halfRate = taxRate.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
-        BigDecimal totalTaxAmount = quotation.getTaxAmount() != null ? quotation.getTaxAmount() : BigDecimal.ZERO;
-        BigDecimal halfTaxAmount = totalTaxAmount.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+    private String resolveItemUnit(Product product) {
+        if (product != null && hasText(product.getUnit())) {
+            return product.getUnit().trim().toUpperCase();
+        }
+        return "NOS";
+    }
 
-        String storeGst = profile.gstNumber();
-        String storeState = profile.state();
+    private String resolveTaxLabel(StoreProfile profile, Customer customer, BigDecimal taxPercentage) {
+        String storeGst = profile != null && profile.gstNumber() != null ? profile.gstNumber().trim() : "";
+        String storeState = profile != null && profile.state() != null ? profile.state().trim() : "";
         String storeStateCode = storeGst.length() >= 2 ? storeGst.substring(0, 2) : "";
 
-        Customer cust = quotation.getCustomer();
-        String custGst = cust != null && cust.getGstNumber() != null ? cust.getGstNumber().trim() : "";
-        String custState = cust != null && cust.getState() != null ? cust.getState().trim() : "";
+        String custGst = customer != null && customer.getGstNumber() != null ? customer.getGstNumber().trim() : "";
+        String custState = customer != null && customer.getState() != null ? customer.getState().trim() : "";
         String custStateCode = custGst.length() >= 2 ? custGst.substring(0, 2) : "";
 
         boolean isInterState = false;
@@ -288,349 +882,43 @@ public class PdfGeneratorService {
             isInterState = !storeState.equalsIgnoreCase(custState);
         }
 
-        Table gstTable = new Table(UnitValue.createPercentArray(new float[]{30, 20, 25, 25})).useAllAvailableWidth();
-        gstTable.addHeaderCell(new Cell().setBackgroundColor(COLOR_BG_LIGHT).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3)
-                .add(new Paragraph("Tax Type").setBold().setFontSize(7).setFontColor(COLOR_PRIMARY)));
-        gstTable.addHeaderCell(new Cell().setBackgroundColor(COLOR_BG_LIGHT).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Rate").setBold().setFontSize(7).setFontColor(COLOR_PRIMARY)));
-        gstTable.addHeaderCell(new Cell().setBackgroundColor(COLOR_BG_LIGHT).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Taxable Val").setBold().setFontSize(7).setFontColor(COLOR_PRIMARY)));
-        gstTable.addHeaderCell(new Cell().setBackgroundColor(COLOR_BG_LIGHT).setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT)
-                .add(new Paragraph("Tax Amount").setBold().setFontSize(7).setFontColor(COLOR_PRIMARY)));
-
-        if (isInterState) {
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).add(new Paragraph("Integrated GST (IGST)").setFontSize(7).setFontColor(COLOR_MUTED)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph(taxRate + "%").setFontSize(7).setFontColor(COLOR_PRIMARY)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph("Rs. " + quotation.getSubtotal()).setFontSize(7).setFontColor(COLOR_PRIMARY)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph("Rs. " + totalTaxAmount).setFontSize(7).setFontColor(COLOR_PRIMARY)));
-        } else {
-            // CGST
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).add(new Paragraph("Central GST (CGST)").setFontSize(7).setFontColor(COLOR_MUTED)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph(halfRate + "%").setFontSize(7).setFontColor(COLOR_PRIMARY)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph("Rs. " + quotation.getSubtotal()).setFontSize(7).setFontColor(COLOR_PRIMARY)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph("Rs. " + halfTaxAmount).setFontSize(7).setFontColor(COLOR_PRIMARY)));
-
-            // SGST
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).add(new Paragraph("State GST (SGST)").setFontSize(7).setFontColor(COLOR_MUTED)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph(halfRate + "%").setFontSize(7).setFontColor(COLOR_PRIMARY)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph("Rs. " + quotation.getSubtotal()).setFontSize(7).setFontColor(COLOR_PRIMARY)));
-            gstTable.addCell(new Cell().setBorder(new SolidBorder(COLOR_BORDER, 0.5f)).setPadding(3).setTextAlignment(TextAlignment.RIGHT).add(new Paragraph("Rs. " + halfTaxAmount).setFontSize(7).setFontColor(COLOR_PRIMARY)));
+        String rateStr = "";
+        if (taxPercentage != null && taxPercentage.compareTo(BigDecimal.ZERO) > 0) {
+            rateStr = " (" + taxPercentage.stripTrailingZeros().toPlainString() + "%)";
         }
-
-        leftCol.add(new Paragraph("GST TAX DISTRIBUTION").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
-        leftCol.add(gstTable);
-        leftCol.add(new Paragraph("").setMarginBottom(6));
-
-        // Terms & Conditions (only when specified on the quotation)
-        if (hasText(quotation.getTermsAndConditions())) {
-            String terms = org.springframework.web.util.HtmlUtils.htmlUnescape(quotation.getTermsAndConditions());
-            leftCol.add(new Paragraph("TERMS & CONDITIONS").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
-            for (String termLine : terms.split("\\r?\\n")) {
-                if (!termLine.trim().isEmpty()) {
-                    leftCol.add(new Paragraph(termLine.trim()).setFontSize(6.5f).setFontColor(COLOR_MUTED).setMarginBottom(1.5f));
-                }
-            }
-        }
-
-        bottomTable.addCell(leftCol);
-
-        // --- Right Column: Financial Totals + Dynamic QR Code Verification Card ---
-        Cell rightCol = new Cell().setBorder(Border.NO_BORDER).setPaddingLeft(8);
-        
-        // Amount Summary Table
-        Table amountTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
-        
-        amountTable.addCell(new Cell().setBorder(Border.NO_BORDER).setPadding(3)
-                .add(new Paragraph("Taxable Subtotal:").setFontSize(8.5f).setFontColor(COLOR_MUTED)));
-        amountTable.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPadding(3)
-                .add(new Paragraph("Rs. " + (quotation.getSubtotal() != null ? quotation.getSubtotal().setScale(2, RoundingMode.HALF_UP) : "0.00")).setFontSize(8.5f).setFontColor(COLOR_PRIMARY)));
-
-        if (quotation.getDiscount() != null && quotation.getDiscount().compareTo(BigDecimal.ZERO) > 0) {
-            amountTable.addCell(new Cell().setBorder(Border.NO_BORDER).setPadding(3)
-                    .add(new Paragraph("Special Discount (-):").setFontSize(8.5f).setFontColor(new DeviceRgb(220, 38, 38))));
-            amountTable.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPadding(3)
-                    .add(new Paragraph("- Rs. " + quotation.getDiscount().setScale(2, RoundingMode.HALF_UP)).setFontSize(8.5f).setFontColor(new DeviceRgb(220, 38, 38))));
-        }
-
-        amountTable.addCell(new Cell().setBorder(Border.NO_BORDER).setPadding(3)
-                .add(new Paragraph("GST (" + taxRate + "%):").setFontSize(8.5f).setFontColor(COLOR_MUTED)));
-        amountTable.addCell(new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPadding(3)
-                .add(new Paragraph("Rs. " + (quotation.getTaxAmount() != null ? quotation.getTaxAmount().setScale(2, RoundingMode.HALF_UP) : "0.00")).setFontSize(8.5f).setFontColor(COLOR_PRIMARY)));
-
-        // Grand Total Row with highlight
-        Cell grandLabel = new Cell().setBorder(new SolidBorder(COLOR_ACCENT, 1f))
-                .setBackgroundColor(COLOR_BG_HEADER)
-                .setPadding(6)
-                .add(new Paragraph("GRAND TOTAL:").setBold().setFontSize(10).setFontColor(ColorConstants.WHITE));
-        Cell grandVal = new Cell().setBorder(new SolidBorder(COLOR_ACCENT, 1f))
-                .setBackgroundColor(COLOR_BG_HEADER)
-                .setTextAlignment(TextAlignment.RIGHT)
-                .setPadding(6)
-                .add(new Paragraph("Rs. " + (quotation.getTotal() != null ? quotation.getTotal().setScale(2, RoundingMode.HALF_UP) : "0.00"))
-                        .setBold().setFontSize(11).setFontColor(ColorConstants.WHITE));
-        amountTable.addCell(grandLabel);
-        amountTable.addCell(grandVal);
-
-        rightCol.add(amountTable);
-        rightCol.add(new Paragraph("").setMarginBottom(10));
-
-        // Dynamic QR Code Verification Card
-        Table qrCard = new Table(UnitValue.createPercentArray(new float[]{35, 65})).useAllAvailableWidth();
-        qrCard.setBorder(new SolidBorder(COLOR_ACCENT, 0.75f));
-        qrCard.setBackgroundColor(COLOR_BG_LIGHT);
-
-        try {
-            BarcodeQRCode qrCode = new BarcodeQRCode(verificationUrl);
-            PdfFormXObject qrXObject = qrCode.createFormXObject(new DeviceRgb(15, 23, 42), pdfDoc);
-            Image qrImage = new Image(qrXObject).setWidth(68).setHeight(68).setHorizontalAlignment(HorizontalAlignment.CENTER);
-            
-            Cell qrImgCell = new Cell().setBorder(Border.NO_BORDER)
-                    .setVerticalAlignment(VerticalAlignment.MIDDLE)
-                    .setTextAlignment(TextAlignment.CENTER)
-                    .setPadding(6);
-            qrImgCell.add(qrImage);
-            qrCard.addCell(qrImgCell);
-
-            Cell qrTextCell = new Cell().setBorder(Border.NO_BORDER)
-                    .setVerticalAlignment(VerticalAlignment.MIDDLE)
-                    .setPadding(6);
-            qrTextCell.add(new Paragraph("SCAN TO VERIFY / ACCEPT").setBold().setFontSize(7.5f).setFontColor(COLOR_ACCENT));
-            qrTextCell.add(new Paragraph("Scan with phone camera or WhatsApp to inspect authenticity or accept quote online.")
-                    .setFontSize(6.5f).setFontColor(COLOR_MUTED).setMarginTop(2));
-            qrTextCell.add(new Paragraph("1-Click Acceptance Portal").setFontSize(6.5f).setBold().setFontColor(COLOR_PRIMARY).setMarginTop(3));
-            qrCard.addCell(qrTextCell);
-        } catch (Exception e) {
-            Cell fallback = new Cell(1, 2).setBorder(Border.NO_BORDER).setPadding(6);
-            fallback.add(new Paragraph("Verification Link: " + verificationUrl).setFontSize(7).setFontColor(COLOR_MUTED));
-            qrCard.addCell(fallback);
-        }
-
-        rightCol.add(qrCard);
-        rightCol.add(new Paragraph("").setMarginBottom(12));
-
-        // Authorized Signature Block
-        Table sigTable = new Table(UnitValue.createPercentArray(new float[]{100})).useAllAvailableWidth();
-        Cell sigCell = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT).setPaddingTop(15);
-        if (hasText(profile.companyName())) {
-            sigCell.add(new Paragraph("For " + profile.companyName()).setBold().setFontSize(8).setFontColor(COLOR_PRIMARY));
-        }
-        sigCell.add(new Paragraph("\n\n___________________________________\nAuthorized Signatory").setFontSize(7.5f).setFontColor(COLOR_MUTED));
-        sigTable.addCell(sigCell);
-        rightCol.add(sigTable);
-
-        bottomTable.addCell(rightCol);
-        doc.add(bottomTable);
-
-        doc.close();
-        return baos.toByteArray();
+        return (isInterState ? "IGST" : "CGST + SGST") + rateStr;
     }
 
-    private SystemSettings loadSettingsForStore(Long entityStoreId) {
-        Long storeId = entityStoreId != null ? entityStoreId : com.sanitaryware.crm.security.TenantContext.getStoreId();
-        if (storeId != null) {
-            return systemSettingsRepository.findByStoreId(storeId).orElse(null);
-        }
-        return systemSettingsRepository.findTopByOrderByIdAsc();
-    }
+    private record LedgerItemRow(
+            String description,
+            String remark,
+            BigDecimal qty,
+            String unit,
+            BigDecimal rate,
+            BigDecimal amount
+    ) {}
 
-    public byte[] generateOrderInvoicePdf(Order order) {
-        return CrmMetricsService.timePdf(crmMetricsService, "order_invoice", () -> buildOrderInvoicePdf(order));
-    }
-
-    private byte[] buildOrderInvoicePdf(Order order) {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        PdfWriter writer = new PdfWriter(baos);
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        Document doc = new Document(pdfDoc);
-
-        StoreProfile profile = loadStoreProfile(order != null ? order.getStoreId() : null);
-
-        Customer customer = order.getCustomer();
-        String placeOfSupply = (customer != null && hasText(customer.getState()))
-                ? customer.getState().trim()
-                : (hasText(profile.state()) ? profile.state() : null);
-
-        // Header Table
-        Table headerTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
-        Cell orgCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
-        if (hasText(profile.companyName())) {
-            orgCell.add(new Paragraph(profile.companyName()).setBold().setFontSize(18));
-        }
-        String orgDetails = profile.formattedDetails(false);
-        if (hasText(orgDetails)) {
-            orgCell.add(new Paragraph(orgDetails).setFontSize(9));
-        }
-        headerTable.addCell(orgCell);
-
-        String orderDateStr = order.getOrderDate() != null
-                ? order.getOrderDate().toString()
-                : (order.getCreatedAt() != null ? order.getCreatedAt().toLocalDate().toString() : LocalDate.now().toString());
-
-        Cell rightHeaderCell = new Cell().add(new Paragraph("TAX INVOICE").setBold().setFontSize(20).setTextAlignment(TextAlignment.RIGHT))
-                .add(new Paragraph("Invoice #: " + order.getOrderNumber()).setBold().setFontSize(10).setTextAlignment(TextAlignment.RIGHT))
-                .add(new Paragraph("Date: " + orderDateStr).setFontSize(9).setTextAlignment(TextAlignment.RIGHT));
-        if (hasText(placeOfSupply)) {
-            rightHeaderCell.add(new Paragraph("Place of Supply: " + placeOfSupply).setFontSize(9).setTextAlignment(TextAlignment.RIGHT));
-        }
-        rightHeaderCell.add(new Paragraph("Reverse Charge: No").setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
-                .add(new Paragraph("Status: " + order.getStatus().name()).setFontSize(9).setTextAlignment(TextAlignment.RIGHT))
-                .setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
-        headerTable.addCell(rightHeaderCell);
-        
-        doc.add(headerTable);
-        doc.add(new Paragraph("\n"));
-
-        // Customer Info Table
-        Table customerTable = new Table(UnitValue.createPercentArray(new float[]{100})).useAllAvailableWidth();
-        Cell customerCell = new Cell().setPadding(8);
-        customerCell.add(new Paragraph("BILL TO:").setBold().setFontSize(10));
-        if (customer != null) {
-            customerCell.add(new Paragraph(customer.getName() != null ? customer.getName() : "Customer").setBold().setFontSize(11));
-            
-            StringBuilder addr = new StringBuilder();
-            if (customer.getCompany() != null && !customer.getCompany().isBlank()) {
-                addr.append(customer.getCompany()).append("\n");
-            }
-            if (customer.getBillingAddress() != null && !customer.getBillingAddress().isBlank()) {
-                addr.append(customer.getBillingAddress()).append("\n");
-            }
-            StringBuilder cityStatePin = new StringBuilder();
-            if (customer.getCity() != null && !customer.getCity().isBlank()) {
-                cityStatePin.append(customer.getCity());
-            }
-            if (customer.getState() != null && !customer.getState().isBlank()) {
-                if (cityStatePin.length() > 0) cityStatePin.append(", ");
-                cityStatePin.append(customer.getState());
-            }
-            if (customer.getPincode() != null && !customer.getPincode().isBlank() && !customer.getPincode().equalsIgnoreCase("null")) {
-                if (cityStatePin.length() > 0) cityStatePin.append(" - ");
-                cityStatePin.append(customer.getPincode());
-            }
-            if (cityStatePin.length() > 0) {
-                addr.append(cityStatePin).append("\n");
-            }
-            addr.append("Phone: ").append(customer.getPhoneNumber() != null ? customer.getPhoneNumber() : "N/A")
-                .append(" | Email: ").append(customer.getEmail() != null ? customer.getEmail() : "N/A");
-            customerCell.add(new Paragraph(addr.toString()).setFontSize(9));
-
-            if (customer.getGstNumber() != null && !customer.getGstNumber().isBlank()) {
-                customerCell.add(new Paragraph("GSTIN: " + customer.getGstNumber()).setFontSize(9));
-            }
-            if (hasText(placeOfSupply)) {
-                customerCell.add(new Paragraph("Place of Supply: " + placeOfSupply).setFontSize(9));
-            }
-        } else {
-            customerCell.add(new Paragraph(hasText(placeOfSupply)
-                    ? "Walk-in Customer\nPlace of Supply: " + placeOfSupply
-                    : "Walk-in Customer").setFontSize(9));
-        }
-        customerTable.addCell(customerCell);
-        
-        doc.add(customerTable);
-        doc.add(new Paragraph("\n"));
-
-        // Items Table
-        Table itemsTable = new Table(UnitValue.createPercentArray(new float[]{40, 15, 15, 15, 15})).useAllAvailableWidth();
-        itemsTable.addHeaderCell(new Cell().add(new Paragraph("Product / SKU").setBold()).setFontSize(9));
-        itemsTable.addHeaderCell(new Cell().add(new Paragraph("Qty").setBold().setTextAlignment(TextAlignment.RIGHT)).setFontSize(9));
-        itemsTable.addHeaderCell(new Cell().add(new Paragraph("Unit Price").setBold().setTextAlignment(TextAlignment.RIGHT)).setFontSize(9));
-        itemsTable.addHeaderCell(new Cell().add(new Paragraph("Disc %").setBold().setTextAlignment(TextAlignment.RIGHT)).setFontSize(9));
-        itemsTable.addHeaderCell(new Cell().add(new Paragraph("Total").setBold().setTextAlignment(TextAlignment.RIGHT)).setFontSize(9));
-
-        for (OrderItem item : order.getItems()) {
-            StringBuilder desc = new StringBuilder(item.getProduct().getName());
-            desc.append("\nSKU: ").append(item.getProduct().getSku());
-            if (item.getHsnCode() != null && !item.getHsnCode().isBlank()) {
-                desc.append(" | HSN: ").append(item.getHsnCode());
-            }
-            if (item.getGstRate() != null) {
-                desc.append(" | GST: ").append(item.getGstRate()).append("%");
-            }
-            if (item.getBarcode() != null && !item.getBarcode().isBlank()) {
-                desc.append(" | Barcode: ").append(item.getBarcode());
-            }
-            if (item.getProduct() != null && item.getProduct().getBinLocation() != null && !item.getProduct().getBinLocation().isBlank()) {
-                desc.append(" | Bin: ").append(item.getProduct().getBinLocation());
-            }
-            int returnedQty = item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0;
-            if (returnedQty > 0) {
-                desc.append("\nReturned Qty: ").append(returnedQty)
-                        .append(" (Billed Qty: ").append(item.getQuantity()).append(")");
-            }
-            Cell descCell = new Cell().add(new Paragraph(desc.toString()).setFontSize(8).setMultipliedLeading(1.15f))
-                    .setPadding(4f);
-            itemsTable.addCell(descCell);
-            itemsTable.addCell(new Cell().add(new Paragraph(String.valueOf(item.getQuantity())).setTextAlignment(TextAlignment.RIGHT)).setFontSize(9).setPadding(4f));
-            itemsTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(item.getUnitPrice()))).setTextAlignment(TextAlignment.RIGHT).setFontSize(9).setPadding(4f));
-            itemsTable.addCell(new Cell().add(new Paragraph(item.getDiscountPercentage() + "%")).setTextAlignment(TextAlignment.RIGHT).setFontSize(9).setPadding(4f));
-            itemsTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(item.getLineTotal()))).setTextAlignment(TextAlignment.RIGHT).setFontSize(9).setPadding(4f));
-        }
-        doc.add(itemsTable);
-        doc.add(new Paragraph("\n"));
-
-        // Totals Table (BUG-115: Prevent page break splits)
-        Table totalsTable = new Table(UnitValue.createPercentArray(new float[]{55, 45})).useAllAvailableWidth();
-        totalsTable.setKeepTogether(true);
-        Cell notesCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
-        if (hasText(order.getNotes())) {
-            notesCell.add(new Paragraph("Notes:\n" + org.springframework.web.util.HtmlUtils.htmlUnescape(order.getNotes())).setFontSize(8));
-        }
-        totalsTable.addCell(notesCell);
-        
-        Table amountTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
-        amountTable.addCell(new Cell().add(new Paragraph("Subtotal:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getSubtotal()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        
-        amountTable.addCell(new Cell().add(new Paragraph("Tax (" + order.getTaxPercentage() + "%):")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getTaxAmount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        
-        amountTable.addCell(new Cell().add(new Paragraph("Discount:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getDiscount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        
-        amountTable.addCell(new Cell().add(new Paragraph("Shipping Charge:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getShippingCharge()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-
-        if (order.getReturnedTotal() != null && order.getReturnedTotal().signum() > 0) {
-            amountTable.addCell(new Cell().add(new Paragraph("Returned Items Adj.:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-            amountTable.addCell(new Cell().add(new Paragraph("-" + formatIndianCurrency(order.getReturnedTotal()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        }
-
-        amountTable.addCell(new Cell().add(new Paragraph("Grand Total:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getTotal()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
-
-        boolean hasRefund = order.getRefundedAmount() != null && order.getRefundedAmount().signum() > 0;
-        if (hasRefund) {
-            amountTable.addCell(new Cell().add(new Paragraph("Refunded to Customer:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-            amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getRefundedAmount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(9));
-        }
-
-        amountTable.addCell(new Cell().add(new Paragraph(hasRefund ? "Net Paid Amount:" : "Paid Amount:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getPaidAmount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(10).setBold());
-
-        amountTable.addCell(new Cell().add(new Paragraph("Balance Due:")).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(11).setBold());
-        amountTable.addCell(new Cell().add(new Paragraph(formatIndianCurrency(order.getBalanceAmount()))).setTextAlignment(TextAlignment.RIGHT).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setFontSize(11).setBold());
-
-        totalsTable.addCell(new Cell().add(amountTable).setBorder(com.itextpdf.layout.borders.Border.NO_BORDER));
-        
-        doc.add(totalsTable);
-
-        // Authorized Signature Block (BUG-114: Text fallback without broken image box)
-        Table sigTable = new Table(UnitValue.createPercentArray(new float[]{60, 40})).useAllAvailableWidth();
-        Cell emptySigCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER);
-        Cell sigCell = new Cell().setBorder(com.itextpdf.layout.borders.Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT);
-        sigCell.add(new Paragraph(hasText(profile.companyName())
-                ? "\n\n___________________________________\nAuthorized Signatory for " + profile.companyName()
-                : "\n\n___________________________________\nAuthorized Signatory")
-                .setFontSize(8f).setFontColor(COLOR_MUTED));
-        sigTable.addCell(emptySigCell);
-        sigTable.addCell(sigCell);
-        sigTable.setKeepTogether(true);
-        doc.add(new Paragraph("\n"));
-        doc.add(sigTable);
-
-        doc.close();
-        return baos.toByteArray();
-    }
+    private record LedgerDocumentData(
+            String title,
+            String storeName,
+            String partyName,
+            String partyLocation,
+            String voucherNo,
+            LocalDate date,
+            List<LedgerItemRow> items,
+            BigDecimal netAmount,
+            BigDecimal freight,
+            BigDecimal discount,
+            BigDecimal taxAmount,
+            String taxLabel,
+            BigDecimal returnedTotal,
+            BigDecimal refundedAmount,
+            BigDecimal paidAmount,
+            BigDecimal balanceAmount,
+            String lrNo,
+            String transport,
+            String lotNo
+    ) {}
 
     public byte[] generatePurchaseOrderPdf(PurchaseOrder po) {
         return CrmMetricsService.timePdf(crmMetricsService, "purchase_order", () -> buildPurchaseOrderPdf(po));

@@ -13,6 +13,8 @@ import StatusPill from '../components/StatusPill';
 import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { colors } from '../theme/colors';
 import { formatDate, formatMoney, joinAddress } from '../utils/formatters';
+import { useAuth } from '../context/AuthContext';
+import { canCreateListResource } from '../utils/roleAccess';
 
 const MiniCard = ({ title, subtitle, amount, badge, onPress }) => (
   <Pressable style={({ pressed }) => [styles.miniCard, pressed && styles.pressed]} onPress={onPress}>
@@ -28,6 +30,8 @@ const MiniCard = ({ title, subtitle, amount, badge, onPress }) => (
 );
 
 const CustomerDetailScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const canViewCustomer = canCreateListResource(user?.role, 'customers');
   const customerId = route.params?.id;
   const [customer, setCustomer] = useState(null);
   const [quotations, setQuotations] = useState([]);
@@ -37,6 +41,10 @@ const CustomerDetailScreen = ({ route, navigation }) => {
   const [error, setError] = useState('');
 
   const loadData = useCallback(async () => {
+    if (!canViewCustomer) {
+      setLoading(false);
+      return;
+    }
     try {
       setError('');
       const [customerData, quotationData, orderData] = await Promise.all([
@@ -53,7 +61,7 @@ const CustomerDetailScreen = ({ route, navigation }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [customerId]);
+  }, [canViewCustomer, customerId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -61,6 +69,14 @@ const CustomerDetailScreen = ({ route, navigation }) => {
     }, [loadData])
   );
 
+  if (!canViewCustomer) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title="Customer Details" onBack={() => navigation.goBack()} />
+        <ErrorView message="You do not have permission to view customer details." />
+      </Screen>
+    );
+  }
   if (loading) return <LoadingView label="Loading customer..." />;
   if (error) return <ErrorView message={error} onRetry={loadData} />;
 

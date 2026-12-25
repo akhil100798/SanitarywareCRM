@@ -23,10 +23,14 @@ import PrimaryActionBar from '../components/PrimaryActionBar';
 import Screen from '../components/Screen';
 import StatusPill from '../components/StatusPill';
 import { ErrorView, LoadingView } from '../components/StateViews';
+import { useAuth } from '../context/AuthContext';
+import { canAddToQuotation } from '../utils/roleAccess';
 import { colors } from '../theme/colors';
 import { formatDate, formatMoney } from '../utils/formatters';
 
 const QuotationDetailScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const canViewQuotations = canAddToQuotation(user?.role);
   const quotationId = route.params?.id;
   const [quotation, setQuotation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,6 +41,10 @@ const QuotationDetailScreen = ({ route, navigation }) => {
   const [actionError, setActionError] = useState('');
 
   const loadQuotation = useCallback(async () => {
+    if (!canViewQuotations) {
+      setLoading(false);
+      return;
+    }
     try {
       setError('');
       const data = await quotationService.getById(quotationId);
@@ -140,6 +148,14 @@ const QuotationDetailScreen = ({ route, navigation }) => {
     ]);
   };
 
+  if (!canViewQuotations) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title="Quotation Details" onBack={() => navigation.goBack()} />
+        <ErrorView message="You do not have permission to view quotations." />
+      </Screen>
+    );
+  }
   if (loading) return <LoadingView label="Loading quotation..." />;
   if (error) return <ErrorView message={error} onRetry={loadQuotation} />;
 

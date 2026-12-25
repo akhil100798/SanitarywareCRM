@@ -115,6 +115,36 @@ class WhatsAppWebhookControllerTest {
     }
 
     @Test
+    void webhookIgnoresUnmappedMessageWithoutDefaultingToStoreOne() throws Exception {
+        String unknownWamid = "wamid.unknown." + UUID.randomUUID();
+        String webhookPayload = """
+                {
+                  "object": "whatsapp_business_account",
+                  "entry": [{
+                    "changes": [{
+                      "value": {
+                        "statuses": [{
+                          "id": "%s",
+                          "status": "delivered",
+                          "recipient_id": "919999000000"
+                        }]
+                      }
+                    }]
+                  }]
+                }
+                """.formatted(unknownWamid);
+
+        String validSig = sign(webhookPayload, "meta-app-secret-xyz");
+        mockMvc.perform(post("/api/webhooks/whatsapp")
+                        .header("X-Hub-Signature-256", validSig)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(webhookPayload))
+                .andExpect(status().isOk());
+
+        assertTrue(dispatchLogRepository.findTopByExternalMessageIdOrderByIdDesc(unknownWamid).isEmpty());
+    }
+
+    @Test
     void whatsAppServiceSimulatesAndLogsWhenProvidersUnconfigured() {
         WhatsAppMessageResponse response = whatsAppService.sendMessage("+919811223344", "Simulation check");
         assertEquals("SIMULATED", response.getStatus());

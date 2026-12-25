@@ -829,8 +829,11 @@ export const quotationService = {
     return response.data;
   },
 
-  async create(payload) {
-    const response = await api.post('/quotations', payload);
+  async create(payload, idempotencyKey) {
+    const config = idempotencyKey
+      ? { headers: { 'Idempotency-Key': idempotencyKey } }
+      : undefined;
+    const response = await api.post('/quotations', payload, config);
     return response.data;
   },
 

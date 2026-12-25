@@ -46,7 +46,7 @@ public class WhatsAppServiceImpl implements WhatsAppService {
     @Value("${twilio.whatsapp.number:}")
     private String twilioWhatsappNumber;
 
-    @Value("${app.portal.base-url:http://localhost:5173}")
+    @Value("${app.frontend.base-url:${app.portal.base-url:http://localhost:5173}}")
     private String portalBaseUrl;
 
     @Override

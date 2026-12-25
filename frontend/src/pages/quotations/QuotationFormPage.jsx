@@ -249,8 +249,11 @@ const QuotationFormPage = () => {
         setFormData({ ...formData, items: newItems });
     };
 
+    const submittingRef = useRef(false);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submittingRef.current) return;
         if (!formData.customerId) {
             toast.error('Please select a customer');
             return;
@@ -280,6 +283,7 @@ const QuotationFormPage = () => {
         }
 
         try {
+            submittingRef.current = true;
             setLoading(true);
             const dataToSave = {
                 ...formData,
@@ -307,6 +311,7 @@ const QuotationFormPage = () => {
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to save quotation');
         } finally {
+            submittingRef.current = false;
             setLoading(false);
         }
     };

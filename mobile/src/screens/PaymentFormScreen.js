@@ -12,6 +12,8 @@ import DetailSection from '../components/DetailSection';
 import FormErrorBanner from '../components/FormErrorBanner';
 import PrimaryActionBar from '../components/PrimaryActionBar';
 import Screen from '../components/Screen';
+import { ErrorView } from '../components/StateViews';
+import { canAccessPaymentLedger } from '../utils/roleAccess';
 import { colors } from '../theme/colors';
 import { formatMoney, todayIso } from '../utils/formatters';
 
@@ -38,6 +40,7 @@ const validatePayment = (form, balanceAmount) => {
 const PaymentFormScreen = ({ route, navigation }) => {
   const { orderId, orderNumber, balanceAmount } = route.params || {};
   const { user } = useAuth();
+  const canRecordPayments = canAccessPaymentLedger(user?.role);
   const intentScope = `customer:${user?.id}:${orderId}`;
   const intents = useRef(createPaymentIntentStore(AsyncStorage)).current;
   const submitting = useRef(false);
@@ -99,6 +102,15 @@ const PaymentFormScreen = ({ route, navigation }) => {
       setSaving(false);
     }
   };
+
+  if (!canRecordPayments) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title="Record Payment" onBack={() => navigation.goBack()} />
+        <ErrorView message="You do not have permission to record customer payments." />
+      </Screen>
+    );
+  }
 
   return (
     <Screen padded={false}>

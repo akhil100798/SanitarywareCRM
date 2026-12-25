@@ -67,13 +67,11 @@ const OrderListPage = () => {
             const response = await orderService.downloadInvoicePdf(id);
             const blob = new Blob([response.data], { type: 'application/pdf' });
             const url = window.URL.createObjectURL(blob);
-            const printWindow = window.open(url, '_blank');
+            const printWindow = window.open(url, '_blank', 'noopener,noreferrer');
             if (printWindow) {
                 printWindow.focus();
-                printWindow.onload = () => {
-                    printWindow.print();
-                };
             }
+            window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
             toast.success('Print dialog ready', { id: toastId });
         } catch (error) {
             toast.error('Failed to open print preview', { id: toastId });

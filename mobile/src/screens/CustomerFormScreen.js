@@ -8,7 +8,9 @@ import DetailSection from '../components/DetailSection';
 import FormErrorBanner from '../components/FormErrorBanner';
 import PrimaryActionBar from '../components/PrimaryActionBar';
 import Screen from '../components/Screen';
-import { LoadingView } from '../components/StateViews';
+import { LoadingView, ErrorView } from '../components/StateViews';
+import { useAuth } from '../context/AuthContext';
+import { canCreateListResource } from '../utils/roleAccess';
 import { colors } from '../theme/colors';
 import {
   CUSTOMER_TYPES,
@@ -17,6 +19,8 @@ import {
 } from '../utils/customerValidation';
 
 const CustomerFormScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const canManageCustomers = canCreateListResource(user?.role, 'customers');
   const customerId = route.params?.id;
   const isEditing = Boolean(customerId);
 
@@ -43,7 +47,7 @@ const CustomerFormScreen = ({ route, navigation }) => {
   });
 
   useEffect(() => {
-    if (!customerId) return;
+    if (!customerId || !canManageCustomers) return;
     let isMounted = true;
     (async () => {
       try {
@@ -121,6 +125,15 @@ const CustomerFormScreen = ({ route, navigation }) => {
       setSaving(false);
     }
   };
+
+  if (!canManageCustomers) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title={isEditing ? 'Edit Customer' : 'New Customer'} onBack={() => navigation.goBack()} />
+        <ErrorView message="You do not have permission to manage customers." />
+      </Screen>
+    );
+  }
 
   if (loading) {
     return <LoadingView label="Loading customer details..." />;

@@ -6,7 +6,10 @@ import com.sanitaryware.crm.entity.NotificationDispatchLog;
 import com.sanitaryware.crm.repository.NotificationDispatchLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +32,9 @@ public class WhatsAppWebhookController {
 
     private final NotificationDispatchLogRepository dispatchLogRepository;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     @Value("${whatsapp.webhook.verify-token:${WHATSAPP_WEBHOOK_VERIFY_TOKEN:}}")
     private String verifyToken;
@@ -55,7 +61,14 @@ public class WhatsAppWebhookController {
             @RequestHeader(value = "X-Hub-Signature-256", required = false) String signatureHeader,
             @RequestBody(required = false) String rawBody) {
         String body = rawBody != null ? rawBody : "{}";
-        if (appSecret != null && !appSecret.isBlank() && !isValidSignature(body, signatureHeader)) {
+        boolean isDevOrQa = environment != null && environment.acceptsProfiles(Profiles.of("dev", "qa"));
+        if (appSecret == null || appSecret.isBlank()) {
+            if (!isDevOrQa) {
+                log.warn("Rejecting WhatsApp webhook POST: WHATSAPP_APP_SECRET is not configured");
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                        .body(Map.of("error", "Webhook verification secret not configured"));
+            }
+        } else if (!isValidSignature(body, signatureHeader)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("error", "Invalid webhook signature"));
         }
@@ -93,15 +106,13 @@ public class WhatsAppWebhookController {
         String recipient = statusNode.path("recipient_id").asText("unknown");
         String errorDetail = extractErrors(statusNode.path("errors"));
 
-        Long resolvedStoreId = 1L;
+        Long resolvedStoreId = null;
         if (externalId != null && !externalId.isBlank()) {
             Optional<NotificationDispatchLog> existingOpt = dispatchLogRepository
                     .findTopByExternalMessageIdOrderByIdDesc(externalId);
             if (existingOpt.isPresent()) {
                 NotificationDispatchLog existing = existingOpt.get();
-                if (existing.getStoreId() != null) {
-                    resolvedStoreId = existing.getStoreId();
-                }
+                resolvedStoreId = existing.getStoreId();
                 existing.setDeliveryStatus(mappedStatus);
                 if (errorDetail != null) {
                     existing.setErrorDetail(errorDetail);
@@ -111,6 +122,12 @@ public class WhatsAppWebhookController {
                 }
                 dispatchLogRepository.save(existing);
             }
+        }
+
+        if (resolvedStoreId == null) {
+            log.warn("Ignoring unmapped WhatsApp webhook status update (externalId={}, status={}): no matching store dispatch log found",
+                    externalId, mappedStatus);
+            return;
         }
 
         dispatchLogRepository.save(NotificationDispatchLog.builder()

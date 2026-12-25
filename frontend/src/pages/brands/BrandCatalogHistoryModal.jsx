@@ -48,6 +48,7 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
             document.body.appendChild(link);
             link.click();
             link.remove();
+            window.URL.revokeObjectURL(url);
             toast.success('Price revision circular downloaded!');
         } catch (error) {
             toast.error('Failed to download circular');
