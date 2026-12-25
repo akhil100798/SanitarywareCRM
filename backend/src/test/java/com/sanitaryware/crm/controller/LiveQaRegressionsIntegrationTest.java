@@ -1,13 +1,19 @@
 package com.sanitaryware.crm.controller;
 
+import com.sanitaryware.crm.entity.Brand;
+import com.sanitaryware.crm.entity.Category;
 import com.sanitaryware.crm.entity.Customer;
 import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.Payment;
+import com.sanitaryware.crm.entity.Product;
 import com.sanitaryware.crm.entity.Store;
 import com.sanitaryware.crm.entity.User;
+import com.sanitaryware.crm.repository.BrandRepository;
+import com.sanitaryware.crm.repository.CategoryRepository;
 import com.sanitaryware.crm.repository.CustomerRepository;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
+import com.sanitaryware.crm.repository.ProductRepository;
 import com.sanitaryware.crm.repository.StoreRepository;
 import com.sanitaryware.crm.repository.UserRepository;
 import com.sanitaryware.crm.security.JwtTokenProvider;
@@ -44,6 +50,9 @@ class LiveQaRegressionsIntegrationTest {
     @Autowired private CustomerRepository customerRepository;
     @Autowired private OrderRepository orderRepository;
     @Autowired private PaymentRepository paymentRepository;
+    @Autowired private BrandRepository brandRepository;
+    @Autowired private CategoryRepository categoryRepository;
+    @Autowired private ProductRepository productRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtTokenProvider jwtTokenProvider;
 
@@ -118,5 +127,83 @@ class LiveQaRegressionsIntegrationTest {
                 .andExpect(jsonPath("$[0].orderNumber").value("ORD-QA-" + suffix))
                 .andExpect(jsonPath("$[0].customerName").value("QA Customer " + suffix))
                 .andExpect(jsonPath("$[0].receivedByName").value("QA Admin"));
+    }
+
+    @Test
+    void productSearchAndListExcludeInactiveProductsWhenRequested() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        Store store = new Store();
+        store.setName("QA Prod Store " + suffix);
+        store.setCode("qap-" + suffix);
+        store.setIsActive(true);
+        store = storeRepository.save(store);
+
+        User admin = new User();
+        admin.setStoreId(store.getId());
+        admin.setUsername("qa_padmin_" + suffix);
+        admin.setEmail("qa_padmin_" + suffix + "@example.com");
+        admin.setPassword(passwordEncoder.encode("TestPass@123"));
+        admin.setFullName("QA Prod Admin");
+        admin.setRole(User.UserRole.ADMIN);
+        admin.setIsActive(true);
+        admin = userRepository.save(admin);
+
+        Brand brand = new Brand();
+        brand.setStoreId(store.getId());
+        brand.setName("QA Brand " + suffix);
+        brand.setIsActive(true);
+        brand = brandRepository.save(brand);
+
+        Category category = new Category();
+        category.setStoreId(store.getId());
+        category.setName("QA Cat " + suffix);
+        category.setIsActive(true);
+        category = categoryRepository.save(category);
+
+        Product active = new Product();
+        active.setStoreId(store.getId());
+        active.setSku("ACT-" + suffix);
+        active.setName("QA Basin Active " + suffix);
+        active.setBrand(brand);
+        active.setCategory(category);
+        active.setMrp(new BigDecimal("1000.00"));
+        active.setSellingPrice(new BigDecimal("900.00"));
+        active.setStockQuantity(10);
+        active.setIsActive(true);
+        active.setIsAvailable(true);
+        productRepository.save(active);
+
+        Product inactive = new Product();
+        inactive.setStoreId(store.getId());
+        inactive.setSku("INA-" + suffix);
+        inactive.setName("QA Basin Inactive " + suffix);
+        inactive.setBrand(brand);
+        inactive.setCategory(category);
+        inactive.setMrp(new BigDecimal("1000.00"));
+        inactive.setSellingPrice(new BigDecimal("900.00"));
+        inactive.setStockQuantity(10);
+        inactive.setIsActive(false);
+        inactive.setIsAvailable(true);
+        productRepository.save(inactive);
+
+        String token = jwtTokenProvider.generateToken(admin.getUsername(), admin.getRole().name(), admin.getStoreId());
+
+        mockMvc.perform(get("/api/products")
+                        .param("isActive", "true")
+                        .param("isAvailable", "true")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].sku").value("ACT-" + suffix));
+
+        mockMvc.perform(get("/api/products/search")
+                        .param("query", "QA Basin")
+                        .param("isActive", "true")
+                        .param("isAvailable", "true")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].sku").value("ACT-" + suffix));
     }
 }

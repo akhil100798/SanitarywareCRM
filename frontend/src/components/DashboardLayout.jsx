@@ -190,6 +190,20 @@ const DashboardLayout = ({ children }) => {
     const location = useLocation();
 
     React.useEffect(() => {
+        setSidebarOpen(false);
+    }, [location.pathname]);
+
+    React.useEffect(() => {
+        const handleResize = () => {
+            if (window.innerWidth <= 1024) {
+                setSidebarOpen(false);
+            }
+        };
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
+
+    React.useEffect(() => {
         const checkHealth = async () => {
             try {
                 setDbHealthy(await checkDatabaseHealth());

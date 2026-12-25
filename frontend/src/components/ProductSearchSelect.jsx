@@ -128,8 +128,9 @@ const ProductSearchSelect = ({
     const displayedProducts = useMemo(() => {
         const query = searchQuery.trim().toLowerCase() || filterQuery.trim().toLowerCase();
         
-        // If no filter, return products
-        const availableProducts = products.filter(p => p.isAvailable !== false);
+        // Exclude inactive or unavailable products from selectable dropdown options
+        // (selectedProduct still displays on edit screens even if deactivated later)
+        const availableProducts = products.filter(p => p.isActive !== false && p.isAvailable !== false);
         if (!query) return availableProducts;
 
         return availableProducts.filter(p => {
