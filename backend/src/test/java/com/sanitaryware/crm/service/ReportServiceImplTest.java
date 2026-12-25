@@ -226,6 +226,7 @@ class ReportServiceImplTest {
         byte[] csv = reportService.exportGstTaxSummary(null, null, "csv");
         String csvContent = new String(csv);
         // Formula injection guard prefixes dangerous leading characters with single quote
+        assertTrue(csvContent.contains("IGST (INR)"));
         assertTrue(csvContent.contains("''=cmd") || csvContent.contains("'=cmd"));
         assertTrue(csvContent.contains("'+Malicious"));
         assertTrue(csvContent.contains("'@27ATTACK"));
@@ -233,6 +234,67 @@ class ReportServiceImplTest {
         byte[] excel = reportService.exportGstTaxSummary(null, null, "xlsx");
         assertNotNull(excel);
         assertTrue(excel.length > 0);
+    }
+
+    @Test
+    void getGstTaxSummary_SplitsInterStateIntoIgstAndIntraStateIntoCgstSgst() throws Exception {
+        SystemSettingsRepository settingsRepo = org.mockito.Mockito.mock(SystemSettingsRepository.class);
+        SystemSettings storeSettings = new SystemSettings();
+        storeSettings.setStoreId(1L);
+        storeSettings.setGstNumber("36ABCDE1234F1Z5");
+        storeSettings.setState("Telangana");
+        when(settingsRepo.findByStoreId(1L)).thenReturn(java.util.Optional.of(storeSettings));
+
+        java.lang.reflect.Field field = ReportServiceImpl.class.getDeclaredField("systemSettingsRepository");
+        field.setAccessible(true);
+        field.set(reportService, settingsRepo);
+
+        Customer sameState = new Customer();
+        sameState.setId(1L);
+        sameState.setName("Intra Buyer");
+        sameState.setGstNumber("36ZZZZZ9999Z1Z1");
+        sameState.setState("Telangana");
+
+        Customer otherState = new Customer();
+        otherState.setId(2L);
+        otherState.setName("Inter Buyer");
+        otherState.setGstNumber("27YYYYY8888Y1Z1");
+        otherState.setState("Maharashtra");
+
+        Order intraOrder = new Order();
+        intraOrder.setId(101L);
+        intraOrder.setOrderNumber("ORD-INTRA");
+        intraOrder.setOrderDate(LocalDate.now());
+        intraOrder.setCustomer(sameState);
+        intraOrder.setSubtotal(BigDecimal.valueOf(1000));
+        intraOrder.setTaxAmount(BigDecimal.valueOf(180));
+        intraOrder.setTotal(BigDecimal.valueOf(1180));
+        intraOrder.setStatus(Order.OrderStatus.CONFIRMED);
+
+        Order interOrder = new Order();
+        interOrder.setId(102L);
+        interOrder.setOrderNumber("ORD-INTER");
+        interOrder.setOrderDate(LocalDate.now());
+        interOrder.setCustomer(otherState);
+        interOrder.setSubtotal(BigDecimal.valueOf(2000));
+        interOrder.setTaxAmount(BigDecimal.valueOf(360));
+        interOrder.setTotal(BigDecimal.valueOf(2360));
+        interOrder.setStatus(Order.OrderStatus.CONFIRMED);
+
+        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(intraOrder, interOrder));
+
+        ReportDTO.GstTaxSummaryReport report = reportService.getGstTaxSummary(null, null);
+        assertEquals(0, BigDecimal.valueOf(90).compareTo(report.getTotalCgst()));
+        assertEquals(0, BigDecimal.valueOf(90).compareTo(report.getTotalSgst()));
+        assertEquals(0, BigDecimal.valueOf(360).compareTo(report.getTotalIgst()));
+        assertEquals(0, BigDecimal.valueOf(540).compareTo(report.getTotalTax()));
+
+        ReportDTO.GstInvoiceItem interItem = report.getInvoices().stream()
+                .filter(i -> "ORD-INTER".equals(i.getInvoiceNumber()))
+                .findFirst().orElseThrow();
+        assertEquals(0, BigDecimal.ZERO.compareTo(interItem.getCgstAmount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(interItem.getSgstAmount()));
+        assertEquals(0, BigDecimal.valueOf(360).compareTo(interItem.getIgstAmount()));
     }
 
     @Test

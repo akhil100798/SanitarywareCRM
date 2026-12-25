@@ -38,6 +38,9 @@ public class ReportServiceImpl implements ReportService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CrmMetricsService crmMetricsService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SystemSettingsRepository systemSettingsRepository;
+
     @Override
     public ReportDTO.SalesSummaryReport getSalesSummary(LocalDate startDate, LocalDate endDate, Long customerId, Order.OrderStatus status) {
         return CrmMetricsService.timeReport(crmMetricsService, "sales_summary",
@@ -380,8 +383,17 @@ public class ReportServiceImpl implements ReportService {
                 .toList();
 
         BigDecimal totalTaxable = BigDecimal.ZERO;
+        BigDecimal totalCgst = BigDecimal.ZERO;
+        BigDecimal totalSgst = BigDecimal.ZERO;
+        BigDecimal totalIgst = BigDecimal.ZERO;
         BigDecimal totalTax = BigDecimal.ZERO;
         BigDecimal totalInvoiceAmt = BigDecimal.ZERO;
+
+        SystemSettings storeSettings = systemSettingsRepository != null
+                ? systemSettingsRepository.findByStoreId(storeId).orElse(null)
+                : null;
+        String storeStateCode = extractStateCode(storeSettings != null ? storeSettings.getGstNumber() : null);
+        String storeState = storeSettings != null ? normalizeState(storeSettings.getState()) : "";
 
         Map<String, ReportDTO.GstHsnBreakdown> hsnMap = new HashMap<>();
         List<ReportDTO.GstInvoiceItem> invoiceItems = new ArrayList<>();
@@ -391,12 +403,26 @@ public class ReportServiceImpl implements ReportService {
             BigDecimal invTax = o.getTaxAmount() != null ? o.getTaxAmount() : BigDecimal.ZERO;
             BigDecimal invTotal = o.getTotal() != null ? o.getTotal() : BigDecimal.ZERO;
 
+            boolean isInterState = isInterStateOrder(storeStateCode, storeState, o.getCustomer());
+            BigDecimal invCgst;
+            BigDecimal invSgst;
+            BigDecimal invIgst;
+            if (isInterState) {
+                invCgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                invSgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                invIgst = invTax;
+            } else {
+                invCgst = invTax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+                invSgst = invTax.subtract(invCgst);
+                invIgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
+
             totalTaxable = totalTaxable.add(invTaxable);
+            totalCgst = totalCgst.add(invCgst);
+            totalSgst = totalSgst.add(invSgst);
+            totalIgst = totalIgst.add(invIgst);
             totalTax = totalTax.add(invTax);
             totalInvoiceAmt = totalInvoiceAmt.add(invTotal);
-
-            BigDecimal invCgst = invTax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
-            BigDecimal invSgst = invTax.subtract(invCgst);
 
             String gstin = (o.getCustomer() != null && o.getCustomer().getGstNumber() != null)
                     ? o.getCustomer().getGstNumber() : "URP";
@@ -409,7 +435,7 @@ public class ReportServiceImpl implements ReportService {
                     .taxableAmount(invTaxable)
                     .cgstAmount(invCgst)
                     .sgstAmount(invSgst)
-                    .igstAmount(BigDecimal.ZERO)
+                    .igstAmount(invIgst)
                     .totalTax(invTax)
                     .invoiceTotal(invTotal)
                     .build());
@@ -424,8 +450,18 @@ public class ReportServiceImpl implements ReportService {
                     BigDecimal itemTaxable = item.getLineTotal() != null ? item.getLineTotal() : BigDecimal.ZERO;
                     BigDecimal rate = item.getGstRate() != null ? item.getGstRate() : BigDecimal.valueOf(18.0);
                     BigDecimal itemTax = itemTaxable.multiply(rate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                    BigDecimal itemCgst = itemTax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
-                    BigDecimal itemSgst = itemTax.subtract(itemCgst);
+                    BigDecimal itemCgst;
+                    BigDecimal itemSgst;
+                    BigDecimal itemIgst;
+                    if (isInterState) {
+                        itemCgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                        itemSgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                        itemIgst = itemTax;
+                    } else {
+                        itemCgst = itemTax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+                        itemSgst = itemTax.subtract(itemCgst);
+                        itemIgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    }
 
                     hsnMap.compute(hsn, (k, existing) -> {
                         if (existing == null) {
@@ -436,13 +472,14 @@ public class ReportServiceImpl implements ReportService {
                                     .taxableAmount(itemTaxable)
                                     .cgstAmount(itemCgst)
                                     .sgstAmount(itemSgst)
-                                    .igstAmount(BigDecimal.ZERO)
+                                    .igstAmount(itemIgst)
                                     .totalTax(itemTax)
                                     .build();
                         } else {
                             existing.setTaxableAmount(existing.getTaxableAmount().add(itemTaxable));
                             existing.setCgstAmount(existing.getCgstAmount().add(itemCgst));
                             existing.setSgstAmount(existing.getSgstAmount().add(itemSgst));
+                            existing.setIgstAmount(existing.getIgstAmount().add(itemIgst));
                             existing.setTotalTax(existing.getTotalTax().add(itemTax));
                             return existing;
                         }
@@ -451,20 +488,40 @@ public class ReportServiceImpl implements ReportService {
             }
         }
 
-        BigDecimal totalCgst = totalTax.divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
-        BigDecimal totalSgst = totalTax.subtract(totalCgst);
-
         return ReportDTO.GstTaxSummaryReport.builder()
                 .totalTaxableAmount(totalTaxable)
                 .totalCgst(totalCgst)
                 .totalSgst(totalSgst)
-                .totalIgst(BigDecimal.ZERO)
+                .totalIgst(totalIgst)
                 .totalTax(totalTax)
                 .totalInvoiceAmount(totalInvoiceAmt)
                 .totalInvoices(orders.size())
                 .hsnBreakdowns(new ArrayList<>(hsnMap.values()))
                 .invoices(invoiceItems)
                 .build();
+    }
+
+    private String extractStateCode(String gstin) {
+        if (gstin == null) return "";
+        String trimmed = gstin.trim();
+        return trimmed.length() >= 2 ? trimmed.substring(0, 2) : "";
+    }
+
+    private String normalizeState(String state) {
+        return state == null ? "" : state.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isInterStateOrder(String storeStateCode, String storeState, Customer customer) {
+        if (customer == null) return false;
+        String custStateCode = extractStateCode(customer.getGstNumber());
+        String custState = normalizeState(customer.getState());
+        if (!storeStateCode.isEmpty() && !custStateCode.isEmpty()) {
+            return !storeStateCode.equalsIgnoreCase(custStateCode);
+        }
+        if (!storeState.isEmpty() && !custState.isEmpty()) {
+            return !storeState.equalsIgnoreCase(custState);
+        }
+        return false;
     }
 
     @Override
@@ -476,7 +533,7 @@ public class ReportServiceImpl implements ReportService {
             try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 Sheet sheet = workbook.createSheet("GST_Tax_Summary");
                 Row header = sheet.createRow(0);
-                String[] columns = {"Invoice No", "Date", "Customer Name", "GSTIN", "Taxable (INR)", "CGST (INR)", "SGST (INR)", "Total Tax (INR)", "Invoice Total (INR)"};
+                String[] columns = {"Invoice No", "Date", "Customer Name", "GSTIN", "Taxable (INR)", "CGST (INR)", "SGST (INR)", "IGST (INR)", "Total Tax (INR)", "Invoice Total (INR)"};
                 for (int i = 0; i < columns.length; i++) {
                     Cell cell = header.createCell(i);
                     cell.setCellValue(columns[i]);
@@ -492,8 +549,9 @@ public class ReportServiceImpl implements ReportService {
                     row.createCell(4).setCellValue(item.getTaxableAmount() != null ? item.getTaxableAmount().doubleValue() : 0.0);
                     row.createCell(5).setCellValue(item.getCgstAmount() != null ? item.getCgstAmount().doubleValue() : 0.0);
                     row.createCell(6).setCellValue(item.getSgstAmount() != null ? item.getSgstAmount().doubleValue() : 0.0);
-                    row.createCell(7).setCellValue(item.getTotalTax() != null ? item.getTotalTax().doubleValue() : 0.0);
-                    row.createCell(8).setCellValue(item.getInvoiceTotal() != null ? item.getInvoiceTotal().doubleValue() : 0.0);
+                    row.createCell(7).setCellValue(item.getIgstAmount() != null ? item.getIgstAmount().doubleValue() : 0.0);
+                    row.createCell(8).setCellValue(item.getTotalTax() != null ? item.getTotalTax().doubleValue() : 0.0);
+                    row.createCell(9).setCellValue(item.getInvoiceTotal() != null ? item.getInvoiceTotal().doubleValue() : 0.0);
                 }
 
                 for (int i = 0; i < columns.length; i++) {
@@ -507,7 +565,7 @@ public class ReportServiceImpl implements ReportService {
             }
         } else {
             StringBuilder sb = new StringBuilder();
-            sb.append("Invoice No,Date,Customer Name,GSTIN,Taxable (INR),CGST (INR),SGST (INR),Total Tax (INR),Invoice Total (INR)\r\n");
+            sb.append("Invoice No,Date,Customer Name,GSTIN,Taxable (INR),CGST (INR),SGST (INR),IGST (INR),Total Tax (INR),Invoice Total (INR)\r\n");
             for (ReportDTO.GstInvoiceItem item : report.getInvoices()) {
                 sb.append(escapeCsv(CsvFormulaSanitizer.sanitize(item.getInvoiceNumber()))).append(",")
                         .append(escapeCsv(CsvFormulaSanitizer.sanitize(item.getInvoiceDate()))).append(",")
@@ -516,6 +574,7 @@ public class ReportServiceImpl implements ReportService {
                         .append(item.getTaxableAmount()).append(",")
                         .append(item.getCgstAmount()).append(",")
                         .append(item.getSgstAmount()).append(",")
+                        .append(item.getIgstAmount()).append(",")
                         .append(item.getTotalTax()).append(",")
                         .append(item.getInvoiceTotal()).append("\r\n");
             }
@@ -540,8 +599,6 @@ public class ReportServiceImpl implements ReportService {
         List<Order> allOrders = orderRepository.findByStoreId(storeId).stream()
                 .filter(o -> o.getStatus() != Order.OrderStatus.CANCELLED)
                 .toList();
-
-        List<Payment> allPayments = paymentRepository.findByStoreId(storeId);
 
         BigDecimal grandTotalOutstanding = BigDecimal.ZERO;
         BigDecimal grandB0To30 = BigDecimal.ZERO;
@@ -787,17 +844,18 @@ public class ReportServiceImpl implements ReportService {
                     int qty = oi.getQuantity() != null ? oi.getQuantity() : 1;
                     BigDecimal rev = oi.getLineTotal() != null ? oi.getLineTotal() : BigDecimal.ZERO;
 
-                    BigDecimal costPerUnit = (oi.getProduct() != null && oi.getProduct().getPurchasePrice() != null)
-                            ? oi.getProduct().getPurchasePrice()
-                            : rev.multiply(BigDecimal.valueOf(0.70)).divide(BigDecimal.valueOf(Math.max(qty, 1)), 2, RoundingMode.HALF_UP);
-                    BigDecimal totalCost = costPerUnit.multiply(BigDecimal.valueOf(qty));
+                    BigDecimal unitPurchasePrice = (oi.getProduct() != null) ? oi.getProduct().getPurchasePrice() : null;
+                    boolean hasCost = unitPurchasePrice != null;
+                    BigDecimal totalCost = hasCost ? unitPurchasePrice.multiply(BigDecimal.valueOf(qty)) : BigDecimal.ZERO;
+                    BigDecimal knownCostRev = hasCost ? rev : BigDecimal.ZERO;
 
                     brandMap.compute(brandName, (k, agg) -> {
                         if (agg == null) {
-                            return new BrandAggregator(brandId, k, qty, rev, totalCost);
+                            return new BrandAggregator(brandId, k, qty, rev, knownCostRev, totalCost);
                         } else {
                             agg.unitsSold += qty;
                             agg.revenue = agg.revenue.add(rev);
+                            agg.knownCostRevenue = agg.knownCostRevenue.add(knownCostRev);
                             agg.cost = agg.cost.add(totalCost);
                             return agg;
                         }
@@ -807,16 +865,18 @@ public class ReportServiceImpl implements ReportService {
         }
 
         BigDecimal grandRev = BigDecimal.ZERO;
+        BigDecimal grandKnownCostRev = BigDecimal.ZERO;
         BigDecimal grandCost = BigDecimal.ZERO;
         List<ReportDTO.BrandMarginItem> items = new ArrayList<>();
 
         for (BrandAggregator agg : brandMap.values()) {
-            BigDecimal margin = agg.revenue.subtract(agg.cost);
-            BigDecimal marginPct = agg.revenue.compareTo(BigDecimal.ZERO) > 0
-                    ? margin.multiply(BigDecimal.valueOf(100)).divide(agg.revenue, 2, RoundingMode.HALF_UP)
+            BigDecimal margin = agg.knownCostRevenue.subtract(agg.cost);
+            BigDecimal marginPct = agg.knownCostRevenue.compareTo(BigDecimal.ZERO) > 0
+                    ? margin.multiply(BigDecimal.valueOf(100)).divide(agg.knownCostRevenue, 2, RoundingMode.HALF_UP)
                     : BigDecimal.ZERO;
 
             grandRev = grandRev.add(agg.revenue);
+            grandKnownCostRev = grandKnownCostRev.add(agg.knownCostRevenue);
             grandCost = grandCost.add(agg.cost);
 
             items.add(ReportDTO.BrandMarginItem.builder()
@@ -832,9 +892,9 @@ public class ReportServiceImpl implements ReportService {
 
         items.sort(Comparator.comparing(ReportDTO.BrandMarginItem::getGrossMargin).reversed());
 
-        BigDecimal grandMargin = grandRev.subtract(grandCost);
-        BigDecimal grandPct = grandRev.compareTo(BigDecimal.ZERO) > 0
-                ? grandMargin.multiply(BigDecimal.valueOf(100)).divide(grandRev, 2, RoundingMode.HALF_UP)
+        BigDecimal grandMargin = grandKnownCostRev.subtract(grandCost);
+        BigDecimal grandPct = grandKnownCostRev.compareTo(BigDecimal.ZERO) > 0
+                ? grandMargin.multiply(BigDecimal.valueOf(100)).divide(grandKnownCostRev, 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
         return ReportDTO.BrandMarginReport.builder()
@@ -851,13 +911,15 @@ public class ReportServiceImpl implements ReportService {
         String brandName;
         long unitsSold;
         BigDecimal revenue;
+        BigDecimal knownCostRevenue;
         BigDecimal cost;
 
-        BrandAggregator(Long brandId, String brandName, long unitsSold, BigDecimal revenue, BigDecimal cost) {
+        BrandAggregator(Long brandId, String brandName, long unitsSold, BigDecimal revenue, BigDecimal knownCostRevenue, BigDecimal cost) {
             this.brandId = brandId;
             this.brandName = brandName;
             this.unitsSold = unitsSold;
             this.revenue = revenue;
+            this.knownCostRevenue = knownCostRevenue;
             this.cost = cost;
         }
     }

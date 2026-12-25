@@ -154,7 +154,8 @@ public class BackToBackPoServiceImpl implements BackToBackPoService {
     @Override
     @Transactional
     public List<PurchaseOrderDTO> generatePurchaseOrders(Long quotationId, GenerateBackToBackPoRequestDTO request) {
-        Quotation quotation = quotationRepository.findById(quotationId)
+        Long storeId = TenantContext.requireStoreId();
+        Quotation quotation = quotationRepository.findByIdAndStoreId(quotationId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + quotationId));
 
         List<PurchaseOrderDTO> createdOrders = new ArrayList<>();

@@ -197,6 +197,11 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
       const services = typeof apiOrServices?.create === 'function'
         ? { quotationService: apiOrServices }
         : (apiOrServices || {});
+      if (this._syncInFlight) {
+        return this._syncInFlight;
+      }
+
+      const runSync = async () => {
       const {
         quotationService,
         customerService,
@@ -332,6 +337,11 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
 
             const orderKey = `offline-ord-${item.localId}`;
             const createdOrder = await orderService.create(orderPayload, orderKey);
+            if (createdOrder?.id) {
+              item.remoteOrderId = createdOrder.id;
+              item.remoteOrderNumber = createdOrder.orderNumber;
+              await storage.setItem(OFFLINE_STORAGE_KEYS.QUEUE, JSON.stringify(queue));
+            }
             const apiPaymentMethod = mapQuickSalePaymentMethod(salePaymentMode);
             if (apiPaymentMethod && createdOrder?.id && paymentService && typeof paymentService.create === 'function') {
               const balanceCap = Number(createdOrder.balanceAmount ?? createdOrder.total ?? item.total ?? 0);
@@ -387,7 +397,8 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
               }))
             };
 
-            const created = await quotationService.create(payload);
+            const quotationKey = `offline-qtn-${item.localId}`;
+            const created = await quotationService.create(payload, quotationKey);
             item.syncStatus = 'SYNCED';
             item.remoteQuotationId = created.id;
             item.remoteQuotationNumber = created.quotationNumber;
@@ -397,8 +408,16 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
             results.push({ localId: item.localId, success: true, remoteId: created.id, type: 'QUOTATION' });
           }
         } catch (err) {
+          const status = err?.response?.status;
           const message = err?.response?.data?.message || err?.message || 'Sync failed due to network or server error';
-          const isConflict = err?.response?.status === 409;
+          if (status === 401) {
+            item.syncStatus = 'PENDING_SYNC';
+            item.syncError = 'Session expired. Sign in again to resume sync.';
+            failedCount++;
+            results.push({ localId: item.localId, success: false, error: item.syncError, status: 'AUTH_REQUIRED' });
+            break;
+          }
+          const isConflict = status === 409;
           item.retryCount = (item.retryCount || 0) + 1;
           if (isConflict) {
             item.syncStatus = 'CONFLICT';
@@ -425,6 +444,12 @@ export const createOfflineSyncManager = (storage = AsyncStorage) => {
         failed: failedCount,
         results
       };
+      };
+
+      this._syncInFlight = runSync().finally(() => {
+        this._syncInFlight = null;
+      });
+      return this._syncInFlight;
     },
 
     subscribe(listener) {

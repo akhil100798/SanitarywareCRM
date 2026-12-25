@@ -43,12 +43,19 @@ public class ProductionConfigurationValidator {
     @Value("${spring.datasource.url}")
     private String databaseUrl;
 
+    @Value("${app.storage.provider:}")
+    private String storageProvider;
+
     @PostConstruct
     public void validate() {
         validateDatabasePassword(databasePassword);
         validateJwtSecret(jwtSecret);
         validateCorsOrigins(corsAllowedOrigins);
         validateDatabaseUrl(databaseUrl);
+        if (storageProvider == null || storageProvider.trim().isEmpty()
+                || "local".equalsIgnoreCase(storageProvider.trim())) {
+            log.warn("Production STORAGE_PROVIDER is unset or 'local' (ephemeral filesystem). Configure STORAGE_PROVIDER=r2 for durable media storage.");
+        }
         log.info("Production security configuration validated successfully.");
     }
 
@@ -62,7 +69,7 @@ public class ProductionConfigurationValidator {
                 || normalized.contains("placeholder")
                 || normalized.contains("changeme")
                 || normalized.contains("change-me")) {
-            throw new IllegalStateException("Production DATABASE_PASSWORD cannot use default or placeholder credentials: " + password);
+            throw new IllegalStateException("Production DATABASE_PASSWORD cannot use default or placeholder credentials.");
         }
         if (password.length() < 8) {
             throw new IllegalStateException("Production DATABASE_PASSWORD must be at least 8 characters long.");

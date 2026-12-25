@@ -32,13 +32,38 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { colors, spacing } from '../theme/colors';
 import { offlineSyncManager } from '../utils/offlineSyncManager';
+import appConfig from '../../app.json';
 
-const APP_VERSION = 'v2.0.0-swiss';
+const APP_VERSION = appConfig?.expo?.version ? `v${appConfig.expo.version}` : 'v0.1.0';
 
 const ProfileSettingsScreen = ({ navigation }) => {
   const { user, logout } = useAuth();
   const { colors: themeColors, isDark, toggleTheme } = useTheme();
   const [pendingQueueCount, setPendingQueueCount] = useState(0);
+  const [apiHealth, setApiHealth] = useState('checking');
+
+  useEffect(() => {
+    let mounted = true;
+    const controller = typeof globalThis.AbortController === 'function'
+      ? new globalThis.AbortController()
+      : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+    fetch(`${API_BASE_URL}/health`, controller ? { signal: controller.signal } : undefined)
+      .then((res) => {
+        if (mounted) setApiHealth(res.ok ? 'up' : 'down');
+      })
+      .catch(() => {
+        if (mounted) setApiHealth('down');
+      })
+      .finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+    return () => {
+      mounted = false;
+      if (timer) clearTimeout(timer);
+      if (controller) controller.abort();
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -192,9 +217,34 @@ const ProfileSettingsScreen = ({ navigation }) => {
               <Text style={[styles.cardSectionTitle, { color: themeColors.text }]}>API Connection Status</Text>
               <Text style={[styles.cardSectionSub, { color: themeColors.muted }]}>Active REST endpoint gateway</Text>
             </View>
-            <View style={[styles.connectedBadge, isDark && { backgroundColor: 'rgba(16,185,129,0.16)', borderColor: 'rgba(16,185,129,0.4)' }]}>
-              <CheckCircle2 color={themeColors.success || colors.success} size={12} />
-              <Text style={[styles.connectedBadgeText, { color: themeColors.success || colors.success }]}>Active</Text>
+            <View style={[
+              styles.connectedBadge,
+              apiHealth === 'down' && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+              apiHealth === 'checking' && { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' },
+              apiHealth === 'up' && isDark && { backgroundColor: 'rgba(16,185,129,0.16)', borderColor: 'rgba(16,185,129,0.4)' }
+            ]}>
+              <CheckCircle2
+                color={
+                  apiHealth === 'up'
+                    ? (themeColors.success || colors.success)
+                    : apiHealth === 'down'
+                      ? '#DC2626'
+                      : themeColors.muted
+                }
+                size={12}
+              />
+              <Text style={[
+                styles.connectedBadgeText,
+                {
+                  color: apiHealth === 'up'
+                    ? (themeColors.success || colors.success)
+                    : apiHealth === 'down'
+                      ? '#DC2626'
+                      : themeColors.muted
+                }
+              ]}>
+                {apiHealth === 'up' ? 'UP' : apiHealth === 'down' ? 'DOWN' : 'Checking...'}
+              </Text>
             </View>
           </View>
 

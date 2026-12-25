@@ -165,10 +165,14 @@ const OrderFormPage = () => {
     };
 
     const calculateTotals = () => {
-        const subtotal = formData.items.reduce((sum, item) => sum + (item.lineTotal || 0), 0);
-        const taxAmount = (subtotal * formData.taxPercentage) / 100;
-        const total = subtotal + taxAmount + (parseFloat(formData.shippingCharge) || 0) - formData.discount;
-        setTotals({ subtotal, taxAmount, total });
+        const subtotal = formData.items.reduce((sum, item) => sum + (Number(item.lineTotal) || 0), 0);
+        const taxRate = Number(formData.taxPercentage) || 0;
+        const taxAmount = Math.round(((subtotal * taxRate) / 100) * 100) / 100;
+        const shipping = parseFloat(formData.shippingCharge) || 0;
+        const discount = Number(formData.discount) || 0;
+        const rawTotal = subtotal + taxAmount + shipping - discount;
+        const total = Math.max(0, Math.round(rawTotal * 100) / 100);
+        setTotals({ subtotal: Math.round(subtotal * 100) / 100, taxAmount, total });
     };
 
     const addItem = () => {
@@ -325,6 +329,13 @@ const OrderFormPage = () => {
                 toast.error('Discount percentage must be between 0 and 100');
                 return;
             }
+        }
+
+        const discountVal = Number(formData.discount) || 0;
+        const maxDiscount = (Number(totals.subtotal) || 0) + (Number(totals.taxAmount) || 0) + (parseFloat(formData.shippingCharge) || 0);
+        if (discountVal > maxDiscount + 0.009) {
+            toast.error('Discount cannot exceed order subtotal, tax, and shipping');
+            return;
         }
 
         if (!isEditMode && settlementMode === 'PARTIAL') {

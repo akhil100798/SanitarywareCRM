@@ -358,6 +358,6 @@ public class ReminderAutomationServiceImpl implements ReminderAutomationService 
         if (storeId != null) {
             return systemSettingsRepository.findByStoreId(storeId).orElse(null);
         }
-        return systemSettingsRepository.findTopByOrderByIdAsc();
+        return null;
     }
 }

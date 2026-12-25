@@ -143,12 +143,17 @@ export const authService = {
         const userStr = sessionStorage.getItem('user');
         if (!userStr) return null;
 
-        const user = JSON.parse(userStr) as AuthUserSession;
-        const safeUser = withoutToken(user);
-        if (user?.token) {
-            sessionStorage.setItem('user', JSON.stringify(safeUser));
+        try {
+            const user = JSON.parse(userStr) as AuthUserSession;
+            const safeUser = withoutToken(user);
+            if (user?.token) {
+                sessionStorage.setItem('user', JSON.stringify(safeUser));
+            }
+            return safeUser;
+        } catch {
+            clearSession();
+            return null;
         }
-        return safeUser;
     },
 
     isAuthenticated: (): boolean => !!sessionStorage.getItem('token'),

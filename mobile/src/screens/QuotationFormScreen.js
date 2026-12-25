@@ -11,6 +11,9 @@ import FormErrorBanner from '../components/FormErrorBanner';
 import OfflineSyncBanner from '../components/OfflineSyncBanner';
 import PrimaryActionBar from '../components/PrimaryActionBar';
 import Screen from '../components/Screen';
+import { ErrorView } from '../components/StateViews';
+import { useAuth } from '../context/AuthContext';
+import { canAddToQuotation } from '../utils/roleAccess';
 import { colors } from '../theme/colors';
 import { buildQuotationPayload, calculateLineTotal, calculateQuotationTotals } from '../utils/quotationTotals';
 import { addDaysIso, formatMoney, todayIso } from '../utils/formatters';
@@ -39,6 +42,8 @@ const validateForm = (form) => {
 };
 
 const QuotationFormScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const canEditQuotations = canAddToQuotation(user?.role);
   const { customerId, customerName, selectedProduct } = route.params || {};
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -173,6 +178,15 @@ const QuotationFormScreen = ({ route, navigation }) => {
       setSaving(false);
     }
   };
+
+  if (!canEditQuotations) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title="New Quotation" onBack={() => navigation.goBack()} />
+        <ErrorView message="You do not have permission to create quotations." />
+      </Screen>
+    );
+  }
 
   return (
     <Screen padded={false}>

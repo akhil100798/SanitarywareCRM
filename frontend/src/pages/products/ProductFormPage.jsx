@@ -190,11 +190,15 @@ const ProductFormPage = () => {
         return true;
     };
 
+    const submittingRef = useRef(false);
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submittingRef.current) return;
         if (!validateForm()) return;
 
         try {
+            submittingRef.current = true;
             setSaving(true);
             const payload = {
                 ...formData,
@@ -250,6 +254,7 @@ const ProductFormPage = () => {
                 toast.error(error.response.data?.message || 'Something went wrong while saving product.');
             }
         } finally {
+            submittingRef.current = false;
             setSaving(false);
         }
     };
@@ -272,7 +277,12 @@ const ProductFormPage = () => {
         }
 
         setSelectedImageFile(file);
-        setImagePreviewUrl(URL.createObjectURL(file));
+        setImagePreviewUrl((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                URL.revokeObjectURL(prev);
+            }
+            return URL.createObjectURL(file);
+        });
     };
 
     const handleUploadImage = async () => {
@@ -282,7 +292,12 @@ const ProductFormPage = () => {
             await productService.uploadImage(id, selectedImageFile, isImagePrimary, Number(imageDisplayOrder || 0));
             toast.success('Image uploaded successfully');
             setSelectedImageFile(null);
-            setImagePreviewUrl('');
+            setImagePreviewUrl((prev) => {
+                if (prev && prev.startsWith('blob:')) {
+                    URL.revokeObjectURL(prev);
+                }
+                return '';
+            });
             setIsImagePrimary(false);
             setImageDisplayOrder(0);
             if (fileInputRef.current) fileInputRef.current.value = '';

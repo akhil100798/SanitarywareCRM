@@ -16,7 +16,9 @@ import DetailSection from '../components/DetailSection';
 import FormErrorBanner from '../components/FormErrorBanner';
 import PrimaryActionBar from '../components/PrimaryActionBar';
 import Screen from '../components/Screen';
-import { LoadingView } from '../components/StateViews';
+import { LoadingView, ErrorView } from '../components/StateViews';
+import { useAuth } from '../context/AuthContext';
+import { canCreateListResource } from '../utils/roleAccess';
 import { colors } from '../theme/colors';
 import { addDaysIso, formatMoney, todayIso } from '../utils/formatters';
 import { calculateLineTotal, calculateQuotationTotals } from '../utils/quotationTotals';
@@ -49,6 +51,8 @@ const validateOrder = (form) => {
 };
 
 const OrderFormScreen = ({ route, navigation }) => {
+  const { user } = useAuth();
+  const canManageOrders = canCreateListResource(user?.role, 'orders');
   const { customerId: initialCustomerId, customerName: initialCustomerName, selectedProduct, id: orderId } =
     route.params || {};
 
@@ -236,6 +240,15 @@ const OrderFormScreen = ({ route, navigation }) => {
       setSaving(false);
     }
   };
+
+  if (!canManageOrders) {
+    return (
+      <Screen padded={false}>
+        <AppHeader title={isEditing ? 'Edit Order' : 'New Order'} onBack={() => navigation.goBack()} />
+        <ErrorView message="You do not have permission to create or edit orders." />
+      </Screen>
+    );
+  }
 
   if (loading) return <LoadingView label="Loading order details..." />;
 

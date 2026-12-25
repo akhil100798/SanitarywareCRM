@@ -347,8 +347,8 @@ class MultiTenantIsolationIntegrationTest {
                 .andExpect(status().isNotFound());
 
         JsonNode rule = ownerBRule(ownerB.token(), dataB.discountRuleId());
-        String rulesA = getBody(token, "/api/discount-rules");
-        assertThat(rulesA).doesNotContain(String.valueOf(dataB.discountRuleId()));
+        JsonNode rulesA = getJson(token, "/api/discount-rules");
+        assertThat(rulesA).noneMatch(node -> node.path("id").asLong() == dataB.discountRuleId());
         mockMvc.perform(get("/api/discount-rules/" + dataB.discountRuleId()).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
         mockMvc.perform(put("/api/discount-rules/" + dataB.discountRuleId())
