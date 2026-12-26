@@ -6,6 +6,7 @@ import {
     PlusCircle,
     Power,
     RefreshCw,
+    Search,
     UserPlus,
     Users,
     X,
@@ -61,6 +62,7 @@ const PlatformStoresPage: React.FC = () => {
     const [stores, setStores] = useState<PlatformStoreDTO[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [loadError, setLoadError] = useState<string>('');
+    const [searchQuery, setSearchQuery] = useState<string>('');
     const [creating, setCreating] = useState<boolean>(false);
     const [togglingId, setTogglingId] = useState<number | null>(null);
     const [createForm, setCreateForm] = useState<CreatePlatformStoreRequestDTO>(initialCreateForm);
@@ -104,6 +106,17 @@ const PlatformStoresPage: React.FC = () => {
         const users = stores.reduce((sum, s) => sum + Number(s.userCount ?? 0), 0);
         return { total, active, suspended, users };
     }, [stores]);
+
+    const filteredStores = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return stores;
+        return stores.filter((s) =>
+            (s.name ?? '').toLowerCase().includes(q)
+            || (s.code ?? '').toLowerCase().includes(q)
+            || (s.contactEmail ?? '').toLowerCase().includes(q)
+            || (s.gstNumber ?? '').toLowerCase().includes(q)
+        );
+    }, [stores, searchQuery]);
 
     const handleCreateStore = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -462,14 +475,35 @@ const PlatformStoresPage: React.FC = () => {
 
             {/* Stores Table */}
             <section className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-200">
                     <div className="flex items-center gap-2">
                         <Building2 size={18} className="text-[#0F766E]" aria-hidden="true" />
                         <h2 className="text-base font-bold text-slate-900">Tenant Stores</h2>
+                        <span className="text-xs font-semibold text-slate-500 tabular-nums ml-1">
+                            ({filteredStores.length} of {stores.length})
+                        </span>
                     </div>
-                    <span className="text-xs font-semibold text-slate-500 tabular-nums">
-                        {stores.length} {stores.length === 1 ? 'store' : 'stores'}
-                    </span>
+                    <div className="relative w-full sm:w-72">
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            aria-label="Search tenant stores"
+                            placeholder="Search by name, code, or email..."
+                            className="w-full pl-9 pr-8 py-1.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery('')}
+                                aria-label="Clear store search"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            >
+                                <X size={14} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 {loadError && !loading && (
@@ -487,11 +521,13 @@ const PlatformStoresPage: React.FC = () => {
 
                 {loading ? (
                     <TableSkeleton asTableRows={false} rows={4} label="Loading tenant stores..." />
-                ) : !loadError && stores.length === 0 ? (
+                ) : !loadError && filteredStores.length === 0 ? (
                     <EmptyState
                         icon={Building2}
-                        title="No stores found"
-                        description="Use the onboarding form above to provision your first tenant store."
+                        title={searchQuery ? 'No matching stores' : 'No stores found'}
+                        description={searchQuery
+                            ? 'No tenant stores matched your search query.'
+                            : 'Use the onboarding form above to provision your first tenant store.'}
                     />
                 ) : !loadError ? (
                     <div className="overflow-x-auto">
@@ -508,7 +544,7 @@ const PlatformStoresPage: React.FC = () => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {stores.map((store) => {
+                                {filteredStores.map((store) => {
                                     const active = Boolean(store.isActive);
                                     const isToggling = togglingId === store.id;
                                     return (

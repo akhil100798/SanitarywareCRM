@@ -112,7 +112,7 @@ const OrderFormPage = () => {
                 productService.getAll({ isActive: true, size: 100 })
             ]);
             setCustomers(custRes.data);
-            setProducts(prodRes.data?.content || prodRes.data || []);
+            handleProductsUpdate(prodRes.data?.content || prodRes.data || []);
         } catch (error) {
             toast.error('Failed to load customers or products');
         }
@@ -137,6 +137,7 @@ const OrderFormPage = () => {
                         barcode: item.barcode,
                         hsnCode: item.hsnCode,
                         gstRate: item.gstRate,
+                        stockQuantity: item.stockQuantity,
                     }));
                 if (lineProducts.length > 0) {
                     handleProductsUpdate(lineProducts);

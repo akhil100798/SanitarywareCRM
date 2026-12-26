@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, Truck, X } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Truck, X, AlertCircle, RotateCcw } from 'lucide-react';
 import purchaseOrderService from '../../services/purchaseOrderService';
 import toast from 'react-hot-toast';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
@@ -11,6 +11,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 const PurchaseOrderListPage = () => {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedDistributor, setSelectedDistributor] = useState('');
     const [receivingOrder, setReceivingOrder] = useState(null);
@@ -27,11 +28,15 @@ const PurchaseOrderListPage = () => {
     const fetchOrders = async () => {
         try {
             setLoading(true);
+            setError(null);
             const response = await purchaseOrderService.getAllPurchaseOrders(0, 100);
             setOrders(response.content || response || []);
-        } catch (error) {
-            toast.error('Failed to fetch purchase orders');
-            console.error(error);
+        } catch (err) {
+            const message = err.response?.data?.message || 'Failed to fetch purchase orders. Please try again.';
+            setError(message);
+            setOrders([]);
+            toast.error(message);
+            console.error(err);
         } finally {
             setLoading(false);
         }
@@ -159,6 +164,23 @@ const PurchaseOrderListPage = () => {
                         <tbody className="divide-y divide-slate-100">
                             {loading ? (
                                 <TableSkeleton rows={5} columns={6} label="Loading purchase orders..." />
+                            ) : error ? (
+                                <tr>
+                                    <td colSpan="6" className="px-6 py-12 text-center">
+                                        <div role="alert" className="flex flex-col items-center justify-center space-y-3">
+                                            <AlertCircle className="w-8 h-8 text-rose-500" aria-hidden="true" />
+                                            <div className="text-sm font-semibold text-slate-800">{error}</div>
+                                            <button
+                                                type="button"
+                                                onClick={fetchOrders}
+                                                className="btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5"
+                                            >
+                                                <RotateCcw size={14} aria-hidden="true" />
+                                                <span>Retry</span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
                             ) : filteredOrders.length === 0 ? (
                                 <tr>
                                     <td colSpan="6">

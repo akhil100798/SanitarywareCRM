@@ -60,6 +60,7 @@ public class DistributorServiceImpl implements DistributorService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DistributorDTO getDistributorById(Long id) {
         Long storeId = TenantContext.requireStoreId();
         Distributor distributor = distributorRepository.findByIdAndStoreId(id, storeId)
@@ -68,6 +69,7 @@ public class DistributorServiceImpl implements DistributorService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<DistributorDTO> getAllDistributors(Pageable pageable, String search) {
         Long storeId = TenantContext.requireStoreId();
         Page<Distributor> distributors;
@@ -82,6 +84,7 @@ public class DistributorServiceImpl implements DistributorService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DistributorDTO> getAllActiveDistributors() {
         Long storeId = TenantContext.requireStoreId();
         return distributorRepository.findByStoreIdAndIsActiveTrue(storeId).stream()

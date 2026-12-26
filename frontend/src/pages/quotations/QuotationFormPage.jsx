@@ -132,7 +132,7 @@ const QuotationFormPage = () => {
             .catch((error) => toast.error(error.response?.data?.message || 'Could not load customers. Please refresh and try again.'));
 
         productService.getAll({ isActive: true, isAvailable: true, size: 25 })
-            .then((response) => setProducts(response.data?.content || response.data || []))
+            .then((response) => handleProductsUpdate(response.data?.content || response.data || []))
             .catch((error) => toast.error(error.response?.data?.message || 'Could not load products. Please refresh and try again.'));
     };
 

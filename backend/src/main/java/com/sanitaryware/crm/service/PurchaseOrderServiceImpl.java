@@ -189,6 +189,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PurchaseOrderDTO getPurchaseOrderById(Long id) {
         Long storeId = TenantContext.requireStoreId();
         PurchaseOrder po = purchaseOrderRepository.findByIdAndStoreId(id, storeId)
@@ -197,6 +198,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<PurchaseOrderDTO> getAllPurchaseOrders(Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
         return purchaseOrderRepository.findByStoreId(storeId, pageable).map(purchaseOrderMapper::toDTO);
@@ -329,6 +331,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PurchaseOrderDTO> getPurchaseOrdersByDistributor(Long distributorId) {
         Long storeId = TenantContext.requireStoreId();
         return purchaseOrderRepository.findByStoreIdAndDistributorId(storeId, distributorId).stream()
@@ -337,6 +340,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public byte[] getPurchaseOrderPdf(Long id) {
         Long storeId = TenantContext.requireStoreId();
         PurchaseOrder po = purchaseOrderRepository.findByIdAndStoreId(id, storeId)

@@ -83,6 +83,7 @@ public class OrderMapper {
         dto.setHsnCode(item.getHsnCode() != null ? item.getHsnCode() : item.getProduct().getHsnCode());
         dto.setGstRate(item.getGstRate() != null ? item.getGstRate() : item.getProduct().getGstRate());
         dto.setBinLocation(item.getProduct() != null ? item.getProduct().getBinLocation() : null);
+        dto.setStockQuantity(item.getProduct() != null ? item.getProduct().getStockQuantity() : null);
         dto.setNotes(item.getNotes());
 
         return dto;

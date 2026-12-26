@@ -81,6 +81,7 @@ public class OrderDTO {
         private String hsnCode;
         private BigDecimal gstRate;
         private String binLocation;
+        private Integer stockQuantity;
         private String notes;
     }
 }

@@ -129,6 +129,7 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DistributorPaymentDTO getPaymentById(Long id) {
         Long storeId = TenantContext.requireStoreId();
         DistributorPayment payment = paymentRepository.findByIdAndStoreId(id, storeId)
@@ -137,12 +138,14 @@ public class DistributorPaymentServiceImpl implements DistributorPaymentService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<DistributorPaymentDTO> getAllPayments(Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
         return paymentRepository.findByStoreId(storeId, pageable).map(paymentMapper::toDTO);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DistributorPaymentDTO> getPaymentsByPurchaseOrder(Long purchaseOrderId) {
         Long storeId = TenantContext.requireStoreId();
         return paymentRepository.findByStoreIdAndPurchaseOrderId(storeId, purchaseOrderId).stream()

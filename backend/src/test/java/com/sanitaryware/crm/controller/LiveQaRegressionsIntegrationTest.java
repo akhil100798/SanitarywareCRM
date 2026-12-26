@@ -3,17 +3,24 @@ package com.sanitaryware.crm.controller;
 import com.sanitaryware.crm.entity.Brand;
 import com.sanitaryware.crm.entity.Category;
 import com.sanitaryware.crm.entity.Customer;
+import com.sanitaryware.crm.entity.Distributor;
+import com.sanitaryware.crm.entity.DistributorPayment;
 import com.sanitaryware.crm.entity.Order;
 import com.sanitaryware.crm.entity.Payment;
 import com.sanitaryware.crm.entity.Product;
+import com.sanitaryware.crm.entity.PurchaseOrder;
+import com.sanitaryware.crm.entity.PurchaseOrderItem;
 import com.sanitaryware.crm.entity.Store;
 import com.sanitaryware.crm.entity.User;
 import com.sanitaryware.crm.repository.BrandRepository;
 import com.sanitaryware.crm.repository.CategoryRepository;
 import com.sanitaryware.crm.repository.CustomerRepository;
+import com.sanitaryware.crm.repository.DistributorPaymentRepository;
+import com.sanitaryware.crm.repository.DistributorRepository;
 import com.sanitaryware.crm.repository.OrderRepository;
 import com.sanitaryware.crm.repository.PaymentRepository;
 import com.sanitaryware.crm.repository.ProductRepository;
+import com.sanitaryware.crm.repository.PurchaseOrderRepository;
 import com.sanitaryware.crm.repository.StoreRepository;
 import com.sanitaryware.crm.repository.UserRepository;
 import com.sanitaryware.crm.security.JwtTokenProvider;
@@ -53,6 +60,9 @@ class LiveQaRegressionsIntegrationTest {
     @Autowired private BrandRepository brandRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private ProductRepository productRepository;
+    @Autowired private DistributorRepository distributorRepository;
+    @Autowired private PurchaseOrderRepository purchaseOrderRepository;
+    @Autowired private DistributorPaymentRepository distributorPaymentRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtTokenProvider jwtTokenProvider;
 
@@ -205,5 +215,122 @@ class LiveQaRegressionsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].sku").value("ACT-" + suffix));
+    }
+
+    @Test
+    void purchaseOrdersAndDistributorPaymentsSucceedWithOpenInViewDisabled() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+
+        Store store = new Store();
+        store.setName("QA PO Store " + suffix);
+        store.setCode("qapo-" + suffix);
+        store.setIsActive(true);
+        store = storeRepository.save(store);
+
+        User admin = new User();
+        admin.setStoreId(store.getId());
+        admin.setUsername("qa_po_admin_" + suffix);
+        admin.setEmail("qa_po_admin_" + suffix + "@example.com");
+        admin.setPassword(passwordEncoder.encode("TestPass@123"));
+        admin.setFullName("QA PO Admin");
+        admin.setRole(User.UserRole.ADMIN);
+        admin.setIsActive(true);
+        admin = userRepository.save(admin);
+
+        Brand brand = new Brand();
+        brand.setStoreId(store.getId());
+        brand.setName("QA PO Brand " + suffix);
+        brand.setIsActive(true);
+        brand = brandRepository.save(brand);
+
+        Category category = new Category();
+        category.setStoreId(store.getId());
+        category.setName("QA PO Cat " + suffix);
+        category.setIsActive(true);
+        category = categoryRepository.save(category);
+
+        Product product = new Product();
+        product.setStoreId(store.getId());
+        product.setSku("POSKU-" + suffix);
+        product.setName("QA PO Product " + suffix);
+        product.setBrand(brand);
+        product.setCategory(category);
+        product.setMrp(new BigDecimal("1000.00"));
+        product.setSellingPrice(new BigDecimal("900.00"));
+        product.setPurchasePrice(new BigDecimal("500.00"));
+        product.setStockQuantity(20);
+        product.setIsActive(true);
+        product.setIsAvailable(true);
+        product = productRepository.save(product);
+
+        Distributor distributor = new Distributor();
+        distributor.setStoreId(store.getId());
+        distributor.setName("QA Dist " + suffix);
+        distributor.setPhoneNumber("98765" + String.format("%05d", Math.abs(suffix.hashCode()) % 100000));
+        distributor.setEmail("dist-" + suffix + "@example.com");
+        distributor.setIsActive(true);
+        distributor = distributorRepository.save(distributor);
+
+        PurchaseOrder po = new PurchaseOrder();
+        po.setStoreId(store.getId());
+        po.setPoNumber("PO-QA-" + suffix);
+        po.setDistributor(distributor);
+        po.setOrderDate(LocalDate.now());
+        po.setStatus(PurchaseOrder.POStatus.ORDERED);
+        po.setSubtotal(new BigDecimal("5000.00"));
+        po.setTaxPercentage(new BigDecimal("18.00"));
+        po.setTaxAmount(new BigDecimal("900.00"));
+        po.setTotal(new BigDecimal("5900.00"));
+        po.setPaidAmount(new BigDecimal("1000.00"));
+        po.setBalanceAmount(new BigDecimal("4900.00"));
+
+        PurchaseOrderItem item = new PurchaseOrderItem();
+        item.setPurchaseOrder(po);
+        item.setProduct(product);
+        item.setQuantity(10);
+        item.setUnitCost(new BigDecimal("500.00"));
+        item.setLineTotal(new BigDecimal("5000.00"));
+        po.getItems().add(item);
+        po = purchaseOrderRepository.save(po);
+
+        DistributorPayment dp = new DistributorPayment();
+        dp.setStoreId(store.getId());
+        dp.setDistributor(distributor);
+        dp.setPurchaseOrder(po);
+        dp.setPaidBy(admin);
+        dp.setPaymentNumber("DPAY-QA-" + suffix);
+        dp.setPaymentDate(LocalDate.now());
+        dp.setAmount(new BigDecimal("1000.00"));
+        dp.setPaymentMethod(DistributorPayment.PaymentMethod.UPI);
+        distributorPaymentRepository.save(dp);
+
+        String token = jwtTokenProvider.generateToken(admin.getUsername(), admin.getRole().name(), admin.getStoreId());
+
+        mockMvc.perform(get("/api/purchase-orders")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].poNumber").value("PO-QA-" + suffix))
+                .andExpect(jsonPath("$.content[0].distributorName").value("QA Dist " + suffix))
+                .andExpect(jsonPath("$.content[0].items[0].productName").value("QA PO Product " + suffix));
+
+        mockMvc.perform(get("/api/purchase-orders/" + po.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.poNumber").value("PO-QA-" + suffix))
+                .andExpect(jsonPath("$.distributorName").value("QA Dist " + suffix))
+                .andExpect(jsonPath("$.items[0].productName").value("QA PO Product " + suffix));
+
+        mockMvc.perform(get("/api/purchase-orders/distributor/" + distributor.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].poNumber").value("PO-QA-" + suffix))
+                .andExpect(jsonPath("$[0].distributorName").value("QA Dist " + suffix));
+
+        mockMvc.perform(get("/api/distributor-payments")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].paymentNumber").value("DPAY-QA-" + suffix))
+                .andExpect(jsonPath("$.content[0].distributorName").value("QA Dist " + suffix))
+                .andExpect(jsonPath("$.content[0].poNumber").value("PO-QA-" + suffix));
     }
 }
