@@ -57,6 +57,7 @@ public class PurchaseOrderDTO {
         @DecimalMin(value = "0.0", inclusive = true, message = "Unit cost cannot be negative")
         private BigDecimal unitCost;
         private BigDecimal lineTotal;
+        private Integer stockQuantity;
         private String notes;
     }
 }

@@ -276,7 +276,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new com.sanitaryware.crm.exception.ConflictException("Cannot receive a cancelled Purchase Order");
         }
         if (po.getItems() == null || po.getItems().isEmpty()) {
-            throw new IllegalArgumentException("Cannot receive Purchase Order without line items");
+            throw new com.sanitaryware.crm.exception.BusinessValidationException("Cannot receive Purchase Order without line items");
         }
 
         Map<Long, Integer> incoming = new TreeMap<>();
@@ -286,16 +286,18 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 throw new ResourceNotFoundException("Product reference missing on line item");
             }
             if (item.getQuantity() == null || item.getQuantity() <= 0) {
-                throw new IllegalArgumentException("Invalid quantity for product: " + product.getName());
+                throw new com.sanitaryware.crm.exception.BusinessValidationException("Invalid quantity for product: " + product.getName());
             }
             if (item.getReceivedQuantity() != null && item.getReceivedQuantity() < 0) {
-                throw new IllegalArgumentException("Received quantity cannot be negative for product: " + product.getName());
+                throw new com.sanitaryware.crm.exception.BusinessValidationException("Received quantity cannot be negative for product: " + product.getName());
             }
             int incomingQty = (item.getReceivedQuantity() != null && item.getReceivedQuantity() > 0)
                     ? item.getReceivedQuantity()
                     : item.getQuantity();
             if (incomingQty > item.getQuantity()) {
-                throw new IllegalArgumentException("Received quantity cannot exceed the ordered quantity");
+                throw new com.sanitaryware.crm.exception.BusinessValidationException(
+                        "Received quantity (" + incomingQty + ") cannot exceed ordered quantity ("
+                                + item.getQuantity() + ") for " + product.getName());
             }
             incoming.merge(product.getId(), incomingQty, InventoryService::addQuantities);
             item.setReceivedQuantity(incomingQty);

@@ -55,6 +55,7 @@ public class PurchaseOrderMapper {
         dto.setReceivedQuantity(item.getReceivedQuantity());
         dto.setUnitCost(item.getUnitCost());
         dto.setLineTotal(item.getLineTotal());
+        dto.setStockQuantity(item.getProduct() != null ? item.getProduct().getStockQuantity() : null);
         dto.setNotes(item.getNotes());
         return dto;
     }

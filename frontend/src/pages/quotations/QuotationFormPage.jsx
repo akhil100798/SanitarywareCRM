@@ -152,6 +152,7 @@ const QuotationFormPage = () => {
                         barcode: item.barcode,
                         hsnCode: item.hsnCode,
                         gstRate: item.gstRate,
+                        stockQuantity: item.stockQuantity,
                     }));
                 if (lineProducts.length > 0) {
                     handleProductsUpdate(lineProducts);

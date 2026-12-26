@@ -46,17 +46,17 @@ export const KpiCard: React.FC<KpiCardProps> = ({
 }) => {
     const body = (
         <div
-            className={`bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between transition-all hover:border-teal-300 hover:shadow-sm ${className}`}
+            className={`bg-white border border-slate-200 rounded-xl p-4 xl:p-5 flex flex-col justify-between transition-all hover:border-teal-300 hover:shadow-sm ${className}`}
         >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                    <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 leading-tight">
                         {label}
                     </span>
                     {loading ? (
                         <div className="h-8 w-28 bg-slate-100 animate-pulse rounded-md mt-2" />
                     ) : (
-                        <div className="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums tracking-tight truncate">
+                        <div className="text-xl xl:text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums tracking-tight whitespace-nowrap">
                             {value}
                         </div>
                     )}

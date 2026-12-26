@@ -10,6 +10,8 @@ class PaymentPage {
 
   async recordPayment(amount) {
     await this.page.waitForURL(/\/payments\/new\?orderId=\d+/, { timeout: 15000 });
+    await this.page.locator('[aria-label="Loading order details"]').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+    await this.page.getByText('Balance Due').waitFor({ state: 'visible', timeout: 15000 });
     await this.amountInput.waitFor({ state: 'visible', timeout: 15000 });
     await this.amountInput.fill(amount.toString());
     await this.submitPaymentButton.click();

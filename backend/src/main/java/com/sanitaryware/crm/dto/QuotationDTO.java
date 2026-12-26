@@ -78,6 +78,7 @@ public class QuotationDTO {
         private String barcode;
         private String hsnCode;
         private BigDecimal gstRate;
+        private Integer stockQuantity;
         private String notes;
     }
 }
