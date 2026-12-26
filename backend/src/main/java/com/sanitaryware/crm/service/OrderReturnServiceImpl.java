@@ -193,9 +193,12 @@ public class OrderReturnServiceImpl implements OrderReturnService {
 
         financialConsistency.requireConsistent(order);
 
+        String refundSummary = (refundAmount != null && refundAmount.signum() > 0)
+                ? "refund Rs. " + refundAmount
+                : "balance adjusted (no cash refund)";
         auditService.logEvent("RETURN", "ORDER", order.getId(),
                 "Processed return " + savedReturn.getReturnNumber() + " on order " + order.getOrderNumber()
-                        + ": returned Rs. " + returnedTotal + ", refund Rs. " + refundAmount
+                        + ": returned Rs. " + returnedTotal + ", " + refundSummary
                         + ", new total Rs. " + order.getTotal());
 
         if (storeCacheEvictor != null) {

@@ -116,6 +116,7 @@ const PurchaseOrderFormPage = () => {
                                 gstRate: it.gstRate,
                                 purchasePrice: it.unitCost,
                                 sellingPrice: it.unitCost,
+                                stockQuantity: it.stockQuantity,
                             });
                         }
                     });
@@ -294,6 +295,14 @@ const PurchaseOrderFormPage = () => {
             }
             if (Number(item.unitCost) < 0) {
                 toast.error('Unit cost cannot be negative');
+                return;
+            }
+            if (Number(item.receivedQuantity) < 0) {
+                toast.error('Received quantity cannot be negative');
+                return;
+            }
+            if (Number(item.receivedQuantity) > Number(item.quantity)) {
+                toast.error(`Received quantity (${item.receivedQuantity}) cannot exceed ordered quantity (${item.quantity})${item.productName ? ` for ${item.productName}` : ''}`);
                 return;
             }
         }
@@ -559,11 +568,23 @@ const PurchaseOrderFormPage = () => {
                                                 <input
                                                     type="number"
                                                     min="0"
+                                                    max={item.quantity || undefined}
                                                     disabled={isReceived}
-                                                    className={`w-full p-2 text-sm border rounded outline-none ${Number(item.receivedQuantity) < Number(item.quantity) ? 'border-yellow-400 bg-yellow-50' : 'border-green-400 bg-green-50'}`}
+                                                    className={`w-full p-2 text-sm border rounded outline-none ${
+                                                        Number(item.receivedQuantity) > Number(item.quantity)
+                                                            ? 'border-red-500 bg-red-50 text-red-900'
+                                                            : Number(item.receivedQuantity) < Number(item.quantity)
+                                                                ? 'border-yellow-400 bg-yellow-50'
+                                                                : 'border-green-400 bg-green-50'
+                                                    }`}
                                                     value={item.receivedQuantity}
                                                     onChange={(e) => handleItemChange(index, 'receivedQuantity', parseInt(e.target.value, 10) || 0)}
                                                 />
+                                                {Number(item.receivedQuantity) > Number(item.quantity) && (
+                                                    <p role="alert" className="text-[11px] font-semibold text-red-600 mt-1">
+                                                        Cannot exceed ordered qty ({item.quantity})
+                                                    </p>
+                                                )}
                                             </td>
                                             <td className="px-3 py-3">
                                                 <input
