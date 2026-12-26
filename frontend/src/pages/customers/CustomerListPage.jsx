@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Plus, Search, Edit, Trash2, Mail, Phone, User, MessageCircle,
@@ -30,9 +30,23 @@ const CustomerListPage = () => {
         onEscape: selectedCustomer ? () => setSelectedCustomer(null) : undefined,
     });
 
+    const isFirstSearchRender = useRef(true);
+
     useEffect(() => {
         fetchCustomers(0);
     }, []);
+
+    useEffect(() => {
+        if (isFirstSearchRender.current) {
+            isFirstSearchRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => {
+            setCurrentPage(0);
+            fetchCustomers(0, searchQuery);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
 
     const fetchCustomers = async (pageToFetch = currentPage, queryOverride) => {
         try {

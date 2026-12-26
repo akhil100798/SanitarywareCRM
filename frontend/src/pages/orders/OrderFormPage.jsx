@@ -16,6 +16,7 @@ import discountRuleService from '../../services/discountRuleService';
 import { createPaymentIntentStore } from '../../utils/paymentIntent';
 import { Link } from 'react-router-dom';
 import { applyLineItemDiscountResolutions, resolveLineItemDiscounts } from '../../utils/discountResolution';
+import { formatINR, round2 } from '../../utils/documentTotals';
 
 const OrderFormPage = () => {
     const user = useAuthStore((state) => state.user);
@@ -111,7 +112,14 @@ const OrderFormPage = () => {
                 customerService.getActive(),
                 productService.getAll({ isActive: true, size: 100 })
             ]);
-            setCustomers(custRes.data);
+            const activeCustomers = Array.isArray(custRes.data) ? custRes.data : [];
+            setCustomers(prev => {
+                const map = new Map(prev.map(c => [String(c.id), c]));
+                activeCustomers.forEach(c => {
+                    if (c?.id != null) map.set(String(c.id), c);
+                });
+                return Array.from(map.values());
+            });
             handleProductsUpdate(prodRes.data?.content || prodRes.data || []);
         } catch (error) {
             toast.error('Failed to load customers or products');
@@ -126,6 +134,14 @@ const OrderFormPage = () => {
                 orderService.getReturns(id).catch(() => ({ data: [] }))
             ]);
             const orderData = res.data;
+            if (orderData?.customerId != null) {
+                setCustomers(prev => {
+                    if (prev.some(c => String(c.id) === String(orderData.customerId))) {
+                        return prev;
+                    }
+                    return [...prev, { id: orderData.customerId, name: orderData.customerName || `Customer #${orderData.customerId}` }];
+                });
+            }
             if (Array.isArray(orderData?.items) && orderData.items.length > 0) {
                 const lineProducts = orderData.items
                     .filter((item) => item.productId)
@@ -199,14 +215,14 @@ const OrderFormPage = () => {
     };
 
     const calculateTotals = () => {
-        const subtotal = formData.items.reduce((sum, item) => sum + (Number(item.lineTotal) || 0), 0);
+        const subtotal = round2(formData.items.reduce((sum, item) => sum + round2(item.lineTotal), 0));
         const taxRate = Number(formData.taxPercentage) || 0;
-        const taxAmount = Math.round(((subtotal * taxRate) / 100) * 100) / 100;
+        const taxAmount = round2((subtotal * taxRate) / 100);
         const shipping = parseFloat(formData.shippingCharge) || 0;
         const discount = Number(formData.discount) || 0;
         const rawTotal = subtotal + taxAmount + shipping - discount;
-        const total = Math.max(0, Math.round(rawTotal * 100) / 100);
-        setTotals({ subtotal: Math.round(subtotal * 100) / 100, taxAmount, total });
+        const total = Math.max(0, round2(rawTotal));
+        setTotals({ subtotal, taxAmount, total });
     };
 
     const addItem = () => {
@@ -249,7 +265,7 @@ const OrderFormPage = () => {
         const qty = Number(item.quantity) || 0;
         const price = Number(item.unitPrice) || 0;
         const discountPercentage = Number(item.discountPercentage) || 0;
-        item.lineTotal = price * qty * (1 - discountPercentage / 100);
+        item.lineTotal = round2(price * qty * (1 - discountPercentage / 100));
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
         if (productId) {
@@ -262,8 +278,8 @@ const OrderFormPage = () => {
                         ? line.discountPercentage : data.discountPercent ?? 0;
                     return { ...line, discountPercentage, suggestedDiscountPercent: data.discountPercent ?? 0,
                         maxDiscountPercent: data.maxDiscountPercent, matchedScope: data.matchedScope,
-                        lineTotal: (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0)
-                            * (1 - (Number(discountPercentage) || 0) / 100) };
+                        lineTotal: round2((Number(line.unitPrice) || 0) * (Number(line.quantity) || 0)
+                            * (1 - (Number(discountPercentage) || 0) / 100)) };
                 }) }));
             }).catch(() => {});
         }
@@ -301,7 +317,7 @@ const OrderFormPage = () => {
         const qty = Number(item.quantity) || 0;
         const price = Number(item.unitPrice) || 0;
         const discountPercentage = Number(item.discountPercentage) || 0;
-        item.lineTotal = price * qty * (1 - discountPercentage / 100);
+        item.lineTotal = round2(price * qty * (1 - discountPercentage / 100));
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
     };
@@ -528,6 +544,11 @@ const OrderFormPage = () => {
                                 onChange={(e) => handleCustomerChange(e.target.value)}
                             >
                                 <option value="">Select Customer</option>
+                                {formData.customerId && !customers.some(c => String(c.id) === String(formData.customerId)) && (
+                                    <option value={formData.customerId}>
+                                        {formData.customerName || `Customer #${formData.customerId}`}
+                                    </option>
+                                )}
                                 {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                             </select>
                             {customers.length === 0 && <p className="text-xs text-amber-700">No active customers found. <Link className="font-semibold underline" to="/customers/new">Create a customer</Link>.</p>}
@@ -687,10 +708,19 @@ const OrderFormPage = () => {
                                                         type="number"
                                                         min="1"
                                                         name="quantity"
-                                                        className="w-full p-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal text-center"
+                                                        className={`w-full p-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal text-center ${
+                                                            selectedProd && Number(item.quantity) > Number(selectedProd.stockQuantity ?? 0)
+                                                                ? 'border-amber-400 bg-amber-50'
+                                                                : 'border-slate-200'
+                                                        }`}
                                                         value={item.quantity}
                                                         onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value, 10) || 0)}
                                                     />
+                                                    {selectedProd && Number(item.quantity) > Number(selectedProd.stockQuantity ?? 0) && (
+                                                        <p className="mt-1 text-[10px] font-semibold text-amber-700 text-center">
+                                                            Exceeds stock ({selectedProd.stockQuantity ?? 0})
+                                                        </p>
+                                                    )}
                                                 </td>
                                                 <td className="px-4 py-3">
                                                     <div className="flex bg-slate-50 border border-slate-200 rounded-xl items-center px-2">
@@ -721,7 +751,7 @@ const OrderFormPage = () => {
                                                     {item.maxDiscountPercent != null && <p className="mt-1 text-[10px] text-slate-500">Suggested {item.suggestedDiscountPercent ?? item.discountPercentage ?? 0}% · maximum {item.maxDiscountPercent}%</p>}
                                                 </td>
                                                 <td className="px-4 py-3 font-extrabold text-slate-900">
-                                                    ₹{(item.lineTotal || 0).toLocaleString()}
+                                                    ₹{formatINR(item.lineTotal)}
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
                                                     <button
@@ -825,7 +855,7 @@ const OrderFormPage = () => {
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-4 h-fit">
                         <div className="flex justify-between text-slate-500 font-semibold text-sm">
                             <span>Subtotal</span>
-                            <span className="text-slate-900">₹{totals.subtotal.toLocaleString()}</span>
+                            <span className="text-slate-900">₹{formatINR(totals.subtotal)}</span>
                         </div>
                         <div className="flex justify-between items-center">
                             <div className="flex items-center text-slate-500 font-semibold text-sm">
@@ -837,7 +867,7 @@ const OrderFormPage = () => {
                                     onChange={(e) => setFormData({ ...formData, taxPercentage: parseFloat(e.target.value) || 0 })}
                                 />
                             </div>
-                            <span className="text-slate-900 font-semibold text-sm">₹{totals.taxAmount.toLocaleString()}</span>
+                            <span className="text-slate-900 font-semibold text-sm">₹{formatINR(totals.taxAmount)}</span>
                         </div>
                         <div className="flex justify-between items-center text-slate-500 font-semibold text-sm">
                             <div className="flex items-center text-teal">
@@ -861,7 +891,7 @@ const OrderFormPage = () => {
                         </div>
                         <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
                             <span className="text-base font-bold text-slate-900">Total Net Value</span>
-                            <span className="text-2xl font-extrabold text-teal">₹{totals.total.toLocaleString()}</span>
+                            <span className="text-2xl font-extrabold text-teal">₹{formatINR(totals.total)}</span>
                         </div>
 
                         {isEditMode && (

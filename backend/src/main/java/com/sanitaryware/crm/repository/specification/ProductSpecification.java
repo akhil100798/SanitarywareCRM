@@ -29,10 +29,7 @@ public class ProductSpecification {
 
             // 1. Text Query (Search in Name, SKU, Description, Barcode, Size)
             if (StringUtils.hasText(filter.getQuery())) {
-                String cleanQuery = filter.getQuery().trim().toLowerCase()
-                        .replace("\\", "\\\\")
-                        .replace("%", "\\%")
-                        .replace("_", "\\_");
+                String cleanQuery = com.sanitaryware.crm.util.SqlLikeEscaper.escapeLike(filter.getQuery().trim().toLowerCase());
                 String searchPattern = "%" + cleanQuery + "%";
                 Predicate nameLike = criteriaBuilder.like(criteriaBuilder.lower(root.get("name")), searchPattern, '\\');
                 Predicate skuLike = criteriaBuilder.like(criteriaBuilder.lower(root.get("sku")), searchPattern, '\\');
