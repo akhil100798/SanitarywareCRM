@@ -28,8 +28,9 @@ public class AuditLogSpecification {
             }
 
             if (StringUtils.hasText(filter.getActor())) {
-                String actorPattern = "%" + filter.getActor().trim().toLowerCase() + "%";
-                predicates.add(criteriaBuilder.like(criteriaBuilder.lower(root.get("actorUsername")), actorPattern));
+                String escapedActor = com.sanitaryware.crm.util.SqlLikeEscaper.escapeLike(filter.getActor().trim().toLowerCase());
+                String actorPattern = "%" + escapedActor + "%";
+                predicates.add(criteriaBuilder.like(criteriaBuilder.lower(root.get("actorUsername")), actorPattern, '\\'));
             }
 
             if (StringUtils.hasText(filter.getAction())) {

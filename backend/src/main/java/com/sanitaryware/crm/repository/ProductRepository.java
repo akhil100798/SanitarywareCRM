@@ -71,10 +71,10 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Optional<Product> findByIdAndStoreIdForUpdate(@Param("id") Long id, @Param("storeId") Long storeId);
     
     @Query("SELECT p FROM Product p WHERE " +
-           "LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(p.sku) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(p.description) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(p.barcode, '')) LIKE LOWER(CONCAT('%', :search, '%'))")
+           "LOWER(p.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(p.sku) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(p.description) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(p.barcode, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\'")
     Page<Product> searchProducts(@Param("search") String search, Pageable pageable);
     
     Page<Product> findByCategoryId(Long categoryId, Pageable pageable);

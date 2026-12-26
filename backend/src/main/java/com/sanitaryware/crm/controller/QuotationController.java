@@ -49,7 +49,7 @@ public class QuotationController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<List<PurchaseOrderDTO>> generatePurchaseOrders(
             @PathVariable Long id,
-            @RequestBody @Valid GenerateBackToBackPoRequestDTO request) {
+            @RequestBody(required = false) @Valid GenerateBackToBackPoRequestDTO request) {
         return ResponseEntity.ok(backToBackPoService.generatePurchaseOrders(id, request));
     }
 

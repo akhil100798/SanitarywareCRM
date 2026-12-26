@@ -75,7 +75,8 @@ public class DistributorServiceImpl implements DistributorService {
         Page<Distributor> distributors;
         
         if (search != null && !search.trim().isEmpty()) {
-            distributors = distributorRepository.searchDistributorsByStoreId(search, storeId, pageable);
+            String escaped = com.sanitaryware.crm.util.SqlLikeEscaper.escapeLike(search.trim());
+            distributors = distributorRepository.searchDistributorsByStoreId(escaped, storeId, pageable);
         } else {
             distributors = distributorRepository.findByStoreId(storeId, pageable);
         }

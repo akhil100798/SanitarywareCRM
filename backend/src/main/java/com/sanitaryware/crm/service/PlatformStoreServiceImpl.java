@@ -44,6 +44,9 @@ public class PlatformStoreServiceImpl implements PlatformStoreService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sanitaryware.crm.security.CustomUserDetailsService customUserDetailsService;
+
     @Override
     @Transactional(readOnly = true)
     public List<PlatformStoreDTO> listStores() {
@@ -148,6 +151,9 @@ public class PlatformStoreServiceImpl implements PlatformStoreService {
         boolean active = Boolean.TRUE.equals(request.getActive());
         store.setIsActive(active);
         Store saved = storeRepository.save(store);
+        if (customUserDetailsService != null) {
+            customUserDetailsService.evictAllUsers();
+        }
 
         recordStoreAudit(saved.getId(), active ? "ACTIVATE_STORE" : "SUSPEND_STORE",
                 (active ? "Activated" : "Suspended") + " store " + saved.getCode());

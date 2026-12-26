@@ -77,6 +77,9 @@ public class AuthController {
     @Autowired(required = false)
     private StoreRepository storeRepository;
 
+    @Autowired(required = false)
+    private com.sanitaryware.crm.security.CustomUserDetailsService customUserDetailsService;
+
     @Value("${app.bootstrap.secret:}")
     private String bootstrapSecret;
 
@@ -560,6 +563,13 @@ public class AuthController {
             throw new IllegalArgumentException("Authorization header must contain a bearer token");
         }
         tokenRevocationService.revoke(token);
+        if (customUserDetailsService != null) {
+            try {
+                customUserDetailsService.evictUser(jwtTokenProvider.extractUsername(token));
+            } catch (Exception ignored) {
+                // Best-effort cache eviction on logout
+            }
+        }
 
         if (refreshTokenService != null) {
             String rawRefresh = extractRefreshCookie(httpRequest);
@@ -649,6 +659,9 @@ public class AuthController {
         }
 
         User updatedUser = userRepository.save(user);
+        if (passwordChanged && customUserDetailsService != null) {
+            customUserDetailsService.evictUser(updatedUser.getUsername());
+        }
 
         auditService.logEvent("UPDATE_PROFILE", "USER", updatedUser.getId(),
                 "Updated profile for " + updatedUser.getUsername() + (passwordChanged ? " (password changed)" : ""));

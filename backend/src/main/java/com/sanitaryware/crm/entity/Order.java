@@ -156,7 +156,19 @@ public class Order {
                 .filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         
-        this.taxAmount = subtotal.multiply(this.taxPercentage).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        if (this.taxPercentage.compareTo(BigDecimal.ZERO) > 0) {
+            this.taxAmount = subtotal.multiply(this.taxPercentage).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        } else {
+            BigDecimal lineTaxSum = items.stream()
+                    .filter(item -> item.getLineTotal() != null && item.getGstRate() != null && item.getGstRate().compareTo(BigDecimal.ZERO) > 0)
+                    .map(item -> item.getLineTotal().multiply(item.getGstRate()).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            this.taxAmount = lineTaxSum;
+            if (lineTaxSum.compareTo(BigDecimal.ZERO) > 0 && this.subtotal.compareTo(BigDecimal.ZERO) > 0) {
+                this.taxPercentage = lineTaxSum.multiply(BigDecimal.valueOf(100))
+                        .divide(this.subtotal, 2, java.math.RoundingMode.HALF_UP);
+            }
+        }
         this.total = subtotal.add(taxAmount).add(shippingCharge).subtract(discount);
         if (this.total.compareTo(BigDecimal.ZERO) < 0) this.total = BigDecimal.ZERO;
         
