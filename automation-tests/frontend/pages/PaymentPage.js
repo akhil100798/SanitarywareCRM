@@ -14,6 +14,7 @@ class PaymentPage {
     await this.page.getByText('Balance Due').waitFor({ state: 'visible', timeout: 15000 });
     await this.amountInput.waitFor({ state: 'visible', timeout: 15000 });
     await this.amountInput.fill(amount.toString());
+    await expect(this.amountInput).toHaveValue(amount.toString());
     await this.submitPaymentButton.click();
     await expect(this.page).toHaveURL(/\/orders\/edit\//, { timeout: 15000 });
   }
