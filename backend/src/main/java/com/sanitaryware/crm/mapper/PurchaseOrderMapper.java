@@ -12,6 +12,11 @@ public class PurchaseOrderMapper {
 
     public PurchaseOrderDTO toDTO(PurchaseOrder po) {
         if (po == null) return null;
+        return toDTO(po, po.getItems());
+    }
+
+    public PurchaseOrderDTO toDTO(PurchaseOrder po, java.util.List<PurchaseOrderItem> items) {
+        if (po == null) return null;
 
         PurchaseOrderDTO dto = new PurchaseOrderDTO();
         dto.setId(po.getId());
@@ -31,8 +36,8 @@ public class PurchaseOrderMapper {
         dto.setInvoicePdfPath(po.getInvoicePdfPath());
         dto.setNotes(po.getNotes());
 
-        if (po.getItems() != null) {
-            dto.setItems(po.getItems().stream()
+        if (items != null) {
+            dto.setItems(items.stream()
                     .map(this::toItemDTO)
                     .collect(Collectors.toList()));
         }

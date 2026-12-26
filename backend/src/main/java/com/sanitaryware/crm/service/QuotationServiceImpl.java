@@ -162,13 +162,24 @@ public class QuotationServiceImpl implements QuotationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<QuotationDTO> getAllQuotations(Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
-        if (accessControlService.isSales(currentUser)) {
-            return quotationRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), pageable).map(quotationMapper::toDTO);
+        Page<Quotation> page = accessControlService.isSales(currentUser)
+                ? quotationRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), pageable)
+                : quotationRepository.findByStoreId(storeId, pageable);
+        java.util.Map<Long, List<QuotationItem>> itemsByQuotationId = batchLoadQuotationItems(page.getContent());
+        return page.map(q -> quotationMapper.toDTO(q, itemsByQuotationId.getOrDefault(q.getId(), List.of())));
+    }
+
+    private java.util.Map<Long, List<QuotationItem>> batchLoadQuotationItems(List<Quotation> quotations) {
+        if (quotations == null || quotations.isEmpty()) {
+            return java.util.Map.of();
         }
-        return quotationRepository.findByStoreId(storeId, pageable).map(quotationMapper::toDTO);
+        List<Long> ids = quotations.stream().map(Quotation::getId).toList();
+        return quotationRepository.findItemsWithProductByQuotationIds(ids).stream()
+                .collect(Collectors.groupingBy(item -> item.getQuotation().getId()));
     }
 
     @Override
@@ -215,14 +226,16 @@ public class QuotationServiceImpl implements QuotationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<QuotationDTO> getQuotationsByCustomer(Long customerId) {
         Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         List<Quotation> quotations = accessControlService.isSales(currentUser)
                 ? quotationRepository.findByStoreIdAndCustomerIdAndCreatedByUsername(storeId, customerId, currentUser.getUsername())
                 : quotationRepository.findByStoreIdAndCustomerId(storeId, customerId);
+        java.util.Map<Long, List<QuotationItem>> itemsByQuotationId = batchLoadQuotationItems(quotations);
         return quotations.stream()
-                .map(quotationMapper::toDTO)
+                .map(q -> quotationMapper.toDTO(q, itemsByQuotationId.getOrDefault(q.getId(), List.of())))
                 .collect(Collectors.toList());
     }
 

@@ -1,8 +1,10 @@
 package com.sanitaryware.crm.repository;
 
 import com.sanitaryware.crm.entity.PurchaseOrder;
+import com.sanitaryware.crm.entity.PurchaseOrderItem;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -23,9 +25,15 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     Optional<PurchaseOrder> findByIdAndStoreIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id,
                                                         @org.springframework.data.repository.query.Param("storeId") Long storeId);
 
+    @EntityGraph(attributePaths = {"distributor"})
     Optional<PurchaseOrder> findByIdAndStoreId(Long id, Long storeId);
+    @EntityGraph(attributePaths = {"distributor"})
     Page<PurchaseOrder> findByStoreId(Long storeId, Pageable pageable);
+    @EntityGraph(attributePaths = {"distributor"})
     List<PurchaseOrder> findByStoreId(Long storeId);
+
+    @Query("SELECT i FROM PurchaseOrderItem i LEFT JOIN FETCH i.product WHERE i.purchaseOrder.id IN :poIds ORDER BY i.id ASC")
+    List<PurchaseOrderItem> findItemsWithProductByPoIds(@org.springframework.data.repository.query.Param("poIds") java.util.Collection<Long> poIds);
 
     @Query("select p.distributor.id from PurchaseOrder p where p.id = :id")
     Optional<Long> findDistributorIdById(@org.springframework.data.repository.query.Param("id") Long id);
@@ -46,6 +54,7 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     Page<PurchaseOrder> findByStatus(PurchaseOrder.POStatus status, Pageable pageable);
     Page<PurchaseOrder> findByStoreIdAndStatus(Long storeId, PurchaseOrder.POStatus status, Pageable pageable);
     List<PurchaseOrder> findByDistributorId(Long distributorId);
+    @EntityGraph(attributePaths = {"distributor"})
     List<PurchaseOrder> findByStoreIdAndDistributorId(Long storeId, Long distributorId);
     long countByDistributorId(Long distributorId);
     long countByStoreIdAndDistributorId(Long storeId, Long distributorId);

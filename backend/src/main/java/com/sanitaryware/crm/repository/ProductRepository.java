@@ -35,7 +35,9 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     List<Product> findBySkuIn(Collection<String> skus);
     List<Product> findByStoreIdAndSkuIn(Long storeId, Collection<String> skus);
     Optional<Product> findByBarcode(String barcode);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Optional<Product> findByBarcodeAndStoreId(String barcode, Long storeId);
+    @EntityGraph(attributePaths = {"brand", "category"})
     Optional<Product> findByIdAndStoreId(Long id, Long storeId);
     interface LowStockSummaryRow {
         Long getId();
@@ -44,6 +46,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
         Integer getStockQuantity();
     }
 
+    @EntityGraph(attributePaths = {"brand", "category"})
     List<Product> findByStoreId(Long storeId);
     @EntityGraph(attributePaths = {"brand", "category"})
     List<Product> findByStoreIdAndStockQuantityLessThan(Long storeId, Integer threshold);
@@ -88,10 +91,12 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Query("SELECT p FROM Product p WHERE p.isActive = true AND p.stockQuantity <= p.reorderLevel")
     List<Product> findLowStockProducts();
 
+    @EntityGraph(attributePaths = {"brand", "category"})
     @Query("SELECT p FROM Product p WHERE p.storeId = :storeId AND p.isActive = true AND p.stockQuantity <= p.reorderLevel")
     List<Product> findLowStockProductsByStoreId(@Param("storeId") Long storeId);
     
     List<Product> findByIsActiveTrueAndIsFeaturedTrue();
+    @EntityGraph(attributePaths = {"brand", "category"})
     List<Product> findByStoreIdAndIsActiveTrueAndIsFeaturedTrue(Long storeId);
     
     Page<Product> findByIsActiveTrue(Pageable pageable);

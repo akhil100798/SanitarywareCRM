@@ -37,6 +37,13 @@ const DistributorPaymentFormPage = () => {
         const restore = async () => {
             await fetchInitialData();
             const pending = await intents.read(intentScope);
+            const matchesCurrentPo = !poId || !pending?.payload?.purchaseOrderId
+                || String(pending.payload.purchaseOrderId) === String(poId);
+            if (pending && pending.safeToChange && !matchesCurrentPo) {
+                await intents.complete(intentScope);
+                await fetchPurchaseOrder(poId);
+                return;
+            }
             if (pending) {
                 setFormData(prev => ({ ...prev, ...pending.payload }));
                 setPaymentError('An earlier payment attempt is pending. Retry its original details to confirm its result.');

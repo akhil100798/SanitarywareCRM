@@ -73,13 +73,19 @@ public class DashboardServiceImpl implements DashboardService {
         BigDecimal totalPayables = (!isExecutive || warehouse) ? null : purchaseOrderRepository.getTotalBalanceByStoreId(storeId);
 
         var recentPage = PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt"));
-        List<OrderDTO> recentOrders = warehouse ? null
-                : (accessControlService.isSales(currentUser)
+        List<OrderDTO> recentOrders = null;
+        if (!warehouse) {
+            List<Order> recentEntities = (accessControlService.isSales(currentUser)
                     ? orderRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), recentPage)
-                    : orderRepository.findByStoreId(storeId, recentPage))
-                    .stream()
-                    .map(orderMapper::toDTO)
+                    : orderRepository.findByStoreId(storeId, recentPage)).getContent();
+            Map<Long, List<com.sanitaryware.crm.entity.OrderItem>> itemsByOrderId = recentEntities.isEmpty()
+                    ? Map.of()
+                    : orderRepository.findItemsWithProductByOrderIds(recentEntities.stream().map(Order::getId).toList()).stream()
+                            .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
+            recentOrders = recentEntities.stream()
+                    .map(order -> orderMapper.toDTO(order, itemsByOrderId.getOrDefault(order.getId(), List.of())))
                     .collect(Collectors.toList());
+        }
 
         // Order status breakdown across all order statuses
         Map<String, Long> orderStatusBreakdown = new HashMap<>();
@@ -91,15 +97,23 @@ public class DashboardServiceImpl implements DashboardService {
                 orderStatusBreakdown.put(row.getStatus().name(), row.getCount()));
         long pendingOrders = orderStatusBreakdown.get(Order.OrderStatus.PENDING.name());
 
-        // Monthly revenue for the last 6 months (executive only)
+        // Monthly revenue for the last 6 months in a single grouped SQL query (executive only)
         Map<String, BigDecimal> monthlyRevenue = (!isExecutive || warehouse) ? null : new java.util.LinkedHashMap<>();
         if (isExecutive && !warehouse) {
+            LocalDate sixMonthsStart = now.minusMonths(5).with(TemporalAdjusters.firstDayOfMonth());
+            Map<String, BigDecimal> totalsByYearMonth = new HashMap<>();
+            paymentRepository.getMonthlyPaymentsBetweenDatesByStoreId(storeId, sixMonthsStart, endOfMonth)
+                    .forEach(row -> {
+                        if (row.getYearNum() != null && row.getMonthNum() != null) {
+                            totalsByYearMonth.put(row.getYearNum() + "-" + row.getMonthNum(),
+                                    row.getTotal() != null ? row.getTotal() : BigDecimal.ZERO);
+                        }
+                    });
             for (int i = 5; i >= 0; i--) {
                 LocalDate monthDate = now.minusMonths(i);
-                LocalDate monthStart = monthDate.with(TemporalAdjusters.firstDayOfMonth());
-                LocalDate monthEnd = monthDate.with(TemporalAdjusters.lastDayOfMonth());
                 String monthLabel = monthDate.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
-                BigDecimal rev = i == 0 ? totalRevenue : paymentRepository.getTotalPaymentsBetweenDatesByStoreId(storeId, monthStart, monthEnd);
+                String ymKey = monthDate.getYear() + "-" + monthDate.getMonthValue();
+                BigDecimal rev = i == 0 ? totalRevenue : totalsByYearMonth.getOrDefault(ymKey, BigDecimal.ZERO);
                 monthlyRevenue.put(monthLabel, rev != null ? rev : BigDecimal.ZERO);
             }
         }
