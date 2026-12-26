@@ -66,8 +66,25 @@ const PurchaseOrderFormPage = () => {
                 productService.getAll({ isActive: true, size: 50 })
             ]);
             const distList = distRes?.content || distRes?.data?.content || distRes || [];
-            setDistributors(Array.isArray(distList) ? distList : []);
-            setProducts(prodRes.data?.content || prodRes.data || []);
+            if (Array.isArray(distList) && distList.length > 0) {
+                setDistributors(prev => {
+                    const map = new Map(prev.map(d => [String(d.id), d]));
+                    distList.forEach(d => {
+                        if (d?.id != null) map.set(String(d.id), d);
+                    });
+                    return Array.from(map.values());
+                });
+            }
+            const loadedProds = prodRes.data?.content || prodRes.data || [];
+            if (Array.isArray(loadedProds) && loadedProds.length > 0) {
+                setProducts(prev => {
+                    const map = new Map(prev.map(p => [String(p.id), p]));
+                    loadedProds.forEach(p => {
+                        if (p?.id != null) map.set(String(p.id), p);
+                    });
+                    return Array.from(map.values());
+                });
+            }
         } catch (error) {
             console.error('Failed to load distributors or products', error);
             toast.error('Failed to load distributors or products');
@@ -78,12 +95,57 @@ const PurchaseOrderFormPage = () => {
         try {
             setLoading(true);
             const res = await purchaseOrderService.getPurchaseOrderById(id);
+            if (res?.distributorId != null) {
+                setDistributors(prev => {
+                    const exists = prev.some(d => String(d.id) === String(res.distributorId));
+                    if (exists) return prev;
+                    return [...prev, { id: res.distributorId, name: res.distributorName || `Distributor #${res.distributorId}` }];
+                });
+            }
+            if (Array.isArray(res?.items) && res.items.length > 0) {
+                setProducts(prev => {
+                    const map = new Map(prev.map(p => [String(p.id), p]));
+                    res.items.forEach(it => {
+                        if (it?.productId != null && !map.has(String(it.productId))) {
+                            map.set(String(it.productId), {
+                                id: it.productId,
+                                name: it.productName || `Product #${it.productId}`,
+                                sku: it.productSku || '',
+                                barcode: it.barcode,
+                                hsnCode: it.hsnCode,
+                                gstRate: it.gstRate,
+                                purchasePrice: it.unitCost,
+                                sellingPrice: it.unitCost,
+                            });
+                        }
+                    });
+                    return Array.from(map.values());
+                });
+            }
             setFormData(res);
         } catch (error) {
             toast.error('Failed to load purchase order');
             navigate('/purchase-orders');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleDownloadPoPdf = async () => {
+        if (!id) return;
+        try {
+            const blobData = await purchaseOrderService.downloadPdf(id);
+            const url = window.URL.createObjectURL(new Blob([blobData], { type: 'application/pdf' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `po-${formData.poNumber || id}.pdf`);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            toast.success('Purchase Order PDF downloaded');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to download PO PDF');
         }
     };
 
@@ -291,7 +353,16 @@ const PurchaseOrderFormPage = () => {
                         </h2>
 
                         {isEditMode && (
-                            <div className="flex items-center bg-gray-50 px-4 py-2 rounded-lg border border-gray-200">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadPoPdf}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+                                >
+                                    <Download size={14} aria-hidden="true" />
+                                    <span>Download PDF</span>
+                                </button>
+                                <div className="flex items-center bg-gray-50 px-4 py-2 rounded-lg border border-gray-200">
                                 <label className="text-sm font-semibold text-gray-700 mr-3">Status:</label>
                                 <select
                                     className="p-1 px-2 border border-gray-300 rounded focus:ring-2 focus:ring-teal-600 outline-none text-sm font-medium"
@@ -305,6 +376,7 @@ const PurchaseOrderFormPage = () => {
                                     <option value="RECEIVED">Received (Direct Stock Entry)</option>
                                     <option value="CANCELLED">Cancelled</option>
                                 </select>
+                            </div>
                             </div>
                         )}
                     </div>

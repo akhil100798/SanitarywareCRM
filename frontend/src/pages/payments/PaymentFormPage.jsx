@@ -15,9 +15,11 @@ const PaymentFormPage = () => {
     const intentScope = `customer:${actor}:${orderId}`;
     const intents = useRef(createPaymentIntentStore(sessionStorage)).current;
     const submitting = useRef(false);
+    const userEditedAmountRef = useRef(false);
     const [paymentError, setPaymentError] = useState('');
 
     const [loading, setLoading] = useState(false);
+    const [orderLoading, setOrderLoading] = useState(Boolean(orderId));
     const [order, setOrder] = useState(null);
     const [availableOrders, setAvailableOrders] = useState([]);
     const [formData, setFormData] = useState({
@@ -46,13 +48,24 @@ const PaymentFormPage = () => {
 
     const fetchOrder = async () => {
         try {
+            setOrderLoading(true);
             const res = await orderService.getById(orderId);
             setOrder(res.data);
             const pending = await intents.read(intentScope);
-            setFormData(prev => ({ ...prev, amount: res.data.balanceAmount, ...pending?.payload }));
+            setFormData(prev => {
+                if (pending?.payload) {
+                    return { ...prev, ...pending.payload };
+                }
+                if (userEditedAmountRef.current) {
+                    return prev;
+                }
+                return { ...prev, amount: res.data.balanceAmount };
+            });
             if (pending) setPaymentError('An earlier payment attempt is pending. Retry the original details to confirm its result.');
         } catch (error) {
             toast.error('Failed to load order details');
+        } finally {
+            setOrderLoading(false);
         }
     };
 
@@ -114,14 +127,14 @@ const PaymentFormPage = () => {
                 </h2>
                 {paymentError && <div role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{paymentError}</div>}
 
-                {orderId && !order && !loading && (
+                {orderId && !order && !orderLoading && !loading && (
                     <div className="bg-yellow-50 p-4 rounded-lg text-sm text-yellow-700">
                         Order details not found or failed to load.
                     </div>
                 )}
 
-                {loading && (
-                    <div className="bg-gray-50 p-4 rounded-lg flex justify-center items-center py-8">
+                {(orderLoading || loading) && (
+                    <div className="bg-gray-50 p-4 rounded-lg flex justify-center items-center py-8" aria-label="Loading order details">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-700"></div>
                     </div>
                 )}
@@ -191,7 +204,10 @@ const PaymentFormPage = () => {
                                 onWheel={(e) => e.target.blur()}
                                 className="w-full pl-8 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-teal-600 outline-none"
                                 value={formData.amount}
-                                onChange={(e) => setFormData({ ...formData, amount: parseFloat(e.target.value) || 0 })}
+                                onChange={(e) => {
+                                    userEditedAmountRef.current = true;
+                                    setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }));
+                                }}
                             />
                         </div>
                     </div>

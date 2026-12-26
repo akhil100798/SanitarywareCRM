@@ -128,12 +128,12 @@ const QuotationListPage = () => {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 text-xxs font-bold uppercase tracking-wider">
-                                <th className="px-6 py-4">Quote Number</th>
-                                <th className="px-6 py-4">Customer</th>
-                                <th className="px-6 py-4">Timeline</th>
-                                <th className="px-6 py-4">Total Amount</th>
-                                <th className="px-6 py-4">Approval Status</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
+                                <th className="px-3 py-3">Quote Number</th>
+                                <th className="px-3 py-3">Customer</th>
+                                <th className="px-3 py-3">Timeline</th>
+                                <th className="px-3 py-3">Total Amount</th>
+                                <th className="px-3 py-3">Approval Status</th>
+                                <th className="px-3 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -186,34 +186,34 @@ const QuotationListPage = () => {
                                         return false;
                                     })
                                     .map((q) => (
-                                        <tr key={q.id} className="hover:bg-slate-50/50 transition-colors text-sm">
-                                            <td className="px-6 py-4 font-bold text-slate-900">
-                                                <div className="flex items-center space-x-3.5">
-                                                    <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-500">
-                                                        <FileText size={18} />
+                                        <tr key={q.id} className="hover:bg-slate-50/50 transition-colors text-xs">
+                                            <td className="px-3 py-3 font-bold text-slate-900">
+                                                <div className="flex items-center space-x-2">
+                                                    <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+                                                        <FileText size={15} />
                                                     </div>
                                                     <div>
-                                                        <Link to={`/quotations/edit/${q.id}`} className="text-teal hover:underline font-extrabold">{q.quotationNumber}</Link>
+                                                        <Link to={`/quotations/edit/${q.id}`} className="text-teal hover:underline font-extrabold whitespace-nowrap">{q.quotationNumber}</Link>
                                                         <div className="text-xxs text-slate-600 font-medium tracking-wide mt-0.5">ID: {q.id}</div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <div className="font-bold text-slate-700">{q.customerName}</div>
+                                            <td className="px-3 py-3 max-w-[140px]">
+                                                <div className="font-bold text-slate-700 truncate" title={q.customerName}>{q.customerName}</div>
                                             </td>
-                                            <td className="px-6 py-4">
+                                            <td className="px-3 py-3 whitespace-nowrap">
                                                 <div className="text-xs text-slate-700 font-medium">Issued: {q.quotationDate}</div>
                                                 <div className="text-xxs text-slate-600 mt-0.5">Expires: {q.validUntil}</div>
                                             </td>
-                                            <td className="px-6 py-4">
+                                            <td className="px-3 py-3 whitespace-nowrap tabular-nums">
                                                 <div className="font-extrabold text-slate-900">₹{q.total.toLocaleString()}</div>
                                                 <div className="text-xxs text-slate-600 mt-0.5">Excl. Tax: ₹{q.subtotal.toLocaleString()}</div>
                                             </td>
-                                            <td className="px-6 py-4">
+                                            <td className="px-3 py-3 whitespace-nowrap">
                                                 <StatusPill status={q.status} />
                                             </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <div className="flex items-center justify-end space-x-1.5">
+                                            <td className="px-3 py-3 text-right whitespace-nowrap">
+                                                <div className="flex items-center justify-end space-x-1">
                                                     <button
                                                         onClick={() => setSelectedQuotationForWhatsApp(q)}
                                                         title="Share Quotation & Portal Link"
