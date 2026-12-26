@@ -158,6 +158,11 @@ public class BackToBackPoServiceImpl implements BackToBackPoService {
         Quotation quotation = quotationRepository.findByIdAndStoreId(quotationId, storeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation not found with id: " + quotationId));
 
+        if (request == null || request.getGroups() == null || request.getGroups().isEmpty()) {
+            throw new com.sanitaryware.crm.exception.BusinessValidationException(
+                    "At least one supplier purchase order group is required");
+        }
+
         List<PurchaseOrderDTO> createdOrders = new ArrayList<>();
 
         for (GenerateBackToBackPoRequestDTO.PoGroupRequestDTO group : request.getGroups()) {

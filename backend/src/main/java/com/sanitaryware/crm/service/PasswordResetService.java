@@ -45,6 +45,9 @@ public class PasswordResetService {
     private final LoginRateLimiter loginRateLimiter;
     private final AuditService auditService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sanitaryware.crm.security.CustomUserDetailsService customUserDetailsService;
+
     @Autowired(required = false)
     private NotificationService notificationService;
 
@@ -130,6 +133,9 @@ public class PasswordResetService {
 
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        if (customUserDetailsService != null) {
+            customUserDetailsService.evictUser(user.getUsername());
+        }
         refreshTokenService.revokeAllForUser(user.getId());
         loginRateLimiter.reset(rateKey);
 

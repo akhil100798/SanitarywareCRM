@@ -35,6 +35,7 @@ public class CacheConfig {
     public static final String BRANDS_ACTIVE_CACHE = "brandsActive";
     public static final String CATEGORIES_ROOTS_CACHE = "categoriesRoots";
     public static final String SYSTEM_SETTINGS_CACHE = "systemSettings";
+    public static final String USER_DETAILS_CACHE = "userDetails";
 
     @Bean
     public CacheManager cacheManager(
@@ -75,7 +76,8 @@ public class CacheConfig {
                 DASHBOARD_STATS_CACHE, defaultConfig.entryTtl(Duration.ofMinutes(5)),
                 BRANDS_ACTIVE_CACHE, defaultConfig.entryTtl(Duration.ofMinutes(15)),
                 CATEGORIES_ROOTS_CACHE, defaultConfig.entryTtl(Duration.ofMinutes(15)),
-                SYSTEM_SETTINGS_CACHE, defaultConfig.entryTtl(Duration.ofMinutes(15))
+                SYSTEM_SETTINGS_CACHE, defaultConfig.entryTtl(Duration.ofMinutes(15)),
+                USER_DETAILS_CACHE, defaultConfig.entryTtl(Duration.ofSeconds(45))
         );
 
         return RedisCacheManager.builder(factory)
@@ -94,6 +96,13 @@ public class CacheConfig {
         manager.setCaffeine(Caffeine.newBuilder()
                 .maximumSize(500)
                 .expireAfterWrite(Duration.ofMinutes(5)));
+        manager.registerCustomCache(
+                USER_DETAILS_CACHE,
+                Caffeine.newBuilder()
+                        .maximumSize(2000)
+                        .expireAfterWrite(Duration.ofSeconds(45))
+                        .build()
+        );
         manager.setAllowNullValues(false);
         return manager;
     }

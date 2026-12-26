@@ -26,6 +26,9 @@ public class UserManagementServiceImpl implements UserManagementService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.sanitaryware.crm.security.CustomUserDetailsService customUserDetailsService;
+
     @Override
     @Transactional(readOnly = true)
     public List<UserAdminDTO> listUsers() {
@@ -94,6 +97,9 @@ public class UserManagementServiceImpl implements UserManagementService {
         user.setRole(request.getRole());
         user.setIsActive(request.getActive());
         User savedUser = userRepository.save(user);
+        if (customUserDetailsService != null) {
+            customUserDetailsService.evictUser(savedUser.getUsername());
+        }
         auditService.logEvent("UPDATE_USER_ACCESS", "USER", savedUser.getId(),
                 "Updated role/access for user " + savedUser.getUsername());
         return UserAdminDTO.from(savedUser);

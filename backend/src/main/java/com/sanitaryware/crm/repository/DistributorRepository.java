@@ -28,14 +28,14 @@ public interface DistributorRepository extends JpaRepository<Distributor, Long> 
     List<Distributor> findByIsActiveTrue();
     List<Distributor> findByStoreIdAndIsActiveTrue(Long storeId);
 
-    @Query("SELECT d FROM Distributor d WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "OR LOWER(d.contactPerson) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "OR LOWER(d.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%'))")
+    @Query("SELECT d FROM Distributor d WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' " +
+           "OR LOWER(d.contactPerson) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' " +
+           "OR LOWER(d.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\'")
     Page<Distributor> searchDistributors(String search, Pageable pageable);
 
     @Query("SELECT d FROM Distributor d WHERE d.storeId = :storeId AND (" +
-           "LOWER(d.name) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "OR LOWER(d.contactPerson) LIKE LOWER(CONCAT('%', :search, '%')) " +
-           "OR LOWER(d.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')))")
+           "LOWER(d.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' " +
+           "OR LOWER(d.contactPerson) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' " +
+           "OR LOWER(d.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\')")
     Page<Distributor> searchDistributorsByStoreId(@Param("search") String search, @Param("storeId") Long storeId, Pageable pageable);
 }
