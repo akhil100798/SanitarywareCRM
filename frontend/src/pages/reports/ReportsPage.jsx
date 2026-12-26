@@ -116,8 +116,9 @@ export const ReportsPage = () => {
         fetchReportData(defaultFilters);
     };
 
-    const downloadBlob = (blobData, filename) => {
-        const url = window.URL.createObjectURL(new Blob([blobData]));
+    const downloadBlob = (blobData, filename, mimeType) => {
+        const blob = mimeType ? new Blob([blobData], { type: mimeType }) : new Blob([blobData]);
+        const url = window.URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
         link.setAttribute('download', filename);
@@ -134,20 +135,27 @@ export const ReportsPage = () => {
             if (filters.startDate) params.startDate = filters.startDate;
             if (filters.endDate) params.endDate = filters.endDate;
 
+            const normalizedFormat = String(format || 'xlsx').trim().toLowerCase();
+            const isCsv = normalizedFormat === 'csv';
+            const ext = isCsv ? 'csv' : 'xlsx';
+            const mimeType = isCsv
+                ? 'text/csv;charset=utf-8;'
+                : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
             let res;
             const safeTimestamp = new Date().toISOString().slice(0, 10);
             let filename = '';
 
             if (type === 'gst') {
-                res = await reportService.exportGstTaxSummary(params, format);
-                filename = `GST_Tax_Report_${safeTimestamp}.${format}`;
+                res = await reportService.exportGstTaxSummary(params, ext);
+                filename = `GST_Tax_Report_${safeTimestamp}.${ext}`;
             } else if (type === 'aging') {
-                res = await reportService.exportPaymentAging(params, format);
-                filename = `Payment_Aging_Report_${safeTimestamp}.${format}`;
+                res = await reportService.exportPaymentAging(params, ext);
+                filename = `Payment_Aging_Report_${safeTimestamp}.${ext}`;
             }
 
             if (res?.data) {
-                downloadBlob(res.data, filename);
+                downloadBlob(res.data, filename, mimeType);
                 toast.success(`Exported ${filename}`);
             }
         } catch (err) {

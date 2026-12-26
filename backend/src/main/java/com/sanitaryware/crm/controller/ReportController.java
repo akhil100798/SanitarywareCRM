@@ -86,8 +86,11 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(defaultValue = "xlsx") String format) {
         byte[] content = reportService.exportGstTaxSummary(startDate, endDate, format);
-        boolean isExcel = "xlsx".equalsIgnoreCase(format) || "excel".equalsIgnoreCase(format);
-        String contentType = isExcel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv";
+        String normalizedFormat = format == null ? "xlsx" : format.trim().toLowerCase(java.util.Locale.ROOT);
+        boolean isExcel = "xlsx".equals(normalizedFormat) || "excel".equals(normalizedFormat);
+        String contentType = isExcel
+                ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                : "text/csv; charset=UTF-8";
         String ext = isExcel ? "xlsx" : "csv";
         return ResponseEntity.ok()
                 .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"gst_tax_summary." + ext + "\"")

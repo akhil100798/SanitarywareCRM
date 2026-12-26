@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, Truck, X, AlertCircle, RotateCcw } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Truck, X, AlertCircle, RotateCcw, Download } from 'lucide-react';
 import purchaseOrderService from '../../services/purchaseOrderService';
 import toast from 'react-hot-toast';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
@@ -39,6 +39,23 @@ const PurchaseOrderListPage = () => {
             console.error(err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleDownloadPdf = async (order) => {
+        try {
+            const blobData = await purchaseOrderService.downloadPdf(order.id);
+            const url = window.URL.createObjectURL(new Blob([blobData], { type: 'application/pdf' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `po-${order.poNumber || order.id}.pdf`);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            toast.success('Purchase Order PDF downloaded');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to download PO PDF');
         }
     };
 
@@ -238,6 +255,15 @@ const PurchaseOrderListPage = () => {
                                                             <span>Receive</span>
                                                         </button>
                                                     )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadPdf(order)}
+                                                        className="p-1.5 text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] transition-colors rounded-lg"
+                                                        title="Download PO PDF"
+                                                        aria-label={`Download PDF for ${order.poNumber}`}
+                                                    >
+                                                        <Download size={18} aria-hidden="true" />
+                                                    </button>
                                                     <Link
                                                         to={`/purchase-orders/edit/${order.id}`}
                                                         className="p-1.5 text-slate-500 hover:text-[#0F766E] hover:bg-[#F0FDFA] transition-colors rounded-lg"

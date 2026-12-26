@@ -41,6 +41,11 @@ const purchaseOrderService = {
         const response = await api.delete<void>(`/purchase-orders/${id}`);
         return response.data;
     },
+
+    downloadPdf: async (id: number | string): Promise<Blob> => {
+        const response = await api.get<Blob>(`/purchase-orders/${id}/pdf`, { responseType: 'blob' });
+        return response.data;
+    },
 };
 
 export default purchaseOrderService;
