@@ -325,6 +325,11 @@ public class QuotationServiceImpl implements QuotationService {
         QuotationDTO dto = quotationMapper.toDTO(quotation);
         if (dto != null) {
             dto.setCustomerId(null);
+            dto.setCreatedById(null);
+            dto.setCreatedByName(null);
+            if (dto.getItems() != null) {
+                dto.getItems().forEach(item -> item.setStockQuantity(null));
+            }
             dto.setStoreName(resolveStoreName(quotation.getStoreId()));
         }
         return dto;

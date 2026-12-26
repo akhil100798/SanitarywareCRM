@@ -29,21 +29,21 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     long countByStoreId(Long storeId);
     
     @Query("SELECT c FROM Customer c WHERE " +
-           "LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(c.email) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(c.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(c.alternatePhone, '')) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(c.city, '')) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(c.company, '')) LIKE LOWER(CONCAT('%', :search, '%'))")
+           "LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(c.email) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(c.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(c.alternatePhone, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(c.city, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(c.company, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\'")
     Page<Customer> searchCustomers(@Param("search") String search, Pageable pageable);
 
     @Query("SELECT c FROM Customer c WHERE c.storeId = :storeId AND (" +
-           "LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(c.email) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(c.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(c.alternatePhone, '')) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(c.city, '')) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-           "LOWER(COALESCE(c.company, '')) LIKE LOWER(CONCAT('%', :search, '%')))")
+           "LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(c.email) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(c.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(c.alternatePhone, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(c.city, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\' OR " +
+           "LOWER(COALESCE(c.company, '')) LIKE LOWER(CONCAT('%', :search, '%')) ESCAPE '\\')")
     Page<Customer> searchCustomersByStoreId(@Param("search") String search, @Param("storeId") Long storeId, Pageable pageable);
     
     List<Customer> findByIsActiveTrue();

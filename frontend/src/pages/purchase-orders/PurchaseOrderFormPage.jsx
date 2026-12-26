@@ -529,6 +529,11 @@ const PurchaseOrderFormPage = () => {
                                                     onChange={(e) => handleItemChange(index, 'productId', e.target.value)}
                                                 >
                                                     <option value="">Select Product...</option>
+                                                    {item.productId && !filteredProducts.some(p => String(p.id) === String(item.productId)) && (
+                                                        <option value={item.productId}>
+                                                            {item.productName || `Product #${item.productId}`}{item.productSku ? ` (${item.productSku})` : ''}
+                                                        </option>
+                                                    )}
                                                     {filteredProducts.map(p => (
                                                         <option key={p.id} value={p.id}>
                                                             {p.name} ({p.sku}) {p.purchasePrice ? `[₹${p.purchasePrice}]` : `[₹${p.sellingPrice || 0}]`}

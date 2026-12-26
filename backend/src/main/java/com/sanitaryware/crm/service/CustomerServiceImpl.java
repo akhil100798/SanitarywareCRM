@@ -88,7 +88,7 @@ public class CustomerServiceImpl implements CustomerService {
         Long storeId = TenantContext.requireStoreId();
         String sanitized = search != null ? search.trim() : "";
         if (sanitized.length() > 50) sanitized = sanitized.substring(0, 50);
-        sanitized = sanitized.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        sanitized = com.sanitaryware.crm.util.SqlLikeEscaper.escapeLike(sanitized);
         return customerRepository.searchCustomersByStoreId(sanitized, storeId, pageable)
                 .map(CustomerMapper::toDTO);
     }

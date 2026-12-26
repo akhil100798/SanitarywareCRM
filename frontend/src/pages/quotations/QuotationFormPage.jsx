@@ -6,7 +6,7 @@ import orderService from '../../services/orderService';
 import customerService from '../../services/customerService';
 import { productService } from '../../services/productService';
 import toast from 'react-hot-toast';
-import { calculateDocumentTotals } from '../../utils/documentTotals';
+import { calculateDocumentTotals, formatINR, round2 } from '../../utils/documentTotals';
 import ProductSearchSelect from '../../components/ProductSearchSelect';
 import BoqImportModal from './BoqImportModal';
 import GenerateBackToBackPoModal from './GenerateBackToBackPoModal';
@@ -223,7 +223,7 @@ const QuotationFormPage = () => {
         const price = item.unitPrice === '' ? 0 : (Number(item.unitPrice) || 0);
         const disc = item.discountPercentage === '' ? 0 : (Number(item.discountPercentage) || 0);
         const sub = price * qty;
-        item.lineTotal = sub - (sub * disc) / 100;
+        item.lineTotal = round2(sub - (sub * disc) / 100);
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
         if (productId) {
@@ -236,8 +236,8 @@ const QuotationFormPage = () => {
                         ? line.discountPercentage : data.discountPercent ?? 0;
                     return { ...line, discountPercentage, suggestedDiscountPercent: data.discountPercent ?? 0,
                         maxDiscountPercent: data.maxDiscountPercent, matchedScope: data.matchedScope,
-                        lineTotal: (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0)
-                            * (1 - (Number(discountPercentage) || 0) / 100) };
+                        lineTotal: round2((Number(line.unitPrice) || 0) * (Number(line.quantity) || 0)
+                            * (1 - (Number(discountPercentage) || 0) / 100)) };
                 }) }));
             }).catch(() => {});
         }
@@ -262,7 +262,7 @@ const QuotationFormPage = () => {
         const price = item.unitPrice === '' ? 0 : (Number(item.unitPrice) || 0);
         const disc = item.discountPercentage === '' ? 0 : (Number(item.discountPercentage) || 0);
         const sub = price * qty;
-        item.lineTotal = sub - (sub * disc) / 100;
+        item.lineTotal = round2(sub - (sub * disc) / 100);
         newItems[index] = item;
         setFormData({ ...formData, items: newItems });
     };
@@ -298,6 +298,10 @@ const QuotationFormPage = () => {
                 toast.error('Discount percentage must be between 0 and 100');
                 return;
             }
+        }
+        if (totals.total <= 0) {
+            toast.error('Quotation total must be greater than ₹0. Check discounts and unit prices.');
+            return;
         }
 
         try {
@@ -565,7 +569,7 @@ const QuotationFormPage = () => {
                                                     />
                                                 </td>
                                                 <td className="px-4 py-3 font-extrabold text-slate-900">
-                                                    ₹{(item.lineTotal || 0).toLocaleString()}
+                                                    ₹{formatINR(item.lineTotal)}
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
                                                     <div className="flex items-center justify-end space-x-1">
@@ -633,7 +637,7 @@ const QuotationFormPage = () => {
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-4 h-fit">
                         <div className="flex justify-between text-slate-500 font-semibold text-sm">
                             <span>Subtotal</span>
-                            <span className="text-slate-900">₹{totals.subtotal.toLocaleString()}</span>
+                            <span className="text-slate-900">₹{formatINR(totals.subtotal)}</span>
                         </div>
                         <div className="flex justify-between items-center">
                             <div className="flex items-center text-slate-500 font-semibold text-sm">
@@ -645,7 +649,7 @@ const QuotationFormPage = () => {
                                     onChange={(e) => setFormData({ ...formData, taxPercentage: parseFloat(e.target.value) || 0 })}
                                 />
                             </div>
-                            <span className="text-slate-900 font-semibold text-sm">₹{totals.taxAmount.toLocaleString()}</span>
+                            <span className="text-slate-900 font-semibold text-sm">₹{formatINR(totals.taxAmount)}</span>
                         </div>
                         <div className="flex justify-between items-center text-slate-500 font-semibold text-sm">
                             <span>Manual Deduction Discount</span>
@@ -658,7 +662,7 @@ const QuotationFormPage = () => {
                         </div>
                         <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
                             <span className="text-base font-bold text-slate-900">Net Estimated Amount</span>
-                            <span className="text-2xl font-extrabold text-teal">₹{totals.total.toLocaleString()}</span>
+                            <span className="text-2xl font-extrabold text-teal">₹{formatINR(totals.total)}</span>
                         </div>
                         <button
                             type="submit"

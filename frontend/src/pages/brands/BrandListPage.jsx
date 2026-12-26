@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, ArrowLeft, Tag, History, X } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, ArrowLeft, Tag, History, X, Download } from 'lucide-react';
 import { brandService } from '../../services/productService';
 import toast from 'react-hot-toast';
 import BrandFormModal from './BrandFormModal';
@@ -71,6 +71,25 @@ const BrandListPage = () => {
             } catch (error) {
                 toast.error('Failed to delete brand');
             }
+        }
+    };
+
+    const handleDownloadCatalog = async (brand) => {
+        if (!brand?.id || !brand?.catalogFileName) return;
+        const displayName = formatDisplayFileName(brand.catalogFileName);
+        try {
+            const response = await brandService.downloadCatalog(brand.id);
+            const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', displayName || `brand-${brand.id}-catalog.pdf`);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            toast.success('Catalog PDF downloaded');
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to download catalog PDF');
         }
     };
 
@@ -182,9 +201,19 @@ const BrandListPage = () => {
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-600">
                                             <div className="flex flex-col gap-1 items-start">
-                                                <span className="truncate max-w-[180px]" title={brand.catalogFileName ? formatDisplayFileName(brand.catalogFileName) : undefined}>
-                                                    {brand.catalogFileName ? formatDisplayFileName(brand.catalogFileName) : 'No catalog attached'}
-                                                </span>
+                                                {brand.catalogFileName ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadCatalog(brand)}
+                                                        className="inline-flex items-center gap-1 text-left text-[#0F766E] hover:text-[#115E59] hover:underline truncate max-w-[200px]"
+                                                        title={`Download ${formatDisplayFileName(brand.catalogFileName)}`}
+                                                    >
+                                                        <Download size={12} className="shrink-0" aria-hidden="true" />
+                                                        <span className="truncate">{formatDisplayFileName(brand.catalogFileName)}</span>
+                                                    </button>
+                                                ) : (
+                                                    <span>No catalog attached</span>
+                                                )}
                                                 <button
                                                     type="button"
                                                     onClick={() => setHistoryBrand(brand)}

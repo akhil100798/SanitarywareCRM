@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, History, RotateCcw, Download, Calendar, FileText, AlertTriangle, Loader2 } from 'lucide-react';
-import { catalogVersionService } from '../../services/productService';
+import { brandService, catalogVersionService } from '../../services/productService';
 import toast from 'react-hot-toast';
 import useKeyboardShortcuts from '../../hooks/useKeyboardShortcuts';
 
@@ -42,6 +42,25 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
             toast.error(error.response?.data?.message || 'Failed to load catalog versions');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleDownloadCatalogPdf = async (fileName) => {
+        if (!brand?.id) return;
+        const displayName = formatDisplayFileName(fileName) || `brand-${brand.id}-catalog.pdf`;
+        try {
+            const response = await brandService.downloadCatalog(brand.id);
+            const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', displayName);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            toast.success('Catalog PDF downloaded');
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to download catalog PDF');
         }
     };
 
@@ -148,10 +167,15 @@ const BrandCatalogHistoryModal = ({ isOpen, onClose, brand }) => {
                                                 </span>
                                             </div>
                                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 font-medium">
-                                                <span className="flex items-center space-x-1">
-                                                    <FileText size={13} className="text-slate-400" />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDownloadCatalogPdf(ver.fileName)}
+                                                    className="flex items-center space-x-1 text-[#0F766E] hover:text-[#115E59] hover:underline"
+                                                    title={`Download ${formatDisplayFileName(ver.fileName)}`}
+                                                >
+                                                    <FileText size={13} className="shrink-0" />
                                                     <span>{formatDisplayFileName(ver.fileName)}</span>
-                                                </span>
+                                                </button>
                                                 <span className="flex items-center space-x-1">
                                                     <Calendar size={13} className="text-slate-400" />
                                                     <span>{new Date(ver.createdAt).toLocaleString()}</span>
