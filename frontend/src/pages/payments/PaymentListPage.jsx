@@ -187,18 +187,18 @@ const PaymentListPage = () => {
                 </div>
 
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead className="bg-gray-50 text-gray-600 text-xs font-bold uppercase tracking-wider">
+                    <table className="w-full text-left table-auto">
+                        <thead className="bg-gray-50 text-gray-600 text-[11px] font-bold uppercase tracking-wide">
                             <tr>
-                                <th className="px-3 py-3">Receipt #</th>
-                                <th className="px-3 py-3">Order #</th>
-                                <th className="px-3 py-3">Customer</th>
-                                <th className="px-3 py-3 whitespace-nowrap">Date</th>
-                                <th className="px-3 py-3">Amount</th>
-                                <th className="px-3 py-3">Method</th>
-                                <th className="px-3 py-3">Notes</th>
-                                <th className="px-3 py-3">Received By</th>
-                                <th className="px-3 py-3 text-right">Actions</th>
+                                <th className="px-2.5 py-3">Receipt #</th>
+                                <th className="px-2.5 py-3">Order #</th>
+                                <th className="px-2.5 py-3">Customer</th>
+                                <th className="px-2.5 py-3 whitespace-nowrap">Date</th>
+                                <th className="px-2.5 py-3">Amount</th>
+                                <th className="px-2.5 py-3">Method</th>
+                                <th className="px-2.5 py-3">Notes</th>
+                                <th className="px-2.5 py-3">Received By</th>
+                                <th className="px-2.5 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -239,56 +239,56 @@ const PaymentListPage = () => {
                             ) : (
                                 filteredPayments.map((p) => (
                                     <tr key={p.id} className="hover:bg-[#F8FAFC] transition-colors text-xs">
-                                        <td className="px-3 py-3 whitespace-nowrap">
+                                        <td className="px-2.5 py-2.5 whitespace-nowrap">
                                              <div className="flex items-center">
-                                                 <CreditCard size={15} className="text-slate-400 mr-1.5 shrink-0" aria-hidden="true" />
+                                                 <CreditCard size={14} className="text-slate-400 mr-1 shrink-0" aria-hidden="true" />
                                                  <span className="font-semibold text-slate-900">{p.paymentNumber}</span>
                                              </div>
                                          </td>
-                                         <td className="px-3 py-3 whitespace-nowrap">
+                                         <td className="px-2.5 py-2.5 whitespace-nowrap">
                                              <div className="flex items-center text-[#0F766E]">
-                                                 <ShoppingBag size={14} className="mr-1 shrink-0" aria-hidden="true" />
+                                                 <ShoppingBag size={13} className="mr-1 shrink-0" aria-hidden="true" />
                                                  <span className="font-semibold">{p.orderNumber}</span>
                                              </div>
                                          </td>
-                                         <td className="px-3 py-3 text-slate-800 font-medium truncate max-w-[130px]" title={p.customerName || ''}>
+                                         <td className="px-2.5 py-2.5 text-slate-800 font-medium truncate max-w-[115px]" title={p.customerName || ''}>
                                              {p.customerName || '—'}
                                          </td>
-                                         <td className="px-3 py-3 text-slate-600 whitespace-nowrap">
+                                         <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">
                                              <div className="flex items-center">
-                                                 <Calendar size={13} className="mr-1 shrink-0" aria-hidden="true" /> {p.paymentDate}
+                                                 <Calendar size={12} className="mr-1 shrink-0" aria-hidden="true" /> {p.paymentDate}
                                              </div>
                                          </td>
-                                         <td className="px-3 py-3 font-bold text-[#059669] tabular-nums whitespace-nowrap">
+                                         <td className="px-2.5 py-2.5 font-bold text-[#059669] tabular-nums whitespace-nowrap">
                                              ₹{p.amount != null ? Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
                                          </td>
-                                         <td className="px-3 py-3 whitespace-nowrap">
+                                         <td className="px-2.5 py-2.5 whitespace-nowrap">
                                              <StatusPill label={p.paymentMethod} type={p.paymentMethod === 'CASH' ? 'success' : p.paymentMethod === 'CHEQUE' ? 'warning' : 'info'} />
                                          </td>
-                                         <td className="px-3 py-3 text-gray-500 max-w-[120px] truncate" title={p.notes || ''}>
+                                         <td className="px-2.5 py-2.5 text-gray-500 max-w-[100px] truncate" title={p.notes || ''}>
                                              {p.notes || '—'}
                                          </td>
-                                         <td className="px-3 py-3 text-gray-600 whitespace-nowrap">
-                                             <div className="flex items-center truncate max-w-[110px]">
-                                                 <User size={13} className="mr-1 shrink-0" /> {p.receivedByName || '—'}
+                                         <td className="px-2.5 py-2.5 text-gray-600 whitespace-nowrap">
+                                             <div className="flex items-center truncate max-w-[100px]" title={p.receivedByName || ''}>
+                                                 <User size={12} className="mr-1 shrink-0" /> {p.receivedByName || '—'}
                                              </div>
                                          </td>
-                                         <td className="px-3 py-3 text-right whitespace-nowrap">
+                                         <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
                                              <div className="flex items-center justify-end gap-1">
                                                  <button
                                                      onClick={() => handlePrintReceipt(p)}
                                                      title="Print Payment Receipt"
-                                                     className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors border border-slate-200"
+                                                     className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors border border-slate-200"
                                                  >
-                                                     <Printer size={13} />
+                                                     <Printer size={12} />
                                                      Print
                                                  </button>
                                                  <button
                                                      onClick={() => handleSendWhatsApp(p.id, p.paymentNumber)}
                                                      title="Send WhatsApp Receipt"
-                                                     className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200"
+                                                     className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200"
                                                  >
-                                                     <MessageCircle size={13} />
+                                                     <MessageCircle size={12} />
                                                      WhatsApp
                                                  </button>
                                              </div>
