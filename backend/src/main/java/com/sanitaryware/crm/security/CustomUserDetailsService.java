@@ -30,9 +30,9 @@ public class CustomUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         Cache cache = resolveCache();
         if (cache != null && username != null) {
-            UserDetails cached = cache.get(username, UserDetails.class);
+            TenantUserDetails cached = cache.get(username, TenantUserDetails.class);
             if (cached != null) {
-                return cached;
+                return copy(cached);
             }
         }
 
@@ -52,7 +52,20 @@ public class CustomUserDetailsService implements UserDetailsService {
         if (cache != null && username != null) {
             cache.put(username, details);
         }
-        return details;
+        return copy(details);
+    }
+
+    private TenantUserDetails copy(TenantUserDetails source) {
+        return new TenantUserDetails(
+                source.getUsername(),
+                source.getPassword(),
+                source.isEnabled(),
+                source.isAccountNonExpired(),
+                source.isCredentialsNonExpired(),
+                source.isAccountNonLocked(),
+                source.getAuthorities(),
+                source.getStoreId()
+        );
     }
 
     public void evictUser(String username) {

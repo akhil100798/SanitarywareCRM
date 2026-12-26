@@ -121,8 +121,13 @@ class PushTo95UnitTest {
         ReflectionTestUtils.setField(service, "cacheManager", cacheManager);
 
         UserDetails first = service.loadUserByUsername("cached_admin");
+        if (first instanceof org.springframework.security.core.CredentialsContainer container) {
+            container.eraseCredentials();
+        }
         UserDetails second = service.loadUserByUsername("cached_admin");
         assertEquals(first.getUsername(), second.getUsername());
+        assertEquals("hashed", second.getPassword(),
+                "eraseCredentials() on a returned copy must never wipe the cached password");
         verify(userRepo, times(1)).findByUsername("cached_admin");
 
         service.evictUser("cached_admin");
