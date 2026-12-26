@@ -24,6 +24,11 @@ public class QuotationMapper {
 
     public QuotationDTO toDTO(Quotation quotation) {
         if (quotation == null) return null;
+        return toDTO(quotation, quotation.getItems());
+    }
+
+    public QuotationDTO toDTO(Quotation quotation, java.util.List<QuotationItem> items) {
+        if (quotation == null) return null;
 
         QuotationDTO dto = new QuotationDTO();
         dto.setId(quotation.getId());
@@ -44,8 +49,8 @@ public class QuotationMapper {
         dto.setNotes(quotation.getNotes());
         dto.setTermsAndConditions(quotation.getTermsAndConditions());
         
-        if (quotation.getItems() != null) {
-            dto.setItems(quotation.getItems().stream()
+        if (items != null) {
+            dto.setItems(items.stream()
                     .map(this::toItemDTO)
                     .collect(Collectors.toList()));
         }

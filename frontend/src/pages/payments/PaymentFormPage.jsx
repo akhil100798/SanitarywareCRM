@@ -49,9 +49,11 @@ const PaymentFormPage = () => {
     const fetchOrder = async () => {
         try {
             setOrderLoading(true);
-            const res = await orderService.getById(orderId);
+            const [res, pending] = await Promise.all([
+                orderService.getById(orderId),
+                intents.read(intentScope),
+            ]);
             setOrder(res.data);
-            const pending = await intents.read(intentScope);
             setFormData(prev => {
                 if (pending?.payload) {
                     return { ...prev, ...pending.payload };

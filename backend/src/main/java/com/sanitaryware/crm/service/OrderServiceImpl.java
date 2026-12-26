@@ -322,13 +322,24 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<OrderDTO> getAllOrders(Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
-        if (accessControlService.isSales(currentUser)) {
-            return orderRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), pageable).map(orderMapper::toDTO);
+        Page<Order> page = accessControlService.isSales(currentUser)
+                ? orderRepository.findByStoreIdAndCreatedByUsername(storeId, currentUser.getUsername(), pageable)
+                : orderRepository.findByStoreId(storeId, pageable);
+        Map<Long, List<OrderItem>> itemsByOrderId = batchLoadOrderItems(page.getContent());
+        return page.map(order -> orderMapper.toDTO(order, itemsByOrderId.getOrDefault(order.getId(), List.of())));
+    }
+
+    private Map<Long, List<OrderItem>> batchLoadOrderItems(List<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return Map.of();
         }
-        return orderRepository.findByStoreId(storeId, pageable).map(orderMapper::toDTO);
+        List<Long> orderIds = orders.stream().map(Order::getId).toList();
+        return orderRepository.findItemsWithProductByOrderIds(orderIds).stream()
+                .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
     }
 
     @Override
@@ -394,14 +405,16 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<OrderDTO> getOrdersByCustomer(Long customerId) {
         Long storeId = TenantContext.requireStoreId();
         User currentUser = accessControlService.currentUser();
         List<Order> orders = accessControlService.isSales(currentUser)
                 ? orderRepository.findByStoreIdAndCustomerIdAndCreatedByUsername(storeId, customerId, currentUser.getUsername())
                 : orderRepository.findByStoreIdAndCustomerId(storeId, customerId);
+        Map<Long, List<OrderItem>> itemsByOrderId = batchLoadOrderItems(orders);
         return orders.stream()
-                .map(orderMapper::toDTO)
+                .map(order -> orderMapper.toDTO(order, itemsByOrderId.getOrDefault(order.getId(), List.of())))
                 .collect(Collectors.toList());
     }
 

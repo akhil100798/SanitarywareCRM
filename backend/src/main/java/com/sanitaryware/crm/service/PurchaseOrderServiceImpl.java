@@ -201,7 +201,18 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Transactional(readOnly = true)
     public Page<PurchaseOrderDTO> getAllPurchaseOrders(Pageable pageable) {
         Long storeId = TenantContext.requireStoreId();
-        return purchaseOrderRepository.findByStoreId(storeId, pageable).map(purchaseOrderMapper::toDTO);
+        Page<PurchaseOrder> page = purchaseOrderRepository.findByStoreId(storeId, pageable);
+        Map<Long, List<PurchaseOrderItem>> itemsByPoId = batchLoadPoItems(page.getContent());
+        return page.map(po -> purchaseOrderMapper.toDTO(po, itemsByPoId.getOrDefault(po.getId(), List.of())));
+    }
+
+    private Map<Long, List<PurchaseOrderItem>> batchLoadPoItems(List<PurchaseOrder> purchaseOrders) {
+        if (purchaseOrders == null || purchaseOrders.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> poIds = purchaseOrders.stream().map(PurchaseOrder::getId).toList();
+        return purchaseOrderRepository.findItemsWithProductByPoIds(poIds).stream()
+                .collect(Collectors.groupingBy(item -> item.getPurchaseOrder().getId()));
     }
 
     @Override
@@ -336,8 +347,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Transactional(readOnly = true)
     public List<PurchaseOrderDTO> getPurchaseOrdersByDistributor(Long distributorId) {
         Long storeId = TenantContext.requireStoreId();
-        return purchaseOrderRepository.findByStoreIdAndDistributorId(storeId, distributorId).stream()
-                .map(purchaseOrderMapper::toDTO)
+        List<PurchaseOrder> pos = purchaseOrderRepository.findByStoreIdAndDistributorId(storeId, distributorId);
+        Map<Long, List<PurchaseOrderItem>> itemsByPoId = batchLoadPoItems(pos);
+        return pos.stream()
+                .map(po -> purchaseOrderMapper.toDTO(po, itemsByPoId.getOrDefault(po.getId(), List.of())))
                 .collect(Collectors.toList());
     }
 

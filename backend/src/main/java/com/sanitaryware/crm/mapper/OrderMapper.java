@@ -27,6 +27,11 @@ public class OrderMapper {
 
     public OrderDTO toDTO(Order order) {
         if (order == null) return null;
+        return toDTO(order, order.getItems());
+    }
+
+    public OrderDTO toDTO(Order order, java.util.List<OrderItem> items) {
+        if (order == null) return null;
 
         OrderDTO dto = new OrderDTO();
         dto.setId(order.getId());
@@ -57,8 +62,8 @@ public class OrderMapper {
         dto.setNotes(order.getNotes());
         dto.setBillPadImageUrl(order.getBillPadImageUrl());
 
-        if (order.getItems() != null) {
-            dto.setItems(order.getItems().stream()
+        if (items != null) {
+            dto.setItems(items.stream()
                     .map(this::toItemDTO)
                     .collect(Collectors.toList()));
         }

@@ -23,6 +23,16 @@ const COLD_START_NOTICE_DELAY_MS = 5000;
 const clearSession = (): void => {
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('user');
+    try {
+        for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+            const key = sessionStorage.key(i);
+            if (key && key.startsWith('crm-payment-intent:')) {
+                sessionStorage.removeItem(key);
+            }
+        }
+    } catch {
+        // Ignore storage cleanup errors in restricted environments
+    }
 };
 
 const withoutToken = (user: AuthUserSession | null | undefined): AuthUserSession | null => {

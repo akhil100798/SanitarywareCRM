@@ -102,7 +102,7 @@ class ReportServiceImplTest {
         o1.setBalanceAmount(BigDecimal.valueOf(3000));
 
         when(customerRepository.findByStoreId(1L)).thenReturn(List.of(c1));
-        when(orderRepository.findByStoreIdAndCustomerId(1L, 10L)).thenReturn(List.of(o1));
+        when(orderRepository.findNonCancelledOrdersForAgingByStoreId(1L, Order.OrderStatus.CANCELLED)).thenReturn(List.of(o1));
 
         ReportDTO.CustomerOutstandingReport report = reportService.getCustomerOutstanding(null);
 
@@ -126,7 +126,7 @@ class ReportServiceImplTest {
         po1.setPaidAmount(BigDecimal.valueOf(5000));
 
         when(distributorRepository.findByStoreId(1L)).thenReturn(List.of(d1));
-        when(purchaseOrderRepository.findByStoreIdAndDistributorId(1L, 20L)).thenReturn(List.of(po1));
+        when(purchaseOrderRepository.findByStoreId(1L)).thenReturn(List.of(po1));
 
         ReportDTO.DistributorOutstandingReport report = reportService.getDistributorOutstanding(null);
 
@@ -190,7 +190,7 @@ class ReportServiceImplTest {
         item.setLineTotal(BigDecimal.valueOf(10000));
         order.setItems(List.of(item));
 
-        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order));
+        when(orderRepository.findReportOrdersByStoreId(1L)).thenReturn(List.of(order));
 
         ReportDTO.GstTaxSummaryReport report = reportService.getGstTaxSummary(null, null);
 
@@ -221,7 +221,7 @@ class ReportServiceImplTest {
         c.setGstNumber("@27ATTACK");
         order.setCustomer(c);
 
-        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order));
+        when(orderRepository.findReportOrdersByStoreId(1L)).thenReturn(List.of(order));
 
         byte[] csv = reportService.exportGstTaxSummary(null, null, "csv");
         String csvContent = new String(csv);
@@ -281,7 +281,7 @@ class ReportServiceImplTest {
         interOrder.setTotal(BigDecimal.valueOf(2360));
         interOrder.setStatus(Order.OrderStatus.CONFIRMED);
 
-        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(intraOrder, interOrder));
+        when(orderRepository.findReportOrdersByStoreId(1L)).thenReturn(List.of(intraOrder, interOrder));
 
         ReportDTO.GstTaxSummaryReport report = reportService.getGstTaxSummary(null, null);
         assertEquals(0, BigDecimal.valueOf(90).compareTo(report.getTotalCgst()));
@@ -323,7 +323,7 @@ class ReportServiceImplTest {
         o2.setPaidAmount(BigDecimal.valueOf(10000));
         o2.setStatus(Order.OrderStatus.DELIVERED);
 
-        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(o1, o2));
+        when(orderRepository.findNonCancelledOrdersForAgingByStoreId(1L, Order.OrderStatus.CANCELLED)).thenReturn(List.of(o1, o2));
 
         ReportDTO.PaymentAgingReport report = reportService.getPaymentAgingReport(null);
 
@@ -347,7 +347,7 @@ class ReportServiceImplTest {
         p.setPurchasePrice(BigDecimal.valueOf(3000));
 
         when(productRepository.findByStoreId(1L)).thenReturn(List.of(p));
-        when(orderRepository.findByStoreId(1L)).thenReturn(List.of()); // No sales ever
+        when(orderRepository.findLastSoldDatesByStoreId(1L, Order.OrderStatus.CANCELLED)).thenReturn(List.of()); // No sales ever
 
         ReportDTO.DeadStockReport report = reportService.getDeadStockReport(60);
 
@@ -380,7 +380,7 @@ class ReportServiceImplTest {
         order.setStatus(Order.OrderStatus.DELIVERED);
         order.setItems(List.of(item));
 
-        when(orderRepository.findByStoreId(1L)).thenReturn(List.of(order));
+        when(orderRepository.findReportOrdersByStoreId(1L)).thenReturn(List.of(order));
 
         ReportDTO.BrandMarginReport report = reportService.getBrandMarginReport(null, null);
 

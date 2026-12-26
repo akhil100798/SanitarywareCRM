@@ -125,7 +125,8 @@ public class AuthController {
                             .body(new MessageResponse("Account is deactivated"));
                 }
 
-                if (isStoreSuspended(user)) {
+                Store userStore = findStoreForUser(user);
+                if (isStoreSuspended(user, userStore)) {
                     SecurityContextHolder.clearContext();
                     log.warn("Login attempt for suspended store #{} by user: {}", user.getStoreId(), request.getUsername());
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -143,7 +144,7 @@ public class AuthController {
                                 challenge,
                                 new AuthResponse.UserSummary(user.getId(), user.getUsername(), user.getEmail(),
                                         user.getFullName(), user.getPhoneNumber(), user.getRole().name(),
-                                        user.getStoreId(), resolveStoreName(user.getStoreId()))
+                                        user.getStoreId(), userStore != null ? userStore.getName() : null)
                         ));
                     }
                     if (!totpService.verifyCode(user.getTotpSecret(), suppliedCode)) {
@@ -157,7 +158,7 @@ public class AuthController {
                 loginRateLimiter.reset(ipUserKey);
                 loginRateLimiter.reset(userKey);
                 loginOutcome = "success";
-                return buildAuthenticatedSessionResponse(user, httpRequest);
+                return buildAuthenticatedSessionResponse(user, httpRequest, userStore != null ? userStore.getName() : null);
 
             } catch (BadCredentialsException e) {
                 loginRateLimiter.recordFailure(ipUserKey);
@@ -406,13 +407,17 @@ public class AuthController {
     }
 
     private ResponseEntity<?> buildAuthenticatedSessionResponse(User user, HttpServletRequest httpRequest) {
+        return buildAuthenticatedSessionResponse(user, httpRequest, resolveStoreName(user.getStoreId()));
+    }
+
+    private ResponseEntity<?> buildAuthenticatedSessionResponse(User user, HttpServletRequest httpRequest, String storeName) {
         String jwt = generateAccessToken(user);
         log.info("JWT generated for: {}", user.getUsername());
 
         user.setLastLogin(LocalDateTime.now());
         userRepository.save(user);
 
-        AuthResponse body = buildAuthResponse(jwt, user);
+        AuthResponse body = buildAuthResponse(jwt, user, storeName);
 
         if (refreshTokenService != null) {
             RefreshTokenService.RotationResult issued = refreshTokenService.issueInitialToken(user);
@@ -435,6 +440,10 @@ public class AuthController {
     }
 
     private AuthResponse buildAuthResponse(String token, User user) {
+        return buildAuthResponse(token, user, resolveStoreName(user.getStoreId()));
+    }
+
+    private AuthResponse buildAuthResponse(String token, User user, String storeName) {
         AuthResponse response = new AuthResponse(
                 token,
                 user.getId(),
@@ -446,8 +455,15 @@ public class AuthController {
         );
         response.setTotpEnabled(Boolean.TRUE.equals(user.getTotpEnabled()));
         response.setStoreId(user.getStoreId());
-        response.setStoreName(resolveStoreName(user.getStoreId()));
+        response.setStoreName(storeName);
         return response;
+    }
+
+    private Store findStoreForUser(User user) {
+        if (user == null || user.getStoreId() == null || storeRepository == null) {
+            return null;
+        }
+        return storeRepository.findById(user.getStoreId()).orElse(null);
     }
 
     private String resolveStoreName(Long storeId) {
@@ -460,12 +476,14 @@ public class AuthController {
     }
 
     private boolean isStoreSuspended(User user) {
+        return isStoreSuspended(user, findStoreForUser(user));
+    }
+
+    private boolean isStoreSuspended(User user, Store store) {
         if (user == null || user.getRole() == User.UserRole.SUPER_ADMIN || user.getStoreId() == null || storeRepository == null) {
             return false;
         }
-        return storeRepository.findById(user.getStoreId())
-                .map(store -> !Boolean.TRUE.equals(store.getIsActive()))
-                .orElse(true);
+        return store == null || !Boolean.TRUE.equals(store.getIsActive());
     }
 
     private Long resolveRegistrationStoreId(boolean firstUser) {
