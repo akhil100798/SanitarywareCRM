@@ -38,8 +38,41 @@ export const calculateQuickSaleLine = (item) => {
   };
 };
 
-export const calculateQuickSaleTotals = (items = [], retailDiscount = 0) => {
+const extractGstStateCode = (gstNumber) => {
+  const cleaned = String(gstNumber || '').trim().toUpperCase();
+  const match = /^(\d{2})/.exec(cleaned);
+  return match ? match[1] : '';
+};
+
+const normalizeStateName = (state) => String(state || '').trim().toLowerCase();
+
+/**
+ * Determines whether a sale is inter-state (IGST) vs intra-state (CGST + SGST)
+ * by comparing GSTIN 2-digit state codes first, then normalized state names.
+ */
+export const isInterStateSale = (storeSettings, customer) => {
+  if (!storeSettings || !customer) return false;
+  const storeCode = extractGstStateCode(storeSettings.gstNumber || storeSettings.gstin);
+  const customerCode = extractGstStateCode(customer.gstNumber || customer.gstin);
+  if (storeCode && customerCode) {
+    return storeCode !== customerCode;
+  }
+  const storeState = normalizeStateName(storeSettings.state);
+  const customerState = normalizeStateName(customer.state);
+  if (storeState && customerState) {
+    return storeState !== customerState;
+  }
+  return false;
+};
+
+export const formatSkuCountLabel = (count) => {
+  const safe = Math.max(0, Number(count) || 0);
+  return `${safe} ${safe === 1 ? 'SKU' : 'SKUs'}`;
+};
+
+export const calculateQuickSaleTotals = (items = [], retailDiscount = 0, options = {}) => {
   const safeItems = Array.isArray(items) ? items : [];
+  const isInterState = Boolean(options?.isInterState);
   let itemCount = 0;
   let subtotal = 0;
   let lineTaxTotal = 0;
@@ -55,8 +88,9 @@ export const calculateQuickSaleTotals = (items = [], retailDiscount = 0) => {
 
   const discountAmount = Math.min(subtotal, Math.max(0, Number(retailDiscount) || 0));
   const totalTax = round2(lineTaxTotal);
-  const cgstAmount = round2(totalTax / 2);
-  const sgstAmount = round2(totalTax - cgstAmount);
+  const igstAmount = isInterState ? totalTax : 0;
+  const cgstAmount = isInterState ? 0 : round2(totalTax / 2);
+  const sgstAmount = isInterState ? 0 : round2(totalTax - cgstAmount);
   const taxableAfterDiscount = round2(subtotal - discountAmount);
   const grandTotal = round2(Math.max(0, subtotal + totalTax - discountAmount));
 
@@ -71,6 +105,8 @@ export const calculateQuickSaleTotals = (items = [], retailDiscount = 0) => {
     discountAmount: round2(discountAmount),
     taxableAmount: taxableAfterDiscount,
     totalTax,
+    isInterState,
+    igstAmount,
     cgstAmount,
     sgstAmount,
     effectiveTaxPercentage,
@@ -89,8 +125,12 @@ export const reconcileReceiptTotals = (clientTotals = {}, serverOrder = null) =>
   const subtotal = round2(serverOrder.subtotal ?? clientTotals.subtotal);
   const discountAmount = round2(serverOrder.discount ?? clientTotals.discountAmount);
   const totalTax = round2(serverOrder.taxAmount ?? clientTotals.totalTax);
-  const cgstAmount = round2(totalTax / 2);
-  const sgstAmount = round2(totalTax - cgstAmount);
+  const isInterState = Boolean(
+    clientTotals.isInterState || Number(serverOrder.igstAmount) > 0
+  );
+  const igstAmount = isInterState ? round2(serverOrder.igstAmount ?? totalTax) : 0;
+  const cgstAmount = isInterState ? 0 : round2(totalTax / 2);
+  const sgstAmount = isInterState ? 0 : round2(totalTax - cgstAmount);
   const grandTotal = round2(serverOrder.total);
 
   return {
@@ -99,6 +139,8 @@ export const reconcileReceiptTotals = (clientTotals = {}, serverOrder = null) =>
     discountAmount,
     taxableAmount: round2(Math.max(0, subtotal - discountAmount)),
     totalTax,
+    isInterState,
+    igstAmount,
     cgstAmount,
     sgstAmount,
     effectiveTaxPercentage: Number(serverOrder.taxPercentage ?? clientTotals.effectiveTaxPercentage ?? 18),
@@ -217,6 +259,10 @@ export const formatWhatsAppBillMessage = ({
     payLabel = `PAID via ${paymentMethod || 'CASH'}`;
   }
 
+  const taxLine = computed.isInterState || Number(computed.igstAmount) > 0
+    ? `IGST: INR ${round2(computed.igstAmount ?? computed.totalTax).toFixed(2)}`
+    : `CGST: INR ${computed.cgstAmount.toFixed(2)} | SGST: INR ${computed.sgstAmount.toFixed(2)}`;
+
   return [
     `*${storeName} — GST Tax Invoice*`,
     `Bill No: ${orderNumber || 'POS-BILL'}`,
@@ -227,7 +273,7 @@ export const formatWhatsAppBillMessage = ({
     '',
     `Subtotal: INR ${computed.subtotal.toFixed(2)}`,
     computed.discountAmount > 0 ? `Discount: -INR ${computed.discountAmount.toFixed(2)}` : null,
-    `CGST: INR ${computed.cgstAmount.toFixed(2)} | SGST: INR ${computed.sgstAmount.toFixed(2)}`,
+    taxLine,
     `*Grand Total: INR ${computed.grandTotal.toFixed(2)}*`,
     `Payment Status: ${payLabel}`,
     '',
@@ -324,3 +370,24 @@ export const createQuickSaleCartStore = () => {
 };
 
 export const quickSaleCart = createQuickSaleCartStore();
+
+export const createQuickSaleEvents = () => {
+  const listeners = new Set();
+  return {
+    notifySaleCompleted(payload) {
+      listeners.forEach((listener) => {
+        try {
+          listener(payload);
+        } catch {
+          // ignore listener errors
+        }
+      });
+    },
+    onSaleCompleted(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+  };
+};
+
+export const quickSaleEvents = createQuickSaleEvents();

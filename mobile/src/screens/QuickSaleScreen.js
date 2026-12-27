@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -25,7 +25,7 @@ import {
   X,
   Zap
 } from 'lucide-react-native';
-import { getErrorMessage } from '../api/client';
+import { api, getErrorMessage } from '../api/client';
 import { customerService, discountRuleService, orderService, paymentService, productService } from '../api/services';
 import { AnimatedBottomSheet, ScalePressable, StaggeredFadeSlide } from '../components/AnimatedPrimitives';
 import AppHeader from '../components/AppHeader';
@@ -42,9 +42,12 @@ import { offlineSyncManager } from '../utils/offlineSyncManager';
 import {
   calculateQuickSaleLine,
   calculateQuickSaleTotals,
+  formatSkuCountLabel,
+  isInterStateSale,
   mapQuickSalePaymentMethod,
   QUICK_SALE_PAYMENT_METHODS,
   quickSaleCart,
+  quickSaleEvents,
   reconcileReceiptTotals,
   resolveBillingSettlement
 } from '../utils/quickSale';
@@ -77,6 +80,8 @@ const QuickSaleScreen = ({ navigation }) => {
   const [settlementType, setSettlementType] = useState('FULL');
   const [partialAmount, setPartialAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [storeSettings, setStoreSettings] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [showReceipt, setShowReceipt] = useState(false);
 
@@ -89,14 +94,18 @@ const QuickSaleScreen = ({ navigation }) => {
     if (!isAuthorized) return;
     try {
       setLoadingCustomers(true);
-      const [prods, custs] = await Promise.all([
+      const [prods, custs, settingsRes] = await Promise.all([
         productService.getProducts({ size: 80, isDealt: true }),
-        customerService.getActive()
+        customerService.getActive(),
+        api.get('/settings').catch(() => null)
       ]);
       const prodList = Array.isArray(prods) ? prods : [];
       const custList = Array.isArray(custs) ? custs : [];
       setProducts(prodList);
       setCustomers(custList);
+      if (settingsRes?.data) {
+        setStoreSettings(settingsRes.data);
+      }
       offlineSyncManager.cacheMasterData({ products: prodList, customers: custList }).catch(() => {});
     } catch {
       const [cachedProds, cachedCusts] = await Promise.all([
@@ -116,9 +125,14 @@ const QuickSaleScreen = ({ navigation }) => {
     }, [loadCatalogAndCustomers])
   );
 
+  const isInterState = useMemo(
+    () => (customerMode === 'EXISTING' ? isInterStateSale(storeSettings, selectedCustomer) : false),
+    [customerMode, storeSettings, selectedCustomer]
+  );
+
   const totals = useMemo(
-    () => calculateQuickSaleTotals(cartItems, retailDiscount),
-    [cartItems, retailDiscount]
+    () => calculateQuickSaleTotals(cartItems, retailDiscount, { isInterState }),
+    [cartItems, retailDiscount, isInterState]
   );
 
   const settlementPreview = useMemo(
@@ -377,6 +391,7 @@ const QuickSaleScreen = ({ navigation }) => {
   };
 
   const handleCompleteSale = async () => {
+    if (submittingRef.current) return;
     if (!cartItems.length) {
       Alert.alert('Empty Cart', 'Add at least one product before completing the sale.');
       return;
@@ -394,6 +409,7 @@ const QuickSaleScreen = ({ navigation }) => {
       return;
     }
 
+    submittingRef.current = true;
     try {
       setSubmitting(true);
       const snapshotItems = [...cartItems];
@@ -546,6 +562,7 @@ const QuickSaleScreen = ({ navigation }) => {
       setSettlementType('FULL');
       setPartialAmount('');
       loadCatalogAndCustomers().catch(() => {});
+      quickSaleEvents.notifySaleCompleted(createdOrder);
 
       setReceipt({
         order: {
@@ -573,6 +590,7 @@ const QuickSaleScreen = ({ navigation }) => {
     } catch (err) {
       Alert.alert('Checkout Failed', getErrorMessage(err));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -694,7 +712,7 @@ const QuickSaleScreen = ({ navigation }) => {
                   Billing Cart ({totals.itemCount})
                 </Text>
               </View>
-              <StatusPill label={`${cartItems.length} SKUs`} type="info" size="sm" />
+              <StatusPill label={formatSkuCountLabel(cartItems.length)} type="info" size="sm" />
             </View>
 
             {cartItems.length === 0 ? (
@@ -960,7 +978,9 @@ const QuickSaleScreen = ({ navigation }) => {
               </Text>
             </View>
             <View style={styles.summaryLine}>
-              <Text style={[styles.summaryLabel, { color: colors.muted }]}>CGST + SGST</Text>
+              <Text style={[styles.summaryLabel, { color: colors.muted }]}>
+                {totals.isInterState ? 'IGST' : 'CGST + SGST'}
+              </Text>
               <Text style={[styles.summaryVal, typography.tabularNumber, { color: colors.text }]}>
                 {formatMoney(totals.totalTax)}
               </Text>
@@ -1088,6 +1108,7 @@ const QuickSaleScreen = ({ navigation }) => {
         receipt={receipt}
         onClose={() => {
           setShowReceipt(false);
+          setReceipt(null);
           navigation?.setParams?.({});
         }}
       />
