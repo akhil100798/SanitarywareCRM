@@ -13,8 +13,13 @@ class PaymentPage {
     await this.page.locator('[aria-label="Loading order details"]').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
     await this.page.getByText('Balance Due').waitFor({ state: 'visible', timeout: 15000 });
     await this.amountInput.waitFor({ state: 'visible', timeout: 15000 });
-    await this.amountInput.fill(amount.toString());
-    await expect(this.amountInput).toHaveValue(amount.toString());
+    await expect(async () => {
+      await this.amountInput.click();
+      await this.page.keyboard.press('ControlOrMeta+a');
+      await this.page.keyboard.press('Backspace');
+      await this.amountInput.fill(amount.toString());
+      await expect(this.amountInput).toHaveValue(amount.toString(), { timeout: 1500 });
+    }).toPass({ timeout: 10000 });
     await this.submitPaymentButton.click();
     await expect(this.page).toHaveURL(/\/orders\/edit\//, { timeout: 15000 });
   }
