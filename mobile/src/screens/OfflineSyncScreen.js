@@ -20,6 +20,7 @@ import {
   Wifi,
   WifiOff
 } from 'lucide-react-native';
+import { api } from '../api/client';
 import { customerService, orderService, paymentService, productService, quotationService } from '../api/services';
 import {
   getOfflineQueueItemDisplay,
@@ -37,11 +38,33 @@ const OfflineSyncScreen = ({ navigation }) => {
   const [cachingMaster, setCachingMaster] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [isForcedOffline, setIsForcedOffline] = useState(false);
+  const [serverReachable, setServerReachable] = useState(null); // null=checking, true=reachable, false=unreachable
   const [lastSyncTime, setLastSyncTime] = useState(null);
   const [cachedProductsCount, setCachedProductsCount] = useState(0);
   const [cachedCustomersCount, setCachedCustomersCount] = useState(0);
   const [queue, setQueue] = useState([]);
   const [syncFeedback, setSyncFeedback] = useState(null);
+
+  const isTransportFailure = (err) => {
+    if (!err) return false;
+    return !err?.response
+      || err?.code === 'ECONNABORTED'
+      || err?.code === 'ETIMEDOUT'
+      || /network\s*error|timeout|failed to fetch/i.test(String(err?.message || ''));
+  };
+
+  const checkReachability = useCallback(async (forcedFlag) => {
+    if (forcedFlag) {
+      setServerReachable(false);
+      return;
+    }
+    try {
+      await api.get('/health', { timeout: 5000 });
+      setServerReachable(true);
+    } catch {
+      setServerReachable(false);
+    }
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -57,12 +80,13 @@ const OfflineSyncScreen = ({ navigation }) => {
       setCachedProductsCount(prods.length);
       setCachedCustomersCount(custs.length);
       setQueue(currentQueue);
+      checkReachability(forced);
     } catch (err) {
       if (typeof console !== 'undefined') console.error('Failed to load offline sync data', err);
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [checkReachability]);
 
   useEffect(() => {
     loadData();
@@ -74,6 +98,7 @@ const OfflineSyncScreen = ({ navigation }) => {
     try {
       await offlineSyncManager.setForcedOffline(value);
       setIsForcedOffline(value);
+      checkReachability(value);
     } catch {
       // ignore
     }
@@ -92,12 +117,16 @@ const OfflineSyncScreen = ({ navigation }) => {
       const customers = Array.isArray(customersData) ? customersData : customersData?.content || [];
 
       await offlineSyncManager.cacheMasterData({ products, customers });
+      setServerReachable(true);
       setSyncFeedback({
         type: 'success',
         message: `Cached ${products.length} products and ${customers.length} customers for offline field use.`
       });
       await loadData();
     } catch (err) {
+      if (isTransportFailure(err)) {
+        setServerReachable(false);
+      }
       setSyncFeedback({
         type: 'error',
         message: `Catalog refresh failed: ${err?.message || 'Check network connection'}`
@@ -120,6 +149,7 @@ const OfflineSyncScreen = ({ navigation }) => {
       if (result.total === 0) {
         setSyncFeedback({ type: 'info', message: 'No pending offline records to sync.' });
       } else if (result.failed === 0) {
+        setServerReachable(true);
         setSyncFeedback({
           type: 'success',
           message: `Successfully uploaded ${result.synced} record${result.synced > 1 ? 's' : ''} to CRM!`
@@ -131,6 +161,9 @@ const OfflineSyncScreen = ({ navigation }) => {
         });
       }
     } catch (err) {
+      if (isTransportFailure(err)) {
+        setServerReachable(false);
+      }
       setSyncFeedback({
         type: 'error',
         message: `Sync operation encountered an error: ${err?.message || 'Check backend status'}`
@@ -218,35 +251,48 @@ const OfflineSyncScreen = ({ navigation }) => {
             ) : null}
 
             {/* Offline Mode Switch Card */}
-            <View style={styles.card}>
-              <View style={styles.toggleRow}>
-                <View style={styles.toggleLeft}>
-                  <View style={[styles.modeIconBox, isForcedOffline && styles.modeIconBoxOffline]}>
-                    {isForcedOffline ? (
-                      <WifiOff size={20} color={colors.warning} />
-                    ) : (
-                      <Wifi size={20} color={colors.success} />
-                    )}
-                  </View>
-                  <View>
-                    <Text style={styles.cardTitle}>
-                      {isForcedOffline ? 'Forced Offline Mode' : 'Connected Mode'}
-                    </Text>
-                    <Text style={styles.cardSubtitle}>
-                      {isForcedOffline
-                        ? 'Simulating disconnected field mode'
-                        : 'Active connection to server'}
-                    </Text>
+            {(() => {
+              const isDisconnected = isForcedOffline || serverReachable === false;
+              const statusTitle = isForcedOffline
+                ? 'Forced Offline Mode'
+                : serverReachable === false
+                  ? 'Offline / Unreachable'
+                  : serverReachable === null
+                    ? 'Checking Connection...'
+                    : 'Connected Mode';
+              const statusSubtitle = isForcedOffline
+                ? 'Simulating disconnected field mode'
+                : serverReachable === false
+                  ? 'Server unreachable — check internet connection'
+                  : serverReachable === null
+                    ? 'Verifying live server reachability...'
+                    : 'Active connection to server';
+              return (
+                <View style={styles.card}>
+                  <View style={styles.toggleRow}>
+                    <View style={styles.toggleLeft}>
+                      <View style={[styles.modeIconBox, isDisconnected && styles.modeIconBoxOffline]}>
+                        {isDisconnected ? (
+                          <WifiOff size={20} color={colors.warning} />
+                        ) : (
+                          <Wifi size={20} color={colors.success} />
+                        )}
+                      </View>
+                      <View>
+                        <Text style={styles.cardTitle}>{statusTitle}</Text>
+                        <Text style={styles.cardSubtitle}>{statusSubtitle}</Text>
+                      </View>
+                    </View>
+                    <Switch
+                      value={isForcedOffline}
+                      onValueChange={handleToggleOffline}
+                      thumbColor={isForcedOffline ? colors.warning : colors.primary}
+                      trackColor={{ false: colors.border, true: colors.primarySubtle }}
+                    />
                   </View>
                 </View>
-                <Switch
-                  value={isForcedOffline}
-                  onValueChange={handleToggleOffline}
-                  thumbColor={isForcedOffline ? colors.warning : colors.primary}
-                  trackColor={{ false: colors.border, true: colors.primarySubtle }}
-                />
-              </View>
-            </View>
+              );
+            })()}
 
             {/* Catalog Cache Status Card */}
             <View style={styles.card}>

@@ -37,6 +37,7 @@ import StockReceiveScreen from '../screens/StockReceiveScreen';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { quickSaleCart } from '../utils/quickSale';
+import { canAccessQuickSale, canCreateListResource } from '../utils/roleAccess';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -67,8 +68,11 @@ const QuickSaleTabIcon = ({ focused, cartCount, colors }) => (
 );
 
 const MainTabs = () => {
+  const { user } = useAuth();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const showQuickSaleTab = canAccessQuickSale(user?.role);
+  const showCustomersTab = canCreateListResource(user?.role, 'customers');
   const [cartCount, setCartCount] = useState(() => quickSaleCart.getItemCount());
 
   useEffect(() => {
@@ -100,26 +104,30 @@ const MainTabs = () => {
         component={DashboardScreen}
         options={{ tabBarLabel: 'Home', tabBarIcon: tabIcon(Home) }}
       />
-      <Tab.Screen
-        name="QuickSale"
-        component={QuickSaleScreen}
-        options={{
-          tabBarLabel: 'Quick Sale',
-          tabBarIcon: ({ focused }) => (
-            <QuickSaleTabIcon focused={focused} cartCount={cartCount} colors={colors} />
-          )
-        }}
-      />
+      {showQuickSaleTab ? (
+        <Tab.Screen
+          name="QuickSale"
+          component={QuickSaleScreen}
+          options={{
+            tabBarLabel: 'Quick Sale',
+            tabBarIcon: ({ focused }) => (
+              <QuickSaleTabIcon focused={focused} cartCount={cartCount} colors={colors} />
+            )
+          }}
+        />
+      ) : null}
       <Tab.Screen
         name="Products"
         component={ProductsScreen}
         options={{ tabBarLabel: 'Products', tabBarIcon: tabIcon(Package) }}
       />
-      <Tab.Screen
-        name="Customers"
-        component={CustomersScreen}
-        options={{ tabBarLabel: 'Customers', tabBarIcon: tabIcon(Users) }}
-      />
+      {showCustomersTab ? (
+        <Tab.Screen
+          name="Customers"
+          component={CustomersScreen}
+          options={{ tabBarLabel: 'Customers', tabBarIcon: tabIcon(Users) }}
+        />
+      ) : null}
       <Tab.Screen
         name="More"
         component={MoreNavigator}

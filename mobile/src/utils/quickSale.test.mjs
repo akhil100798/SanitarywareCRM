@@ -5,7 +5,10 @@ import {
   calculateQuickSaleLine,
   calculateQuickSaleTotals,
   createQuickSaleCartStore,
+  createQuickSaleEvents,
+  formatSkuCountLabel,
   formatWhatsAppBillMessage,
+  isInterStateSale,
   mapQuickSalePaymentMethod,
   reconcileReceiptTotals,
   resolveBillingSettlement
@@ -185,4 +188,58 @@ test('formatWhatsAppBillMessage renders PARTIAL paid and balance breakdown', () 
   });
 
   assert.match(message, /PARTIAL via UPI \(Paid: INR 2500\.00 \| Balance Due: INR 6940\.00\)/);
+});
+
+test('isInterStateSale, IGST totals, WhatsApp IGST formatting, SKU plural, and sale events', () => {
+  assert.equal(
+    isInterStateSale({ gstNumber: '36AABCM1111A1Z5', state: 'Telangana' }, { gstNumber: '27AAACM1111A1Z5', state: 'Maharashtra' }),
+    true
+  );
+  assert.equal(
+    isInterStateSale({ gstNumber: '36AABCM1111A1Z5', state: 'Telangana' }, { gstNumber: '36AAACI1111A1Z5', state: 'Telangana' }),
+    false
+  );
+  assert.equal(isInterStateSale({ state: 'Telangana' }, { state: 'Karnataka' }), true);
+  assert.equal(isInterStateSale({ state: 'Telangana' }, null), false);
+
+  const items = [{ id: 1, name: 'Basin', unitPrice: 1000, quantity: 1, gstRate: 18 }];
+  const igstTotals = calculateQuickSaleTotals(items, 0, { isInterState: true });
+  assert.equal(igstTotals.isInterState, true);
+  assert.equal(igstTotals.igstAmount, 180);
+  assert.equal(igstTotals.cgstAmount, 0);
+  assert.equal(igstTotals.sgstAmount, 0);
+
+  const reconciled = reconcileReceiptTotals(igstTotals, {
+    subtotal: 1000,
+    taxAmount: 180,
+    discount: 0,
+    taxPercentage: 18,
+    total: 1180
+  });
+  assert.equal(reconciled.isInterState, true);
+  assert.equal(reconciled.igstAmount, 180);
+  assert.equal(reconciled.cgstAmount, 0);
+  assert.equal(reconciled.sgstAmount, 0);
+
+  const msg = formatWhatsAppBillMessage({
+    orderNumber: 'ORD-IGST-1',
+    customerName: 'Mumbai Buyer',
+    items,
+    totals: igstTotals,
+    paymentMethod: 'UPI'
+  });
+  assert.match(msg, /IGST: INR 180\.00/);
+  assert.doesNotMatch(msg, /CGST:/);
+
+  assert.equal(formatSkuCountLabel(0), '0 SKUs');
+  assert.equal(formatSkuCountLabel(1), '1 SKU');
+  assert.equal(formatSkuCountLabel(2), '2 SKUs');
+
+  const events = createQuickSaleEvents();
+  let notified = 0;
+  const unsub = events.onSaleCompleted(() => { notified++; });
+  events.notifySaleCompleted({ id: 1 });
+  unsub();
+  events.notifySaleCompleted({ id: 2 });
+  assert.equal(notified, 1);
 });

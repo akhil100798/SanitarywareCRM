@@ -38,6 +38,7 @@ import { typography } from '../theme/tokens';
 import { formatDashboardSalesTrend } from '../utils/distributorInvoice';
 import { formatDate, formatMoney } from '../utils/formatters';
 import { offlineSyncManager } from '../utils/offlineSyncManager';
+import { quickSaleEvents } from '../utils/quickSale';
 import { canAccessStockReceive } from '../utils/opsValidation';
 import {
   canAccessQuickSale,
@@ -100,7 +101,13 @@ const DashboardScreen = ({ navigation }) => {
   useEffect(() => {
     loadStats();
     const unsub = offlineSyncManager.subscribe(syncOfflineBadge);
-    return () => unsub();
+    const unsubSales = quickSaleEvents.onSaleCompleted(() => {
+      loadStats();
+    });
+    return () => {
+      unsub();
+      unsubSales();
+    };
   }, [loadStats, syncOfflineBadge]);
 
   useFocusEffect(
@@ -179,7 +186,9 @@ const DashboardScreen = ({ navigation }) => {
         <StaggeredFadeSlide index={0}>
           <View style={styles.greetingBar}>
             <View>
-              <Text style={[styles.eyebrow, { color: colors.muted }]}>SWISS CERAMIC OPERATIONS</Text>
+              <Text style={[styles.eyebrow, { color: colors.muted }]}>
+                {(user?.storeName || 'STORE OPERATIONS').toUpperCase()}
+              </Text>
               <Text style={[styles.showroomHeading, { color: colors.text }]}>
                 {canViewFinancials ? 'Executive Command' : 'Warehouse Fulfillment'}
               </Text>

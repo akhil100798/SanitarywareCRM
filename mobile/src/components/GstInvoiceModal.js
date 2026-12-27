@@ -16,6 +16,7 @@ import {
   MessageCircle,
   X
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getErrorMessage } from '../api/client';
 import { openDownloadedPdf, orderService } from '../api/services';
 import { useTheme } from '../context/ThemeContext';
@@ -31,12 +32,17 @@ import StatusPill from './StatusPill';
 
 const GstInvoiceModal = ({ visible, receipt, onClose }) => {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [sharingWhatsApp, setSharingWhatsApp] = useState(false);
 
   if (!receipt) return null;
 
   const { order, items = [], totals, customerName, customerPhone, paymentMethod, storeName, isOfflineDraft } = receipt;
+  const isInterState = Boolean(
+    totals?.isInterState || Number(totals?.igstAmount) > 0 || Number(order?.igstAmount) > 0
+  );
+  const igstValue = Number(totals?.igstAmount ?? order?.igstAmount ?? totals?.totalTax ?? 0);
   const orderNumber = order?.orderNumber || (order?.id ? `ORD-${order.id}` : 'POS-DRAFT');
   const paidAmt = Number(receipt?.paidAmount ?? order?.paidAmount ?? (paymentMethod === 'CREDIT' ? 0 : (totals?.grandTotal ?? 0)));
   const balanceAmt = Number(receipt?.balanceAmount ?? order?.balanceAmount ?? Math.max(0, (totals?.grandTotal ?? 0) - paidAmt));
@@ -134,7 +140,13 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
             </Text>
           </View>
         </View>
-        <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close receipt">
+        <TouchableOpacity
+          onPress={onClose}
+          style={styles.closeBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel="Close receipt"
+        >
           <X size={20} color={colors.muted} />
         </TouchableOpacity>
       </View>
@@ -204,18 +216,29 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
               </Text>
             </View>
           ) : null}
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: colors.muted }]}>CGST</Text>
-            <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.text }]}>
-              {formatMoney(totals?.cgstAmount)}
-            </Text>
-          </View>
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: colors.muted }]}>SGST</Text>
-            <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.text }]}>
-              {formatMoney(totals?.sgstAmount)}
-            </Text>
-          </View>
+          {isInterState ? (
+            <View style={styles.totalRow}>
+              <Text style={[styles.totalLabel, { color: colors.muted }]}>IGST</Text>
+              <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.text }]}>
+                {formatMoney(igstValue)}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.totalRow}>
+                <Text style={[styles.totalLabel, { color: colors.muted }]}>CGST</Text>
+                <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.text }]}>
+                  {formatMoney(totals?.cgstAmount)}
+                </Text>
+              </View>
+              <View style={styles.totalRow}>
+                <Text style={[styles.totalLabel, { color: colors.muted }]}>SGST</Text>
+                <Text style={[styles.totalVal, typography.tabularNumber, { color: colors.text }]}>
+                  {formatMoney(totals?.sgstAmount)}
+                </Text>
+              </View>
+            </>
+          )}
           <View style={[styles.grandRow, { borderTopColor: colors.border }]}>
             <Text style={[styles.grandLabel, { color: colors.text }]}>Grand Total</Text>
             <Text style={[styles.grandVal, typography.tabularNumber, { color: colors.primary }]}>
@@ -241,7 +264,16 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
         </View>
       </ScrollView>
 
-      <View style={[styles.actions, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
+      <View
+        style={[
+          styles.actions,
+          {
+            borderTopColor: colors.border,
+            backgroundColor: colors.surface,
+            paddingBottom: Math.max(16, insets.bottom + 14)
+          }
+        ]}
+      >
         <ScalePressable
           onPress={handleSendWhatsApp}
           disabled={sharingWhatsApp}
@@ -288,6 +320,8 @@ const GstInvoiceModal = ({ visible, receipt, onClose }) => {
           <ScalePressable
             onPress={onClose}
             containerStyle={{ flex: 1 }}
+            accessibilityRole="button"
+            accessibilityLabel="Done"
             style={[styles.secondaryBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
           >
             <Text style={[styles.secondaryBtnText, { color: colors.text }]} numberOfLines={1}>Done</Text>
